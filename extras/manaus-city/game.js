@@ -228,7 +228,7 @@ $('cidade').onchange=function(){$('outra').style.display=this.value=='outra'?'bl
 $('outraNome').onchange=function(){var v=this.value.trim();if(!v)return;baixaCidade(v,function(d){MAPA_ATUAL=prepara(d);MAPA_ATUAL.raw=d;encheBairros(MAPA_ATUAL);status('Pronto: '+d.cidade+' carregada!')})};
 $('nome').value=localStorage.getItem('mc_nome')||'';var _r=localStorage.getItem('mc_rua');$('ruaNasce').value=_r===null?'Rua Coronel Victor Coutinho':_r;
 if(localStorage.getItem('mc_modo'))$('modo').value=localStorage.getItem('mc_modo');if(localStorage.getItem('mc_graf'))$('graf').value=localStorage.getItem('mc_graf');
-if(TOUCH&&!localStorage.getItem('mc_graf'))$('graf').value='leve';
+if(!localStorage.getItem('mc_graf'))$('graf').value='ps1';
 function carregaScripts(lista,cb){if(!lista.length){cb();return}var s=document.createElement('script');s.src=lista[0];s.onload=function(){carregaScripts(lista.slice(1),cb)};s.onerror=function(){status('Falha ao carregar '+lista[0]);aviso('Não deu para abrir o 3D',3000)};document.body.appendChild(s)}
 function inicia3D(){var q=$('graf').value;localStorage.setItem('mc_graf',q);
  var precisa=[];if(typeof THREE=='undefined')precisa.push('three.min.js');if(!window.PREDIOS_MANAUS&&M.cidade=='Manaus'&&!M.raw)precisa.push('predios-manaus.js');if(!window.MC3D)precisa.push('game3d.js');

@@ -2,7 +2,8 @@
 (function(){
 'use strict';
 var T=window.THREE,MC=null,M=null,EU=null,CELL=400,RW=null,Q=null,QN='normal';
-var QUAL={leve:{raio:380,fog0:90,fog1:380,pr:1},normal:{raio:620,fog0:160,fog1:620,pr:1.5}};
+var QUAL={leve:{raio:380,fog0:90,fog1:380,pr:1},normal:{raio:620,fog0:160,fog1:620,pr:1.5},ps1:{raio:420,fog0:60,fog1:330,pr:1}};var PS1=false,PSW=320,PSH=240;
+function ps1Tam(){var a=window.innerWidth/window.innerHeight;PSH=240;PSW=Math.round(240*a)}
 var renderer=null,scene=null,camera=null,chao=null,mundoFixo=null,cv3=null;
 var chunks={},fila=[],predPorCel={},hashCol={},HG=25,procFeito={},nomesNo={};
 var mats={},texJanela=null,pitch=0,travado=false,tChunk=0,tPlaca=0,tMarco=0,camSnap=true,ultCarro=null;
@@ -43,7 +44,9 @@ function texTexto(linhas,fundo,frente,borda){var key=linhas.join('|')+fundo;if(c
 function rotulo(linhas,altura,fundo,frente,semNevoa){var t=texTexto(linhas,fundo,frente);var m=new T.SpriteMaterial({map:t.tex,fog:!semNevoa,depthWrite:false});var s=new T.Sprite(m);s.scale.set(altura*t.asp,altura,1);return s}
 
 /* ---------- inicialização ---------- */
-function inicia(mc,qual){MC=mc;M=mc.M;EU=mc.EU;CELL=mc.CELL;RW=mc.RW;QN=QUAL[qual]?qual:'normal';Q=QUAL[QN];
+function inicia(mc,qual){MC=mc;M=mc.M;EU=mc.EU;CELL=mc.CELL;RW=mc.RW;QN=QUAL[qual]?qual:'normal';Q=QUAL[QN];PS1=QN=='ps1';
+ if(PS1&&!T.__ps1){T.__ps1=1;T.ShaderChunk.project_vertex+='\n gl_Position.xy=floor(gl_Position.xy/gl_Position.w*vec2(80.0,60.0)+0.5)/vec2(80.0,60.0)*gl_Position.w;';
+  var _ct=T.CanvasTexture;T.CanvasTexture=function(c,a,b,d,e,f,h,i,j){var t=new _ct(c,a,b,d,e,f,h,i,j);t.magFilter=T.NearestFilter;t.minFilter=T.NearestFilter;t.generateMipmaps=false;return t};T.CanvasTexture.prototype=_ct.prototype}
  if(!renderer)criaRenderer();
  limpaMundo();
  preparaDados();
@@ -54,9 +57,9 @@ function inicia(mc,qual){MC=mc;M=mc.M;EU=mc.EU;CELL=mc.CELL;RW=mc.RW;QN=QUAL[qua
  $('seta3d').style.display='none';
  if(!MC.TOUCH)$('trava').style.display='block'}
 function criaRenderer(){
- var aa=!MC.TOUCH&&QN=='normal';renderer=new T.WebGLRenderer({antialias:aa,powerPreference:'high-performance'});
+ var aa=!MC.TOUCH&&QN=='normal'&&!PS1;renderer=new T.WebGLRenderer({antialias:aa,powerPreference:'high-performance'});
  var dpr=window.devicePixelRatio||1;renderer.setPixelRatio(Math.min(dpr,MC.TOUCH?(QN=='leve'?1:1.5):(QN=='leve'?1:2)));
- renderer.setSize(window.innerWidth,window.innerHeight);cv3=renderer.domElement;cv3.id='cv3';document.body.insertBefore(cv3,$('cv'));
+ if(PS1){ps1Tam();renderer.setPixelRatio(1);renderer.setSize(PSW,PSH,false)}else renderer.setSize(window.innerWidth,window.innerHeight);cv3=renderer.domElement;if(PS1){cv3.style.width='100%';cv3.style.height='100%';cv3.style.imageRendering='pixelated'}cv3.id='cv3';document.body.insertBefore(cv3,$('cv'));
  scene=new T.Scene();var ceu=cor('#a8d4f0');scene.background=ceu;scene.fog=new T.Fog(ceu,Q.fog0,Q.fog1);
  camera=new T.PerspectiveCamera(72,window.innerWidth/window.innerHeight,0.25,Q.fog1+40);camera.rotation.order='YXZ';
  scene.add(new T.HemisphereLight(cor('#dff1ff'),cor('#6b5a45'),1.9));
@@ -86,7 +89,7 @@ function criaRenderer(){
  var poste=new T.CylinderGeometry(0.06,0.06,3.1,6),mp=new T.MeshLambertMaterial({color:cor('#5d6670')});
  for(var i=0;i<7;i++){var g=new T.Group(),p=new T.Mesh(poste,mp);p.position.y=1.5;g.add(p);g.visible=false;g.userData.txt='';scene.add(g);placas.push(g)}
  controles();
- window.addEventListener('resize',function(){if(!renderer)return;renderer.setSize(window.innerWidth,window.innerHeight);camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix()})}
+ window.addEventListener('resize',function(){if(!renderer)return;if(PS1){ps1Tam();renderer.setSize(PSW,PSH,false)}else renderer.setSize(window.innerWidth,window.innerHeight);camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix()})}
 function limpaMundo(){Object.keys(chunks).forEach(descarrega);chunks={};fila=[];hashCol={};procFeito={};predPorCel={};nomesNo={};
  if(mundoFixo){scene.remove(mundoFixo);mundoFixo.traverse(function(o){if(o.geometry)o.geometry.dispose()});mundoFixo=null}
  Object.keys(pessoas).forEach(function(k){scene.remove(pessoas[k]);delete pessoas[k]});marcos3=[]}
