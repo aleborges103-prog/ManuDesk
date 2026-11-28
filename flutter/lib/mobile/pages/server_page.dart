@@ -180,6 +180,8 @@ class _DropDownAction extends StatelessWidget {
   }
 }
 
+bool _manuDeskAutoStartAsked = false;
+
 class _ServerPageState extends State<ServerPage> {
   Timer? _updateTimer;
 
@@ -190,6 +192,17 @@ class _ServerPageState extends State<ServerPage> {
       await gFFI.serverModel.fetchID();
     });
     gFFI.serverModel.checkAndroidPermission();
+    // ManuDesk: ask once per launch to start sharing so ID and password show right away
+    // (the user still confirms the warning and Android's screen-capture prompt).
+    if (isAndroid && !_manuDeskAutoStartAsked) {
+      _manuDeskAutoStartAsked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await Future.delayed(const Duration(milliseconds: 800));
+        if (!gFFI.serverModel.isStart) {
+          gFFI.serverModel.toggleService();
+        }
+      });
+    }
   }
 
   @override

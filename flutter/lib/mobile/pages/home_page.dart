@@ -43,6 +43,11 @@ class HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     initPages();
+    // ManuDesk: on Android, open straight on the share-screen tab (ID + password)
+    if (isAndroid) {
+      final i = _pages.indexWhere((p) => p is ServerPage);
+      if (i >= 0) _selectedIndex = i;
+    }
   }
 
   void initPages() {
