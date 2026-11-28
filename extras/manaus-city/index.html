@@ -32,11 +32,17 @@ button.m{flex:1;min-width:24vmin;font-size:2.8vmin;font-weight:bold;padding:2vmi
 button.m:focus{outline:.4vmin solid #ffd54a}button.m.s{background:#1d4ed8}button.m.t{background:#7c3aed}
 #outra{display:none}#status{min-height:3vmin;margin-top:1.6vmin;font-size:2.2vmin;color:#ffd54a;text-align:center}
 #cred{font-size:1.6vmin;opacity:.6;text-align:center;margin-top:2.4vmin}
+#cv3{position:fixed;left:0;top:0;width:100%;height:100%;display:block}
+#seta3d{position:fixed;left:50%;top:1.5vmin;width:7vmin;height:7vmin;margin-left:-3.5vmin;display:none;pointer-events:none;filter:drop-shadow(0 .3vmin .4vmin #000)}
+#mira{position:fixed;left:50%;top:50%;width:1vmin;height:1vmin;margin:-.5vmin 0 0 -.5vmin;border-radius:50%;background:rgba(255,255,255,.7);display:none;pointer-events:none}
+#trava{position:fixed;left:50%;bottom:12vmin;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:1vmin 2vmin;border-radius:1.4vmin;font-size:2vmin;display:none;pointer-events:none}
+.lin2{display:flex;gap:1.6vmin}.lin2>.lin{flex:1;margin:0}
 #sala{position:fixed;left:50%;top:2vmin;transform:translateX(-50%);background:rgba(124,58,237,.85);padding:.8vmin 2vmin;border-radius:1.4vmin;font-size:2.4vmin;font-weight:bold;display:none;pointer-events:none}
 </style></head><body>
 <canvas id="cv"></canvas>
 <div id="hud"><div id="local"><div id="rua">—</div><div id="bairro"></div></div><div id="dir"><div id="grana">R$ 0</div><div id="vel"></div><div id="missao"></div></div></div>
 <canvas id="mini" width="220" height="220"></canvas>
+<svg id="seta3d" viewBox="-10 -10 20 20"><path d="M0,-9 L7,6 L0,2.5 L-7,6 Z" fill="#ffd54a" stroke="#000" stroke-width="1.2"/></svg><div id="mira"></div><div id="trava">Clique na tela para olhar com o mouse</div>
 <div id="msg"></div><div id="dica"></div><div id="online"></div><div id="sala"></div>
 <div id="ctl"><div id="stick"><div id="nub"></div></div><div class="bt" id="bE">ENTRAR</div><div class="bt" id="bRun">CORRER<br>FREIO</div><div class="bt" id="bM">MISSÃO</div><div class="bt" id="bMap">MAPA</div></div>
 <div id="menu"><div id="mc">
@@ -45,10 +51,12 @@ button.m:focus{outline:.4vmin solid #ffd54a}button.m.s{background:#1d4ed8}button
 <div class="lin"><label>Cidade</label><select id="cidade"><option value="manaus">Manaus (já vem no jogo)</option><option value="outra">Outra cidade (baixa da internet)…</option></select></div>
 <div class="lin" id="outra"><label>Qual cidade?</label><input id="outraNome" placeholder="Ex.: Belém, Parintins, São Paulo"></div>
 <div class="lin"><label>Onde você nasce</label><select id="bairroSel"></select></div>
+<div class="lin2" style="margin:1.6vmin 0"><div class="lin"><label>Modo de jogo</label><select id="modo"><option value="2d">Modo leve (vista de cima)</option><option value="3d">Modo 3D (primeira pessoa)</option></select></div>
+<div class="lin"><label>Gráficos (3D)</label><select id="graf"><option value="normal">Gráficos: normal</option><option value="leve">Gráficos: leve</option></select></div></div>
 <div class="bts"><button class="m" id="jogar">JOGAR</button><button class="m s" id="criar">CRIAR SALA ONLINE</button></div>
 <div class="lin"><label>Entrar na sala de um amigo</label><div style="display:flex;gap:1.4vmin"><input id="codigo" maxlength="6" placeholder="Código da sala" style="text-transform:uppercase"><button class="m t" id="entrar" style="flex:0 0 26vmin">ENTRAR</button></div></div>
 <div id="status"></div>
-<div id="cred">PC: WASD ou setas, Shift corre/freia, E entra no carro, M missão, Tab mapa. Mapa © colaboradores do OpenStreetMap (ODbL).</div>
+<div id="cred">PC: WASD ou setas, Shift corre/freia, E entra no carro, M missão, Tab mapa. No 3D: mouse olha (clique para travar), setas ←→ giram. Celular: arraste no lado direito para olhar. Mapa © colaboradores do OpenStreetMap (ODbL).</div>
 </div></div>
 <script src="peerjs.min.js"></script>
 <script src="mapa-manaus.js"></script>

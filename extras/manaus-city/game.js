@@ -57,6 +57,7 @@ var EU={x:0,y:0,a:0,v:0,carro:null,nome:'Jogador',cor:'#ffd54a',anda:0};
 var carros=[],grana=+(localStorage.getItem('mc_grana')||0),missao=null,zoom=3,mapaGrande=false,jogando=false;
 var CORES=['#e11d48','#2563eb','#16a34a','#f59e0b','#ffffff','#111827','#7c3aed','#0891b2','#ea580c','#a3a3a3'];
 var outros={};
+var MODO3D=false;
 function novoCarroIA(no){var nb=no.nb[Math.floor(Math.random()*no.nb.length)];if(!nb)return null;
  return {x:no.x,y:no.y,a:Math.atan2(nb.y-no.y,nb.x-no.x),v:8+Math.random()*7,de:no,para:nb,cor:CORES[Math.floor(Math.random()*CORES.length)],ia:true}}
 function povoaTransito(){carros=carros.filter(function(c){return !c.ia||Math.hypot(c.x-EU.x,c.y-EU.y)<1000});
@@ -83,9 +84,11 @@ function stickFim(e){for(var i=0;i<e.changedTouches.length;i++)if(e.changedTouch
 stick.addEventListener('touchend',stickFim);stick.addEventListener('touchcancel',stickFim);
 function botao(id,ini,fim){var b=$(id);b.addEventListener('touchstart',function(e){e.preventDefault();ini()},{passive:false});if(fim)b.addEventListener('touchend',function(e){e.preventDefault();fim()},{passive:false})}
 botao('bE',function(){acaoE()});botao('bRun',function(){RUN=true},function(){RUN=false});botao('bM',function(){novaMissao()});botao('bMap',function(){mapaGrande=!mapaGrande});
-function entrada(){var x=JX,y=JY,run=RUN;
+function entrada(){var x=JX,y=JY,run=RUN,sx=JX,giro=0;
  if(K['w']||K['arrowup'])y=-1;if(K['s']||K['arrowdown'])y=1;if(K['a']||K['arrowleft'])x=-1;if(K['d']||K['arrowright'])x=1;if(K['shift']||K[' '])run=true;
- return {x:x,y:y,run:run}}
+ if(K['a'])sx=-1;if(K['d'])sx=1;if(K['arrowleft'])giro=-1;if(K['arrowright'])giro=1;
+ return {x:x,y:y,run:run,sx:sx,giro:giro}}
+function bloqueado(x,y){return MODO3D&&window.MC3D&&MC3D.bloqueia?MC3D.bloqueia(x,y):false}
 
 /* ---------------- AÇÕES ---------------- */
 function aviso(t,ms){var m=$('msg');m.innerHTML=t;m.style.display='block';clearTimeout(aviso.t);aviso.t=setTimeout(function(){m.style.display='none'},ms||2200)}
@@ -110,12 +113,16 @@ function atualiza(dt){var e=entrada();
   c.v=Math.max(-7,Math.min(max,c.v));
   c.a+=e.x*Math.min(1,Math.abs(c.v)/6)*1.9*dt*(c.v<0?-1:1);
   var nx=c.x+Math.cos(c.a)*c.v*dt,ny=c.y+Math.sin(c.a)*c.v*dt;
-  if(naAgua(nx,ny)){c.v=-c.v*0.3}else{c.x=nx;c.y=ny}
+  if(naAgua(nx,ny)||bloqueado(nx+Math.cos(c.a)*2,ny+Math.sin(c.a)*2*(1))){if(Math.abs(c.v)>8)aviso('Bateu!',700);c.v=-c.v*0.3}else{c.x=nx;c.y=ny}
   // batida com carros
   carros.forEach(function(o){if(o===c)return;var d=Math.hypot(o.x-c.x,o.y-c.y);if(d<5.5){var k=(5.5-d)/5.5;c.x-=(o.x-c.x)*k*0.5;c.y-=(o.y-c.y)*k*0.5;if(Math.abs(c.v)>8)aviso('Bateu!',700);c.v*=0.4}});
   EU.x=c.x;EU.y=c.y;EU.a=c.a;EU.v=c.v;$('vel').textContent=Math.round(Math.abs(c.v)*3.6)+' km/h'}
  else{var sp=e.run?8:4.2,mx=e.x,my=e.y,l=Math.hypot(mx,my);if(l>1){mx/=l;my/=l}
-  if(l>0.1){var nx2=EU.x+mx*sp*dt,ny2=EU.y+my*sp*dt;if(!naAgua(nx2,ny2)){EU.x=nx2;EU.y=ny2}EU.a=Math.atan2(my,mx);EU.anda+=dt*sp}
+  if(MODO3D){EU.a+=e.giro*2.2*dt;var fw=-e.y,st=e.sx,l3=Math.hypot(fw,st);if(l3>1){fw/=l3;st/=l3}l=l3;
+   mx=Math.cos(EU.a)*fw+Math.cos(EU.a+1.5708)*st;my=Math.sin(EU.a)*fw+Math.sin(EU.a+1.5708)*st}
+  if(l>0.1){var nx2=EU.x+mx*sp*dt,ny2=EU.y+my*sp*dt;
+   if(!naAgua(nx2,ny2)&&!bloqueado(nx2,ny2)){EU.x=nx2;EU.y=ny2}else if(!naAgua(nx2,EU.y)&&!bloqueado(nx2,EU.y))EU.x=nx2;else if(!naAgua(EU.x,ny2)&&!bloqueado(EU.x,ny2))EU.y=ny2;
+   if(!MODO3D)EU.a=Math.atan2(my,mx);EU.anda+=dt*sp}
   $('vel').textContent='a pé'}
  EU.x=Math.max(M.minx,Math.min(M.maxx,EU.x));EU.y=Math.max(M.miny,Math.min(M.maxy,EU.y));
  carros.forEach(function(c){if(c.ia)andaIA(c,dt)});
@@ -162,7 +169,7 @@ function desenha(){var z=zoom*Math.min(W,H)/360,cx=EU.x,cy=EU.y;
  // seta da missão
  if(missao){var dx=missao.x-cx,dy=missao.y-cy,sx=W/2+dx*z,sy=H/2+dy*z;if(sx<20||sx>W-20||sy<20||sy>H-20){var an=Math.atan2(dy,dx),r=Math.min(W,H)*0.42;
   ctx.save();ctx.translate(W/2+Math.cos(an)*r,H/2+Math.sin(an)*r);ctx.rotate(an);ctx.fillStyle='#ffd54a';ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(18,0);ctx.lineTo(-10,-12);ctx.lineTo(-4,0);ctx.lineTo(-10,12);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}}
- desenhaMini()}
+ }
 function desenhaMini(){var mm=M.mini,s=mini.width,big=mapaGrande;
  if(big){mini.style.width=Math.round(Math.min(W,H)*0.9)+'px';mini.style.height=mini.style.width;mini.style.right='50%';mini.style.bottom='50%';mini.style.transform='translate(50%,50%)';mini.style.borderRadius='2vmin'}
  else{var q=Math.round(Math.min(W,H)*0.28)+'px';mini.style.width=q;mini.style.height=q;mini.style.right='2vmin';mini.style.bottom='2vmin';mini.style.transform='';mini.style.borderRadius='50%'}
@@ -174,15 +181,19 @@ function desenhaMini(){var mm=M.mini,s=mini.width,big=mapaGrande;
   mctx.fillStyle=cor;mctx.beginPath();mctx.arc(x,y,r,0,6.3);mctx.fill()}
  if(missao)ponto(missao.x,missao.y,'#ffd54a',6);
  Object.keys(outros).forEach(function(k){ponto(outros[k].x,outros[k].y,'#22d3ee',5)});
- mctx.fillStyle='#fff';mctx.strokeStyle='#000';mctx.lineWidth=2;mctx.beginPath();mctx.arc(px,py,6,0,6.3);mctx.fill();mctx.stroke()}
+ mctx.fillStyle='#fff';mctx.strokeStyle='#000';mctx.lineWidth=2;mctx.beginPath();mctx.arc(px,py,6,0,6.3);mctx.fill();mctx.stroke();
+ mctx.fillStyle='#e11d48';mctx.beginPath();mctx.moveTo(px+Math.cos(EU.a)*13,py+Math.sin(EU.a)*13);mctx.lineTo(px+Math.cos(EU.a+2.5)*6,py+Math.sin(EU.a+2.5)*6);mctx.lineTo(px+Math.cos(EU.a-2.5)*6,py+Math.sin(EU.a-2.5)*6);mctx.closePath();mctx.fill()}
 
 /* ---------------- HUD ---------------- */
 var hudT=0;function hud(){var rp=ruaPerto(EU.x,EU.y,80);$('rua').textContent=rp?(M.names[rp.r.n]||'Rua sem nome'):'Fora da rua';$('bairro').textContent=bairroPerto(EU.x,EU.y)+' · '+M.cidade;
  $('grana').textContent='R$ '+grana.toLocaleString('pt-BR');if(!missao)$('missao').textContent=TOUCH?'Toque MISSÃO para uma entrega':'Aperte M para uma entrega'}
 
 /* ---------------- LOOP ---------------- */
-var ult=0,tTrans=0;function loop(t){requestAnimationFrame(loop);if(!jogando||!M)return;var dt=Math.min(0.05,(t-ult)/1000||0);ult=t;
- atualiza(dt);checaMissao();tTrans+=dt;if(tTrans>1.5){tTrans=0;povoaTransito()}hudT+=dt;if(hudT>0.4){hudT=0;hud()}desenha();rede(dt)}
+var ult=0,tTrans=0;function loop(t){requestAnimationFrame(loop);if(!jogando||!M)return;if(MODO3D&&!(window.MC3D&&MC3D.pronto)){ult=t;return}var dt=Math.min(0.05,(t-ult)/1000||0);ult=t;
+ atualiza(dt);checaMissao();tTrans+=dt;if(tTrans>1.5){tTrans=0;povoaTransito()}hudT+=dt;if(hudT>0.4){hudT=0;hud()}
+ if(MODO3D){if(window.MC3D&&MC3D.pronto)MC3D.frame(dt)}else desenha();desenhaMini();rede(dt)}
+window.MC={get M(){return M},EU:EU,get carros(){return carros},get outros(){return outros},get missao(){return missao},K:K,TOUCH:TOUCH,RW:RW,CELL:CELL,
+ ruaPerto:ruaPerto,bairroPerto:bairroPerto,naAgua:naAgua,unflat:unflat,aviso:aviso,acaoE:acaoE,novaMissao:novaMissao,emParque:function(x,y){return HIT.isPointInPath(M.parks,x,y)}};
 requestAnimationFrame(loop);window.__dbg=function(){return {carros:carros.length,eu:[EU.x,EU.y],perto:carros.filter(function(c){return Math.hypot(c.x-EU.x,c.y-EU.y)<220}).length}};
 
 /* ---------------- OUTRA CIDADE (OpenStreetMap ao vivo) ---------------- */
@@ -215,11 +226,19 @@ function carregaManaus(){status('Carregando Manaus…');setTimeout(function(){MA
 $('cidade').onchange=function(){$('outra').style.display=this.value=='outra'?'block':'none';if(this.value=='manaus')carregaManaus()};
 $('outraNome').onchange=function(){var v=this.value.trim();if(!v)return;baixaCidade(v,function(d){MAPA_ATUAL=prepara(d);MAPA_ATUAL.raw=d;encheBairros(MAPA_ATUAL);status('Pronto: '+d.cidade+' carregada!')})};
 $('nome').value=localStorage.getItem('mc_nome')||'';
-function comeca(){if(!MAPA_ATUAL){status('Escolha a cidade primeiro');return false}M=MAPA_ATUAL;EU.nome=($('nome').value.trim()||'Jogador').slice(0,14);localStorage.setItem('mc_nome',EU.nome);
+if(localStorage.getItem('mc_modo'))$('modo').value=localStorage.getItem('mc_modo');if(localStorage.getItem('mc_graf'))$('graf').value=localStorage.getItem('mc_graf');
+if(TOUCH&&!localStorage.getItem('mc_graf'))$('graf').value='leve';
+function carregaScripts(lista,cb){if(!lista.length){cb();return}var s=document.createElement('script');s.src=lista[0];s.onload=function(){carregaScripts(lista.slice(1),cb)};s.onerror=function(){status('Falha ao carregar '+lista[0]);aviso('Não deu para abrir o 3D',3000)};document.body.appendChild(s)}
+function inicia3D(){var q=$('graf').value;localStorage.setItem('mc_graf',q);
+ var precisa=[];if(typeof THREE=='undefined')precisa.push('three.min.js');if(!window.PREDIOS_MANAUS&&M.cidade=='Manaus'&&!M.raw)precisa.push('predios-manaus.js');if(!window.MC3D)precisa.push('game3d.js');
+ carregaScripts(precisa,function(){try{MC3D.inicia(window.MC,q)}catch(err){console.error(err);aviso('Erro no 3D: '+err.message,4000)}})}
+function comeca(){if(!MAPA_ATUAL){status('Escolha a cidade primeiro');return false}M=MAPA_ATUAL;
+ MODO3D=$('modo').value=='3d';localStorage.setItem('mc_modo',$('modo').value);document.body.classList.toggle('m3d',MODO3D);EU.nome=($('nome').value.trim()||'Jogador').slice(0,14);localStorage.setItem('mc_nome',EU.nome);
  var bi=+$('bairroSel').value,b=bi>=0?M.bairros[bi]:M.bairros[Math.floor(Math.random()*M.bairros.length)];var rp=ruaPerto(b[1],b[2],400)||noAleatorio(b[1],b[2],0,800);
  EU.x=rp?rp.x:b[1];EU.y=rp?rp.y:b[2];EU.carro=null;carros=[];missao=null;povoaTransito();
  $('menu').style.display='none';$('ctl').style.display=TOUCH?'block':'none';jogando=true;aviso('Você nasceu em '+b[0]+'!',2500);
- if(document.documentElement.requestFullscreen&&TOUCH)document.documentElement.requestFullscreen().catch(function(){});return true}
+ if(document.documentElement.requestFullscreen&&TOUCH)document.documentElement.requestFullscreen().catch(function(){});
+ if(MODO3D){$('cv').style.display='none';EU.a=-1.5708;inicia3D()}else $('cv').style.display='block';return true}
 $('jogar').onclick=function(){if(comeca())sozinho=true};
 carregaManaus();
 
