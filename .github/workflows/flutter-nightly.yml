@@ -18,3 +18,30 @@ jobs:
     with:
       upload-artifact: true
       upload-tag: "nightly"
+
+  rename-release-assets:
+    needs: run-flutter-nightly-build
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Rename nightly assets rustdesk-* to manudesk-*
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          rel_id=$(gh api "repos/$REPO/releases/tags/nightly" --jq .id)
+          gh api --paginate "repos/$REPO/releases/$rel_id/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"' > assets.txt
+          cat assets.txt
+          while read -r id name; do
+            case "$name" in
+              rustdesk-*)
+                new="manudesk-${name#rustdesk-}"
+                old_id=$(awk -v n="$new" '$2==n {print $1}' assets.txt)
+                if [ -n "$old_id" ]; then gh api -X DELETE "repos/$REPO/releases/assets/$old_id"; fi
+                gh api -X PATCH "repos/$REPO/releases/assets/$id" -f name="$new" --jq .name
+                ;;
+            esac
+          done < assets.txt
