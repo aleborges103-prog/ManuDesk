@@ -221,22 +221,26 @@ function converte(nm,lat0,lon0,j){var KX=111320*Math.cos(lat0*Math.PI/180),KY=11
 /* ---------------- MENU ---------------- */
 function status(t){$('status').textContent=t}
 var MAPA_ATUAL=null;
-function encheBairros(m){var s=$('bairroSel');s.innerHTML='<option value="-1">Aleatório</option>';m.bairros.forEach(function(b,i){var o=document.createElement('option');o.value=i;o.textContent=b[0];s.appendChild(o)})}
+function encheRuas(m){var dl=$('ruasLista');if(!dl)return;var seen={},h='';m.names.forEach(function(n){if(n&&!seen[n]){seen[n]=1;h+='<option value="'+n.replace(/"/g,'&quot;')+'">'}});dl.innerHTML=h}
+function encheBairros(m){encheRuas(m);var s=$('bairroSel');s.innerHTML='<option value="-1">Aleatório</option>';m.bairros.forEach(function(b,i){var o=document.createElement('option');o.value=i;o.textContent=b[0];s.appendChild(o)})}
 function carregaManaus(){status('Carregando Manaus…');setTimeout(function(){MAPA_ATUAL=prepara(window.MAPA_PADRAO);encheBairros(MAPA_ATUAL);status('')},30)}
 $('cidade').onchange=function(){$('outra').style.display=this.value=='outra'?'block':'none';if(this.value=='manaus')carregaManaus()};
 $('outraNome').onchange=function(){var v=this.value.trim();if(!v)return;baixaCidade(v,function(d){MAPA_ATUAL=prepara(d);MAPA_ATUAL.raw=d;encheBairros(MAPA_ATUAL);status('Pronto: '+d.cidade+' carregada!')})};
-$('nome').value=localStorage.getItem('mc_nome')||'';
+$('nome').value=localStorage.getItem('mc_nome')||'';var _r=localStorage.getItem('mc_rua');$('ruaNasce').value=_r===null?'Rua Coronel Victor Coutinho':_r;
 if(localStorage.getItem('mc_modo'))$('modo').value=localStorage.getItem('mc_modo');if(localStorage.getItem('mc_graf'))$('graf').value=localStorage.getItem('mc_graf');
 if(TOUCH&&!localStorage.getItem('mc_graf'))$('graf').value='leve';
 function carregaScripts(lista,cb){if(!lista.length){cb();return}var s=document.createElement('script');s.src=lista[0];s.onload=function(){carregaScripts(lista.slice(1),cb)};s.onerror=function(){status('Falha ao carregar '+lista[0]);aviso('Não deu para abrir o 3D',3000)};document.body.appendChild(s)}
 function inicia3D(){var q=$('graf').value;localStorage.setItem('mc_graf',q);
  var precisa=[];if(typeof THREE=='undefined')precisa.push('three.min.js');if(!window.PREDIOS_MANAUS&&M.cidade=='Manaus'&&!M.raw)precisa.push('predios-manaus.js');if(!window.MC3D)precisa.push('game3d.js');
  carregaScripts(precisa,function(){try{MC3D.inicia(window.MC,q)}catch(err){console.error(err);aviso('Erro no 3D: '+err.message,4000)}})}
+function semAcento(t){return (t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
+function achaRua(m,txt,bx,by){var q=semAcento(txt);if(!q)return null;var best=null,bd=1e18;
+ m.roads.forEach(function(r){var nm=semAcento(m.names[r.n]);if(!nm||nm.indexOf(q)<0)return;var p=r.p[Math.floor(r.p.length/2)],d=(p[0]-bx)*(p[0]-bx)+(p[1]-by)*(p[1]-by)+(nm==q?0:1e10);if(d<bd){bd=d;best={x:p[0],y:p[1],nome:m.names[r.n]}}});return best}
 function comeca(){if(!MAPA_ATUAL){status('Escolha a cidade primeiro');return false}M=MAPA_ATUAL;
  MODO3D=$('modo').value=='3d';localStorage.setItem('mc_modo',$('modo').value);document.body.classList.toggle('m3d',MODO3D);EU.nome=($('nome').value.trim()||'Jogador').slice(0,14);localStorage.setItem('mc_nome',EU.nome);
- var bi=+$('bairroSel').value,b=bi>=0?M.bairros[bi]:M.bairros[Math.floor(Math.random()*M.bairros.length)];var rp=ruaPerto(b[1],b[2],400)||noAleatorio(b[1],b[2],0,800);
+ var bi=+$('bairroSel').value,b=bi>=0?M.bairros[bi]:M.bairros[Math.floor(Math.random()*M.bairros.length)];var rt=$('ruaNasce').value.trim();localStorage.setItem('mc_rua',rt);var rn=achaRua(M,rt,b[1],b[2]);var rp=rn?{x:rn.x,y:rn.y}:(ruaPerto(b[1],b[2],400)||noAleatorio(b[1],b[2],0,800));if(rt&&!rn)aviso('Não achei essa rua, nasceu no bairro',2500);
  EU.x=rp?rp.x:b[1];EU.y=rp?rp.y:b[2];EU.carro=null;carros=[];missao=null;povoaTransito();
- $('menu').style.display='none';$('ctl').style.display=TOUCH?'block':'none';jogando=true;aviso('Você nasceu em '+b[0]+'!',2500);
+ $('menu').style.display='none';$('ctl').style.display=TOUCH?'block':'none';jogando=true;if(!(rt&&!rn))aviso('Você nasceu em '+(rn?rn.nome+' — ':'')+b[0]+'!',2500);
  if(document.documentElement.requestFullscreen&&TOUCH)document.documentElement.requestFullscreen().catch(function(){});
  if(MODO3D){$('cv').style.display='none';EU.a=-1.5708;inicia3D()}else $('cv').style.display='block';return true}
 $('jogar').onclick=function(){if(comeca())sozinho=true};
