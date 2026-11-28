@@ -1,0 +1,56 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Manaus City</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#111;font-family:Arial,Helvetica,sans-serif;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{display:block}
+#hud{position:fixed;left:0;right:0;top:0;pointer-events:none;padding:1.2vmin 2vmin;display:flex;justify-content:space-between;align-items:flex-start}
+#local{background:rgba(0,0,0,.55);padding:1vmin 1.8vmin;border-radius:1.4vmin;max-width:55vw}
+#rua{font-size:2.8vmin;font-weight:bold}#bairro{font-size:2vmin;opacity:.85}
+#dir{text-align:right}#grana{font-size:3.6vmin;font-weight:900;color:#7CFC7C;text-shadow:0 .3vmin 0 #000}
+#vel{font-size:2.2vmin;opacity:.9}#missao{font-size:2.2vmin;color:#ffd54a;margin-top:.5vmin}
+#mini{position:fixed;right:2vmin;bottom:2vmin;border:.4vmin solid rgba(255,255,255,.7);border-radius:50%;pointer-events:none;background:#3c4632}
+#msg{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-size:4vmin;font-weight:900;text-shadow:0 .4vmin .8vmin #000;display:none;text-align:center;pointer-events:none}
+#dica{position:fixed;left:50%;bottom:3vmin;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:1vmin 2vmin;border-radius:1.4vmin;font-size:2.2vmin;display:none;pointer-events:none}
+#online{position:fixed;left:2vmin;top:14vmin;font-size:1.9vmin;background:rgba(0,0,0,.5);padding:.8vmin 1.4vmin;border-radius:1vmin;display:none;pointer-events:none}
+#ctl{position:fixed;inset:0;pointer-events:none;display:none}
+#stick{position:absolute;left:3vmin;bottom:3vmin;width:30vmin;height:30vmin;border-radius:50%;background:rgba(255,255,255,.12);border:.4vmin solid rgba(255,255,255,.3);pointer-events:auto}
+#nub{position:absolute;left:50%;top:50%;width:12vmin;height:12vmin;margin:-6vmin 0 0 -6vmin;border-radius:50%;background:rgba(255,255,255,.45)}
+.bt{position:absolute;pointer-events:auto;border-radius:50%;background:rgba(255,255,255,.2);border:.4vmin solid rgba(255,255,255,.45);display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:2.6vmin;text-align:center}
+#bE{right:40vmin;bottom:6vmin;width:16vmin;height:16vmin}#bRun{right:40vmin;bottom:25vmin;width:13vmin;height:13vmin;font-size:2.1vmin}
+#bM{right:3vmin;top:16vmin;width:11vmin;height:11vmin;font-size:2vmin;border-radius:2vmin}#bMap{right:16vmin;top:16vmin;width:11vmin;height:11vmin;font-size:2vmin;border-radius:2vmin}
+#menu{position:fixed;inset:0;background:linear-gradient(160deg,#0b3d2e,#062019 55%,#0a1a2f);display:flex;align-items:center;justify-content:center;z-index:5;overflow:auto}
+#mc{width:min(760px,94vw);padding:3vmin}
+h1{margin:0;font-size:9vmin;font-weight:900;letter-spacing:.5vmin;color:#ffd54a;text-shadow:0 .7vmin 0 #b45309,0 0 4vmin rgba(255,200,0,.4);font-style:italic;text-align:center}
+.sub{text-align:center;opacity:.8;margin:.5vmin 0 3vmin;font-size:2.4vmin}
+.lin{margin:1.6vmin 0}.lin label{display:block;font-size:2.2vmin;opacity:.8;margin-bottom:.6vmin}
+input,select{width:100%;font-size:2.8vmin;padding:1.4vmin 1.6vmin;border-radius:1.4vmin;border:.3vmin solid #2f6f55;background:#0d2a22;color:#fff;outline:none}
+input:focus,select:focus{border-color:#ffd54a}
+.bts{display:flex;gap:1.6vmin;flex-wrap:wrap;margin-top:2.4vmin}
+button.m{flex:1;min-width:24vmin;font-size:2.8vmin;font-weight:bold;padding:2vmin;border-radius:1.6vmin;border:0;color:#fff;background:#15803d;cursor:pointer}
+button.m:focus{outline:.4vmin solid #ffd54a}button.m.s{background:#1d4ed8}button.m.t{background:#7c3aed}
+#outra{display:none}#status{min-height:3vmin;margin-top:1.6vmin;font-size:2.2vmin;color:#ffd54a;text-align:center}
+#cred{font-size:1.6vmin;opacity:.6;text-align:center;margin-top:2.4vmin}
+#sala{position:fixed;left:50%;top:2vmin;transform:translateX(-50%);background:rgba(124,58,237,.85);padding:.8vmin 2vmin;border-radius:1.4vmin;font-size:2.4vmin;font-weight:bold;display:none;pointer-events:none}
+</style></head><body>
+<canvas id="cv"></canvas>
+<div id="hud"><div id="local"><div id="rua">—</div><div id="bairro"></div></div><div id="dir"><div id="grana">R$ 0</div><div id="vel"></div><div id="missao"></div></div></div>
+<canvas id="mini" width="220" height="220"></canvas>
+<div id="msg"></div><div id="dica"></div><div id="online"></div><div id="sala"></div>
+<div id="ctl"><div id="stick"><div id="nub"></div></div><div class="bt" id="bE">ENTRAR</div><div class="bt" id="bRun">CORRER<br>FREIO</div><div class="bt" id="bM">MISSÃO</div><div class="bt" id="bMap">MAPA</div></div>
+<div id="menu"><div id="mc">
+<h1>MANAUS CITY</h1><div class="sub">Mundo aberto nas ruas de verdade</div>
+<div class="lin"><label>Seu nome</label><input id="nome" maxlength="14" placeholder="Ex.: Ale"></div>
+<div class="lin"><label>Cidade</label><select id="cidade"><option value="manaus">Manaus (já vem no jogo)</option><option value="outra">Outra cidade (baixa da internet)…</option></select></div>
+<div class="lin" id="outra"><label>Qual cidade?</label><input id="outraNome" placeholder="Ex.: Belém, Parintins, São Paulo"></div>
+<div class="lin"><label>Onde você nasce</label><select id="bairroSel"></select></div>
+<div class="bts"><button class="m" id="jogar">JOGAR</button><button class="m s" id="criar">CRIAR SALA ONLINE</button></div>
+<div class="lin"><label>Entrar na sala de um amigo</label><div style="display:flex;gap:1.4vmin"><input id="codigo" maxlength="6" placeholder="Código da sala" style="text-transform:uppercase"><button class="m t" id="entrar" style="flex:0 0 26vmin">ENTRAR</button></div></div>
+<div id="status"></div>
+<div id="cred">PC: WASD ou setas, Shift corre/freia, E entra no carro, M missão, Tab mapa. Mapa © colaboradores do OpenStreetMap (ODbL).</div>
+</div></div>
+<script src="peerjs.min.js"></script>
+<script src="mapa-manaus.js"></script>
+<script src="game.js"></script>
+</body></html>
