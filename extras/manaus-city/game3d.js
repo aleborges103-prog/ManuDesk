@@ -7,7 +7,7 @@ function ps1Tam(){var a=window.innerWidth/window.innerHeight;PSH=240;PSW=Math.ro
 var renderer=null,scene=null,camera=null,chao=null,mundoFixo=null,cv3=null;
 var chunks={},fila=[],predPorCel={},hashCol={},HG=25,procFeito={},nomesNo={};
 var mats={},texJanela=null,pitch=0,travado=false,tChunk=0,tPlaca=0,tMarco=0,camSnap=true,ultCarro=null;
-var instCorpo=null,instEscuro=null,instPed=null,instCab=null,MAXP=90,eixoX=null,qP=null,MAXC=140,pessoas={},placas=[],cacheTex={},nCacheTex=0,marcos3=[],coluna=null,anel=null;
+var fitaMat=null,tracoMat=null,fita=null,traco=null,fitaVer=-1,seta3=null,viat=[],matVerm=null,matAzul=null,matApag=null,instCorpo=null,instEscuro=null,instPed=null,instCab=null,MAXP=90,eixoX=null,qP=null,MAXC=140,pessoas={},placas=[],cacheTex={},nCacheTex=0,marcos3=[],coluna=null,anel=null;
 var $=function(i){return document.getElementById(i)};
 
 /* ---------- utilidades ---------- */
@@ -87,6 +87,16 @@ function criaRenderer(){
  coluna=new T.Mesh(new T.CylinderGeometry(3.2,3.2,90,20,1,true),new T.MeshBasicMaterial({color:0xffc400,transparent:true,opacity:0.6,depthWrite:false,fog:false,side:T.DoubleSide}));
  coluna.position.y=45;coluna.visible=false;scene.add(coluna);
  anel=new T.Mesh(new T.RingGeometry(9,15,32),new T.MeshBasicMaterial({color:0xffd54a,transparent:true,opacity:0.6,depthWrite:false,side:T.DoubleSide}));anel.rotation.x=-Math.PI/2;anel.position.y=0.3;anel.visible=false;scene.add(anel);
+ // GPS: fita no chão + seta 3D
+ fitaMat=new T.MeshBasicMaterial({color:0xff4fd8,transparent:true,opacity:0.7,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+ tracoMat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.9,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1.5,polygonOffsetUnits:-3});
+ seta3=new T.Group();var mS=new T.MeshBasicMaterial({color:cor('#ff4fd8'),side:T.DoubleSide});
+ var sh=new T.Shape();sh.moveTo(1.3,0);sh.lineTo(0.1,-0.95);sh.lineTo(0.1,-0.42);sh.lineTo(-1.2,-0.42);sh.lineTo(-1.2,0.42);sh.lineTo(0.1,0.42);sh.lineTo(0.1,0.95);sh.closePath();
+ var gS=new T.ExtrudeGeometry(sh,{depth:0.28,bevelEnabled:false});gS.rotateX(Math.PI/2);gS.translate(0,0.14,0);var ms=new T.Mesh(gS,mS);seta3.add(ms);var ed=new T.LineSegments(new T.EdgesGeometry(gS),new T.LineBasicMaterial({color:0x2a0828}));seta3.add(ed);seta3.visible=false;scene.add(seta3);
+ // viaturas: faixa azul + giroflex
+ var gF=new T.BoxGeometry(4.46,0.26,1.94),gL=new T.BoxGeometry(0.34,0.2,0.62),mAz=new T.MeshLambertMaterial({color:cor('#1e3a8a')});
+ matVerm=new T.MeshBasicMaterial({color:0xff2020});matAzul=new T.MeshBasicMaterial({color:0x2050ff});matApag=new T.MeshBasicMaterial({color:0x401010});
+ for(var vi=0;vi<9;vi++){var gv=new T.Group(),f=new T.Mesh(gF,mAz);f.position.y=0.92;gv.add(f);var l1=new T.Mesh(gL,matVerm);l1.position.set(-0.25,1.89,0.36);var l2=new T.Mesh(gL,matAzul);l2.position.set(-0.25,1.89,-0.36);gv.add(l1);gv.add(l2);gv.userData.l=[l1,l2];gv.visible=false;scene.add(gv);viat.push(gv)}
  // placas de rua
  var poste=new T.CylinderGeometry(0.06,0.06,3.1,6),mp=new T.MeshLambertMaterial({color:cor('#5d6670')});
  for(var i=0;i<7;i++){var g=new T.Group(),p=new T.Mesh(poste,mp);p.position.y=1.5;g.add(p);g.visible=false;g.userData.txt='';scene.add(g);placas.push(g)}
@@ -204,7 +214,7 @@ var orbita=0,tMax=0;
 function olha(dx,dy){if(EU.carro){orbita+=dx;return}EU.a+=dx;pitch=Math.max(-1.35,Math.min(1.35,pitch-dy))}
 
 /* ---------- quadro ---------- */
-var vTmp=new T.Vector3(),vAlvo=new T.Vector3(),mTmp=new T.Matrix4(),qTmp=new T.Quaternion(),eixoY=new T.Vector3(0,1,0),sUm=new T.Vector3(1,1,1),cTmp=new T.Color();
+var bX=new T.Vector3(),bY=new T.Vector3(),bZ=new T.Vector3(),vTmp=new T.Vector3(),vAlvo=new T.Vector3(),mTmp=new T.Matrix4(),qTmp=new T.Quaternion(),eixoY=new T.Vector3(0,1,0),sUm=new T.Vector3(1,1,1),cTmp=new T.Color();
 function frame(dt){M=MC.M;
  tChunk+=dt;if(tChunk>0.5){tChunk=0;atualizaChunks()}if(fila.length){var t0=performance.now();constroiChunk(fila.shift());var tc=performance.now()-t0;tMax=Math.max(tMax,tc)}
  chao.position.set(Math.round(EU.x/50)*50,0,Math.round(EU.y/50)*50);
@@ -233,12 +243,33 @@ function frame(dt){M=MC.M;
  var mi=MC.missao,seta=$('seta3d');
  if(mi){var mdx=mi.x-EU.x,mdy=mi.y-EU.y,d=Math.hypot(mdx,mdy),lim=Q.fog1*0.85,f=d>lim?lim/d:1;coluna.visible=true;coluna.position.set(EU.x+mdx*f,45,EU.y+mdy*f);var sc=f<1?1+(1-f)*1.5:1;coluna.scale.set(sc,1,sc);
   anel.visible=d<lim;anel.position.set(mi.x,0.3,mi.y);anel.rotation.z+=dt;
-  var rel=Math.atan2(mdy,mdx)-yaw;seta.style.display='block';seta.style.transform='rotate('+rel+'rad)'}
+  var G2=MC.GPS,rel=(G2&&G2.ok?G2.ang:Math.atan2(mdy,mdx))-yaw;seta.style.display='block';seta.style.transform='rotate('+rel+'rad)'}
  else{coluna.visible=false;anel.visible=false;seta.style.display='none'}
+ // GPS
+ var G=MC.GPS;if(G&&G.ver!==fitaVer){fitaVer=G.ver;fazFita()}
+ if(G&&G.ok){seta3.visible=true;var bob=Math.abs(Math.sin(performance.now()/170))*0.35;if(c){seta3.position.set(c.x+Math.cos(c.a)*1.5,3.5+bob,c.y+Math.sin(c.a)*1.5)}else{seta3.position.set(EU.x+Math.cos(EU.a)*3.4,1.05+bob*0.5,EU.y+Math.sin(EU.a)*3.4)}seta3.scale.setScalar(c?1.2:0.55);
+  // gira a seta em torno do próprio eixo para a face ficar virada para a câmera
+  var cfx=seta3.position.x-camera.position.x,cfz=seta3.position.z-camera.position.z,cfl=Math.hypot(cfx,cfz)||1,afast=Math.max(0,(Math.cos(G.ang)*cfx+Math.sin(G.ang)*cfz)/cfl),pit=0.75*afast,cp=Math.cos(pit),
+   fx=Math.cos(G.ang)*cp,fy=Math.sin(pit),fz=Math.sin(G.ang)*cp,vx=camera.position.x-seta3.position.x,vy=camera.position.y-seta3.position.y,vz=camera.position.z-seta3.position.z,dp=vx*fx+vy*fy+vz*fz;vx-=dp*fx;vy-=dp*fy;vz-=dp*fz;var nl=Math.hypot(vx,vy,vz)||1;vx/=nl;vy/=nl;vz/=nl;
+    bX.set(fx,fy,fz);bY.set(vx,vy,vz);bZ.crossVectors(bX,bY).normalize();bY.crossVectors(bZ,bX).normalize();mTmp.makeBasis(bX,bY,bZ);seta3.quaternion.setFromRotationMatrix(mTmp)}
+ else seta3.visible=false;
+ // viaturas
+ var iv=0,on=Math.floor(performance.now()/140)%2;MC.carros.forEach(function(o){if(o.m!='policia'||iv>=viat.length)return;var ddx=o.x-EU.x,ddy=o.y-EU.y;if(ddx*ddx+ddy*ddy>R2)return;var g=viat[iv++];g.visible=true;g.position.set(o.x,0,o.y);g.rotation.y=-o.a;
+  var pis=o.policia;g.userData.l[0].material=pis?(on?matVerm:matApag):matVerm;g.userData.l[1].material=pis?(on?matApag:matAzul):matAzul});for(;iv<viat.length;iv++)viat[iv].visible=false;
  // marcos e placas
  tMarco+=dt;if(tMarco>0.6){tMarco=0;var F2=Math.pow(Q.fog1+150,2);marcos3.forEach(function(g){var ddx=g.position.x-EU.x,ddz=g.position.z-EU.y;g.visible=ddx*ddx+ddz*ddz<F2})}
  tPlaca+=dt;if(tPlaca>0.7){tPlaca=0;atualizaPlacas()}
  renderer.render(scene,camera)}
+function fazFita(){if(fita){scene.remove(fita);fita.geometry.dispose();fita=null}if(traco){scene.remove(traco);traco.geometry.dispose();traco=null}
+ var r=MC.GPS&&MC.GPS.rota;if(!r||r.length<2)return;var p=[],q=[],L=0,acc=0;
+ for(var i=0;i<r.length-1&&L<2500;i++){var a=r[i],b=r[i+1],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);if(l<0.05)continue;var nx=-dy/l*1.1,ny=dx/l*1.1,y=0.26;
+  p.push(a[0]+nx,y,a[1]+ny, b[0]+nx,y,b[1]+ny, b[0]-nx,y,b[1]-ny, a[0]+nx,y,a[1]+ny, b[0]-nx,y,b[1]-ny, a[0]-nx,y,a[1]-ny);
+  // setinhas brancas a cada 8 m
+  for(var u=(8-acc%8)%8;u<l;u+=8){var cx=a[0]+dx*u/l,cy=a[1]+dy*u/l,fx=dx/l,fy=dy/l,sx=-fy,sy=fx,y2=0.29;
+   p.length;q.push(cx+fx*1.0,y2,cy+fy*1.0, cx-fx*0.6+sx*0.8,y2,cy-fy*0.6+sy*0.8, cx-fx*0.2,y2,cy-fy*0.2, cx+fx*1.0,y2,cy+fy*1.0, cx-fx*0.2,y2,cy-fy*0.2, cx-fx*0.6-sx*0.8,y2,cy-fy*0.6-sy*0.8)}
+  acc+=l;L+=l}
+ if(p.length){var g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));fita=new T.Mesh(g,fitaMat);fita.frustumCulled=false;fita.renderOrder=2;scene.add(fita)}
+ if(q.length){var g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(q,3));traco=new T.Mesh(g2,tracoMat);traco.frustumCulled=false;traco.renderOrder=3;scene.add(traco)}}
 function pessoa(id,o){var g=pessoas[id];
  if(!g){g=new T.Group();var corpo=new T.Mesh(new T.CapsuleGeometry(0.32,1.05,4,8),new T.MeshLambertMaterial({color:cor(o.cor||'#22d3ee')}));corpo.position.y=0.85;g.add(corpo);
   var cab=new T.Mesh(new T.SphereGeometry(0.22,10,8),new T.MeshLambertMaterial({color:cor('#8d5a3b')}));cab.position.y=1.72;g.add(cab);g.userData.corpo=corpo;g.userData.cab=cab;
@@ -251,6 +282,6 @@ function atualizaPlacas(){var lista=[];Object.keys(chunks).forEach(function(k){c
   if(g.userData.txt!==txt){if(g.userData.spr){g.remove(g.userData.spr);g.userData.spr.material.dispose()}var s=rotulo(ns,0.62*ns.length+0.12,'#1d4ed8','#ffffff');s.position.y=3.05+0.31*ns.length;g.add(s);g.userData.spr=s;g.userData.txt=txt}
   var off=it.w/2+1.6;g.position.set(it.x+off*0.7071,0,it.y+off*0.7071);g.visible=true}}
 
-window.MC3D={inicia:inicia,frame:frame,bloqueia:function(x,y){return bloqueia(x,y)},pronto:false,
+window.MC3D={get seta(){return seta3},get cam(){return camera},inicia:inicia,frame:frame,bloqueia:function(x,y){return bloqueia(x,y)},pronto:false,
  dbg:function(){return {chunks:Object.keys(chunks).length,fila:fila.length,calls:renderer.info.render.calls,tris:renderer.info.render.triangles,geoms:renderer.info.memory.geometries,chunkMaxMs:Math.round(tMax)}}};
 })();

@@ -68,13 +68,20 @@ body.snes .bt{font-size:1.6vmin;border:.5vmin solid rgba(0,0,0,.55);box-shadow:i
 body.snes #bE{background:rgba(208,48,48,.75)}body.snes #bRun{background:rgba(230,190,40,.75)}body.snes #bM{background:rgba(47,95,208,.75)}body.snes #bMap{background:rgba(42,154,80,.75)}body.snes #bH{background:rgba(120,120,140,.7)}
 body.snes #stick{background:rgba(20,30,90,.35);border-color:rgba(232,232,248,.6)}body.snes #nub{background:rgba(232,232,248,.6);border-radius:30%}
 body.snes canvas#cv{image-rendering:pixelated}
+#gps{display:none;font-size:2.2vmin;font-weight:900;color:#ff8ae6;margin-top:.6vmin}
+#estrelas{display:none;margin-top:.8vmin;white-space:nowrap}#estrelas img{width:3.4vmin;height:3.8vmin;image-rendering:pixelated;margin-left:.4vmin}
+#polst{display:none;font-size:1.7vmin;color:#93c5fd;margin-top:.4vmin}
+#preso{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;display:none;text-align:center;padding:3vmin 5vmin;min-width:50vmin;max-width:88vw;background:linear-gradient(#1e3a8a,#0a1240);border:.7vmin solid #f8fafc;box-shadow:0 0 0 .6vmin #0a0a20,0 0 0 1.4vmin #dc2626,1.2vmin 1.2vmin 0 1.2vmin rgba(0,0,0,.5);color:#fff;pointer-events:none;animation:pisca .5s steps(2) infinite}
+#preso .pt{font-size:8vmin;font-weight:900;color:#ffd54a;text-shadow:.5vmin .5vmin 0 #000;margin-bottom:1.6vmin}#preso .ps{font-size:2.4vmin;margin:.8vmin 0}#preso .pz{font-size:1.8vmin;color:#bfdbfe;margin-top:1.4vmin}
+@keyframes pisca{0%{box-shadow:0 0 0 .6vmin #0a0a20,0 0 0 1.4vmin #dc2626,1.2vmin 1.2vmin 0 1.2vmin rgba(0,0,0,.5)}100%{box-shadow:0 0 0 .6vmin #0a0a20,0 0 0 1.4vmin #2563eb,1.2vmin 1.2vmin 0 1.2vmin rgba(0,0,0,.5)}}
+body.snes #gps{font-size:1.5vmin;line-height:1.6;color:#ff8ae6}body.snes #polst{font-size:1.2vmin;line-height:1.6}body.snes #preso{font-family:PS2P,monospace;line-height:1.5}body.snes #preso .pt{font-size:6vmin;font-weight:400}body.snes #preso .ps{font-size:1.8vmin}body.snes #preso .pz{font-size:1.3vmin}
 </style></head><body>
 <canvas id="cv"></canvas>
-<div id="hud"><div id="local"><div id="rua">—</div><div id="bairro"></div></div><div id="dir"><div id="grana">R$ 0</div><div id="vel"></div><div id="missao"></div></div></div>
+<div id="hud"><div id="local"><div id="rua">—</div><div id="bairro"></div></div><div id="dir"><div id="grana">R$ 0</div><div id="vel"></div><div id="missao"></div><div id="gps"></div><div id="estrelas"></div><div id="polst"></div></div></div>
 <canvas id="mini" width="220" height="220"></canvas>
 <svg id="seta3d" viewBox="-10 -10 20 20"><path d="M0,-9 L7,6 L0,2.5 L-7,6 Z" fill="#ffd54a" stroke="#000" stroke-width="1.2"/></svg><div id="mira"></div><div id="trava">Clique na tela para olhar com o mouse</div>
 <div id="msg"></div><div id="dica"></div><div id="online"></div><div id="sala"></div>
-<div id="ctl"><div id="stick"><div id="nub"></div></div><div class="bt" id="bE">ENTRAR</div><div class="bt" id="bRun">CORRER<br>FREIO</div><div class="bt" id="bM">MISSÃO</div><div class="bt" id="bMap">MAPA</div><div class="bt" id="bH">BI-BI</div></div><div id="mlista"></div><div id="flash"></div>
+<div id="ctl"><div id="stick"><div id="nub"></div></div><div class="bt" id="bE">ENTRAR</div><div class="bt" id="bRun">CORRER<br>FREIO</div><div class="bt" id="bM">MISSÃO</div><div class="bt" id="bMap">MAPA</div><div class="bt" id="bH">BI-BI</div></div><div id="mlista"></div><div id="flash"></div><div id="preso"></div>
 <div id="menu"><div id="mc">
 <h1>MANAUS CITY</h1><div class="sub">Mundo aberto nas ruas de verdade</div>
 <div class="lin"><label>Seu nome</label><input id="nome" maxlength="14" placeholder="Ex.: Ale"></div>
@@ -91,5 +98,6 @@ body.snes canvas#cv{image-rendering:pixelated}
 </div></div>
 <script src="peerjs.min.js"></script>
 <script src="mapa-manaus.js"></script>
+<script src="delegacias-manaus.js"></script>
 <script src="game.js"></script>
 </body></html>
