@@ -7,7 +7,7 @@ function ps1Tam(){var a=window.innerWidth/window.innerHeight;PSH=240;PSW=Math.ro
 var renderer=null,scene=null,camera=null,chao=null,mundoFixo=null,cv3=null;
 var chunks={},fila=[],predPorCel={},hashCol={},HG=25,procFeito={},nomesNo={};
 var mats={},texJanela=null,pitch=0,travado=false,tChunk=0,tPlaca=0,tMarco=0,camSnap=true,ultCarro=null;
-var instCorpo=null,instEscuro=null,MAXC=140,pessoas={},placas=[],cacheTex={},nCacheTex=0,marcos3=[],coluna=null,anel=null;
+var instCorpo=null,instEscuro=null,instPed=null,instCab=null,MAXP=90,eixoX=null,qP=null,MAXC=140,pessoas={},placas=[],cacheTex={},nCacheTex=0,marcos3=[],coluna=null,anel=null;
 var $=function(i){return document.getElementById(i)};
 
 /* ---------- utilidades ---------- */
@@ -81,6 +81,8 @@ function criaRenderer(){
  instCorpo=new T.InstancedMesh(gc.geo(),new T.MeshLambertMaterial({color:0xffffff,side:T.DoubleSide}),MAXC);instCorpo.frustumCulled=false;instCorpo.count=0;
  instCorpo.setColorAt(0,new T.Color(1,1,1));scene.add(instCorpo);
  instEscuro=new T.InstancedMesh(ge.geo(),new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),MAXC);instEscuro.frustumCulled=false;instEscuro.count=0;scene.add(instEscuro);
+ instPed=new T.InstancedMesh(new T.CapsuleGeometry(0.28,0.85,3,6),new T.MeshLambertMaterial({color:0xffffff}),MAXP);instPed.frustumCulled=false;instPed.count=0;instPed.setColorAt(0,new T.Color(1,1,1));scene.add(instPed);
+ instCab=new T.InstancedMesh(new T.SphereGeometry(0.2,8,6),new T.MeshLambertMaterial({color:0xffffff}),MAXP);instCab.frustumCulled=false;instCab.count=0;instCab.setColorAt(0,new T.Color(1,1,1));scene.add(instCab);
  // coluna da missão
  coluna=new T.Mesh(new T.CylinderGeometry(3.2,3.2,90,20,1,true),new T.MeshBasicMaterial({color:0xffc400,transparent:true,opacity:0.6,depthWrite:false,fog:false,side:T.DoubleSide}));
  coluna.position.y=45;coluna.visible=false;scene.add(coluna);
@@ -221,6 +223,12 @@ function frame(dt){M=MC.M;
  var outros=MC.outros,vivos={};Object.keys(outros).forEach(function(id){var o=outros[id];vivos[id]=1;if(o.carro)poe(o.x,o.y,o.a,o.cc);pessoa(id,o)});
  Object.keys(pessoas).forEach(function(id){if(!vivos[id]){scene.remove(pessoas[id]);delete pessoas[id]}});
  instCorpo.count=n;instEscuro.count=n;instCorpo.instanceMatrix.needsUpdate=true;instEscuro.instanceMatrix.needsUpdate=true;if(instCorpo.instanceColor)instCorpo.instanceColor.needsUpdate=true;
+ // pedestres (NPCs)
+ if(instPed){if(!eixoX){eixoX=new T.Vector3(1,0,0);qP=new T.Quaternion()}var np=0,RP=Math.pow(Math.min(Q.raio,180),2);MC.peds.forEach(function(p){if(np>=MAXP)return;var ddx=p.x-EU.x,ddy=p.y-EU.y;if(ddx*ddx+ddy*ddy>RP)return;
+  var cai=p.st=='cai',bob=cai?0:Math.abs(Math.sin(p.anda*3))*0.06;qTmp.setFromAxisAngle(eixoY,-p.a);if(cai){qP.setFromAxisAngle(eixoX,Math.PI/2);qTmp.multiply(qP)}
+  vTmp.set(p.x,cai?0.3:0.72+bob,p.y);mTmp.compose(vTmp,qTmp,sUm);instPed.setMatrixAt(np,mTmp);cTmp.set(p.vis.cam);instPed.setColorAt(np,cTmp);
+  if(cai)vTmp.set(p.x+Math.cos(p.a+1.57)*0.0+Math.cos(p.a)*0.9,0.25,p.y+Math.sin(p.a)*0.9);else vTmp.set(p.x,1.5+bob,p.y);qTmp.set(0,0,0,1);mTmp.compose(vTmp,qTmp,sUm);instCab.setMatrixAt(np,mTmp);cTmp.set(p.vis.pele);instCab.setColorAt(np,cTmp);np++});
+  instPed.count=np;instCab.count=np;instPed.instanceMatrix.needsUpdate=true;instCab.instanceMatrix.needsUpdate=true;if(instPed.instanceColor)instPed.instanceColor.needsUpdate=true;if(instCab.instanceColor)instCab.instanceColor.needsUpdate=true}
  // missão
  var mi=MC.missao,seta=$('seta3d');
  if(mi){var mdx=mi.x-EU.x,mdy=mi.y-EU.y,d=Math.hypot(mdx,mdy),lim=Q.fog1*0.85,f=d>lim?lim/d:1;coluna.visible=true;coluna.position.set(EU.x+mdx*f,45,EU.y+mdy*f);var sc=f<1?1+(1-f)*1.5:1;coluna.scale.set(sc,1,sc);
