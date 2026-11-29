@@ -1,17 +1,65 @@
-CRIADOR DE LAUNCHER (PC)
-========================
+CRIADOR DE LAUNCHER - PROGRAMA PARA PC
+=======================================
 
-1. Extraia esta pasta (botão direito > Extrair tudo).
-2. Dê dois cliques em "index.html" (abre no Chrome ou no Edge). Não precisa de internet.
-3. Escolha o nome da launcher, o ícone, a foto de fundo, as cores, a frase e os enfeites.
-   A prévia da TV aparece do lado.
-4. Clique em "Gerar APK". O arquivo .apk vai para a pasta Downloads.
-5. Mande o APK pelo Telegram para a TV box (pode ser em "Mensagens salvas").
-6. Na TV box, abra o arquivo no Telegram e toque em Instalar
-   (se pedir, permita instalar apps do Telegram).
-7. Aperte o botão Home do controle e escolha a sua launcher como tela inicial ("Sempre").
+O que é
+-------
+Com este programa você monta, no computador, um launcher (tela inicial) para
+TV box e gera o arquivo APK pronto para instalar. Você escolhe:
+  - o nome do launcher (vira o nome do app na TV),
+  - a frase de boas-vindas,
+  - a foto de fundo,
+  - o ícone do app (letra com as cores, a própria foto ou uma imagem sua),
+  - as duas cores,
+  - os enfeites (esferas, bolas, brilhos, nada ou uma imagem sua).
+A prévia mostra na hora como a tela vai ficar.
 
-Dicas
-- Cada nome diferente gera uma launcher separada; dá para ter várias instaladas.
-- Gerar de novo com o MESMO nome (no mesmo PC e navegador) atualiza a launcher já instalada.
-- Se der erro ao atualizar, desinstale a antiga na TV e instale a nova.
+Como abrir
+----------
+1. Extraia (descompacte) a pasta "CriadorDeLauncher-PC" do arquivo .zip.
+2. Dentro dela, dê dois cliques em "index.html".
+   Ele abre no Google Chrome ou no Microsoft Edge. Não precisa de internet.
+   (Se abrir em outro programa: clique com o botão direito em index.html >
+   Abrir com > Google Chrome ou Microsoft Edge.)
+
+Como gerar o launcher
+---------------------
+1. Preencha o nome, a frase, escolha a foto, o ícone, as cores e os enfeites.
+2. Clique em "Gerar APK do launcher".
+3. O arquivo "<nome do launcher>.apk" é salvo na pasta Downloads.
+
+Como instalar na TV box
+-----------------------
+1. Passe o .apk para a TV box (pen drive, Telegram, etc.).
+2. Na TV box, abra o arquivo com o gerenciador de arquivos e escolha Instalar.
+   Se pedir, permita "instalar apps desta fonte".
+   Se aparecer um aviso do Play Protect, escolha "Instalar mesmo assim".
+3. Aperte o botão Home do controle, escolha o seu launcher e depois "Sempre".
+
+Vários launchers
+----------------
+Cada launcher gerado tem nome e pacote próprios, então dá para instalar vários
+na mesma TV box, lado a lado.
+Se você gerar de novo com o MESMO nome neste mesmo computador/navegador, o APK
+novo instala por cima do antigo (atualização).
+Para continuar atualizando os mesmos launchers em outro computador, use
+"Avançado: chave de assinatura" > "Salvar cópia da chave" e, no outro PC,
+"Usar uma chave salva". Guarde essa cópia em lugar seguro.
+
+O que o launcher gerado tem
+---------------------------
+Todos os apps, Meus apps (favoritos), YouTube, ManuDesk (suporte remoto),
+Wi-Fi, Configurações, Loja de apps e Trocar launcher. Funciona com o controle
+remoto (setas e OK). O tema fica fixo dentro do APK.
+
+Requisitos
+----------
+PC com Windows, Mac ou Linux e Google Chrome ou Microsoft Edge atualizado.
+TV box com Android 5.0 ou mais novo.
+
+Arquivos da pasta
+-----------------
+index.html ........ o programa
+icone.png ......... ícone do Criador de Launcher
+lib\forge.min.js .. biblioteca de criptografia (node-forge, licença em lib\forge-LICENSE.txt)
+lib\template.js ... modelo do APK do launcher
+lib\apk.js ........ montagem e assinatura do APK
