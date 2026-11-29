@@ -296,7 +296,7 @@ function atualiza(dt){var e=entrada();
   // batida com carros
   carros.forEach(function(o){if(o===c)return;var d=Math.hypot(o.x-c.x,o.y-c.y);if(d<5.5){batida(c,o);var k=(5.5-d)/5.5;c.x-=(o.x-c.x)*k*0.5;c.y-=(o.y-c.y)*k*0.5;if(Math.abs(c.v)>8)aviso('Bateu!',700);c.v*=0.4}});
   EU.x=c.x;EU.y=c.y;EU.a=c.a;EU.v=c.v;$('vel').textContent=Math.round(Math.abs(c.v)*3.6)+' km/h'}
- else{var sp=e.run?8:4.2,mx=e.x,my=e.y,l=Math.hypot(mx,my);if(l>1){mx/=l;my/=l}
+ else{var sp=e.run?11:6.5,mx=e.x,my=e.y,l=Math.hypot(mx,my);if(l>1){mx/=l;my/=l}
   if(MODO3D){EU.a+=e.giro*2.2*dt;var fw=-e.y,st=e.sx,l3=Math.hypot(fw,st);if(l3>1){fw/=l3;st/=l3}l=l3;
    mx=Math.cos(EU.a)*fw+Math.cos(EU.a+1.5708)*st;my=Math.sin(EU.a)*fw+Math.sin(EU.a+1.5708)*st}
   if(l>0.1){var nx2=EU.x+mx*sp*dt,ny2=EU.y+my*sp*dt;
