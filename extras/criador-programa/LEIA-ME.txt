@@ -1,0 +1,17 @@
+CRIADOR DE LAUNCHER (PC)
+========================
+
+1. Extraia esta pasta (botão direito > Extrair tudo).
+2. Dê dois cliques em "index.html" (abre no Chrome ou no Edge). Não precisa de internet.
+3. Escolha o nome da launcher, o ícone, a foto de fundo, as cores, a frase e os enfeites.
+   A prévia da TV aparece do lado.
+4. Clique em "Gerar APK". O arquivo .apk vai para a pasta Downloads.
+5. Mande o APK pelo Telegram para a TV box (pode ser em "Mensagens salvas").
+6. Na TV box, abra o arquivo no Telegram e toque em Instalar
+   (se pedir, permita instalar apps do Telegram).
+7. Aperte o botão Home do controle e escolha a sua launcher como tela inicial ("Sempre").
+
+Dicas
+- Cada nome diferente gera uma launcher separada; dá para ter várias instaladas.
+- Gerar de novo com o MESMO nome (no mesmo PC e navegador) atualiza a launcher já instalada.
+- Se der erro ao atualizar, desinstale a antiga na TV e instale a nova.
