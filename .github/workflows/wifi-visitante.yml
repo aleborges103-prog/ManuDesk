@@ -1,0 +1,80 @@
+name: Wi-Fi Visitante (Windows exe)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "extras/wifi-visitante/**"
+      - ".github/workflows/wifi-visitante.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: extras/wifi-visitante
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            extras/wifi-visitante
+            .github
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: python -m pip install --upgrade pip pyinstaller==6.11.1 pydivert==2.1.0 qrcode==8.0
+
+      - name: Testes de unidade
+        run: python -m unittest discover -s tests -v
+
+      - name: Selftest (python)
+        run: python main.py --selftest
+
+      - name: PyInstaller (onefile, admin)
+        run: >
+          pyinstaller --noconfirm --clean --onefile --windowed --uac-admin
+          --name WiFiVisitante --collect-all pydivert --collect-submodules qrcode
+          --hidden-import tkinter main.py
+
+      - name: Selftest do exe
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\WiFiVisitante.exe -ArgumentList '--selftest','--out',"$PWD\selftest.txt" -Wait -PassThru
+          Get-Content selftest.txt
+          "exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Montar zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pkg | Out-Null
+          Copy-Item dist\WiFiVisitante.exe pkg\
+          $t = Get-Content LEIA-ME.txt -Raw -Encoding UTF8
+          [IO.File]::WriteAllText("$PWD\pkg\LEIA-ME.txt", ($t -replace "`r?`n", "`r`n"), (New-Object Text.UTF8Encoding $true))
+          Compress-Archive -Path pkg\* -DestinationPath WiFiVisitante.zip -Force
+          Get-FileHash WiFiVisitante.zip | Format-List
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WiFiVisitante
+          path: |
+            extras/wifi-visitante/WiFiVisitante.zip
+            extras/wifi-visitante/selftest.txt
+
+      - name: Publicar release (tag fixa wifi-visitante)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release view wifi-visitante --repo $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create wifi-visitante --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Wi-Fi Visitante" --notes "Wi-Fi para visitas com limite de velocidade e so bancos/WhatsApp. Baixe WiFiVisitante.zip e leia o LEIA-ME."
+          }
+          gh release upload wifi-visitante WiFiVisitante.zip selftest.txt --clobber --repo $env:GITHUB_REPOSITORY

@@ -1,0 +1,37 @@
+WI-FI VISITANTE - internet para visitas, só para bancos e WhatsApp
+==================================================================
+
+O que faz
+---------
+Cria uma rede Wi-Fi para visitas usando o próprio PC (Hotspot Móvel do
+Windows). Cada visitante recebe pouca velocidade (padrão: 1 Mbps para
+baixar e 512 kbps para enviar) - o suficiente para pagar contas, fazer
+Pix e usar o WhatsApp, sem deixar a internet do PC lenta.
+No modo "Só bancos e WhatsApp" (já vem ligado), o resto da internet
+(YouTube, Instagram, sites etc.) fica bloqueado para os visitantes.
+A internet do próprio PC continua normal.
+
+Como usar
+---------
+1. Descompacte o arquivo WiFiVisitante.zip (clique direito > Extrair tudo).
+2. Clique com o botão DIREITO em WiFiVisitante.exe e escolha
+   "Executar como administrador". Clique "Sim" na pergunta do Windows.
+3. Se aparecer aviso do Windows (SmartScreen) ou do McAfee:
+   clique em "Mais informações" > "Executar assim mesmo".
+   Se o McAfee bloquear o "WinDivert", escolha permitir / confiar.
+   (O WinDivert é o componente que controla a velocidade.)
+4. Escolha o nome da rede e a senha (mínimo 8 caracteres) e clique "Ligar".
+5. O visitante aponta a câmera do celular para o código QR da tela
+   e entra na rede. Ou digita o nome e a senha que aparecem embaixo.
+6. Quando a visita for embora, clique "Desligar".
+
+Importante
+----------
+- O PC precisa ficar LIGADO (e o programa aberto) enquanto a visita usa
+  o Wi-Fi. Se fechar o programa, o Wi-Fi da visita desliga.
+- O Wi-Fi do PC precisa estar ligado (não precisa estar conectado em
+  nenhuma rede). O PC continua usando a internet pelo cabo.
+- Se o aplicativo de algum banco não abrir, acrescente o site do banco
+  na lista "Sites permitidos" (um por linha, ex.: meubanco.com.br) e
+  clique "Aplicar". Ou escolha "Internet liberada (só limite de velocidade)".
+- Os ajustes ficam guardados em %APPDATA%\WiFiVisitante.
