@@ -144,7 +144,111 @@ def drivertest(out_path=None):
         note("drivertest: FALHOU %r" % (ex,))
     if f:
         f.close()
-    return rc
+    os._exit(rc)  # threads presas no recv do WinDivert nao seguram o processo
+
+
+# ====================================================================== motor em processo filho
+def _parent_alive(pid):
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x00100000, False, int(pid))  # SYNCHRONIZE
+        if not h:
+            return False
+        r = k.WaitForSingleObject(h, 0)
+        k.CloseHandle(h)
+        return r != 0  # 0 = processo terminou
+    except Exception:
+        return True
+
+
+def engine_main(cfg_path):
+    """Roda o WinDivert num processo separado: fechar = matar o processo,
+    o que libera os filtros na hora (o recv do WinDivert 1.3 nao destrava)."""
+    from .engine import Engine
+    with open(cfg_path, encoding="utf-8") as f:
+        c = json.load(f)
+    status_path = c["status_path"]
+
+    def write(d):
+        tmp = status_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(tmp, status_path)
+
+    try:
+        e = Engine(c["down"], c["up"], c["only_banks"], c["domains"])
+        e.start()
+    except Exception as ex:
+        write({"ready": False, "error": repr(ex)})
+        os._exit(2)
+    while True:
+        write({"ready": True, "stats": e.client_stats(), "counters": e.counters,
+               "allowed_ips": len(e.allowed_ips), "errors": e.errors[-3:]})
+        if not _parent_alive(c["parent"]):
+            # janela fechou sem desligar: desliga o hotspot para nao ficar sem controle
+            try:
+                from . import hotspot
+                hotspot.stop()
+            finally:
+                os._exit(0)
+        time.sleep(2)
+
+
+class EngineProcess:
+    def __init__(self, cur):
+        import subprocess
+        import tempfile
+        d = app_dir()
+        self.status_path = os.path.join(d, "motor-%d.json" % int(time.time() * 1000))
+        cfg = {"down": core.RATE_OPTIONS[cur["down"]], "up": core.RATE_OPTIONS[cur["up"]],
+               "only_banks": cur["only_banks"], "domains": core.parse_allowlist(cur["allowlist"]),
+               "parent": os.getpid(), "status_path": self.status_path}
+        fd, self.cfg_path = tempfile.mkstemp(prefix="motor-", suffix=".json", dir=d)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        if getattr(sys, "frozen", False):
+            cmd = [sys.executable, "--engine", self.cfg_path]
+        else:
+            main_py = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "main.py")
+            cmd = [sys.executable, main_py, "--engine", self.cfg_path]
+        self.proc = subprocess.Popen(cmd, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def wait_ready(self, timeout=20):
+        end = time.time() + timeout
+        while time.time() < end:
+            st = self.status()
+            if st:
+                if st.get("ready"):
+                    return None
+                return st.get("error") or "erro desconhecido"
+            if self.proc.poll() is not None:
+                return "o motor fechou (codigo %s)" % self.proc.returncode
+            time.sleep(0.3)
+        return "o motor nao respondeu"
+
+    def status(self):
+        try:
+            with open(self.status_path, encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return None
+
+    def client_stats(self):
+        return (self.status() or {}).get("stats") or {}
+
+    def stop(self):
+        try:
+            self.proc.kill()
+            self.proc.wait(10)
+        except Exception:
+            pass
+        for p in (self.cfg_path, self.status_path):
+            try:
+                os.remove(p)
+            except Exception:
+                pass
 
 
 # ====================================================================== janela
@@ -309,23 +413,19 @@ class App:
 
     def _start_worker(self, cur):
         from . import hotspot
-        from .engine import Engine
-        down = core.RATE_OPTIONS[cur["down"]]
-        up = core.RATE_OPTIONS[cur["up"]]
-        domains = core.parse_allowlist(cur["allowlist"])
-        # 1) liga o filtro ANTES do hotspot, para ninguem passar sem limite
-        try:
-            if self.engine is None:
-                self.engine = Engine(down, up, cur["only_banks"], domains)
-                self.engine.start()
-            else:
-                self.engine.update(down, up, cur["only_banks"], domains)
-        except Exception as e:
-            self.engine = None
-            log.exception("WinDivert")
+        # 1) liga o filtro ANTES do hotspot, para ninguem passar sem limite.
+        #    Ao "Aplicar", o novo motor liga antes de o antigo ser fechado.
+        new = EngineProcess(cur)
+        err = new.wait_ready()
+        if err:
+            new.stop()
+            log.error("WinDivert: %s", err)
             self.ui(self._start_done, False, "Não consegui ligar o controle de velocidade (WinDivert): %s\n"
-                    "Se o antivírus (McAfee) bloqueou, permita o WiFiVisitante e tente de novo." % e)
+                    "Se o antivírus (McAfee) bloqueou, permita o WiFiVisitante e tente de novo." % err)
             return
+        old, self.engine = self.engine, new
+        if old:
+            old.stop()
         r = hotspot.start(cur["ssid"], cur["password"])
         if not r.get("ok"):
             self.ui(self._start_done, False, r.get("error") or str(r))
@@ -428,6 +528,29 @@ class App:
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if "--enginetest" in argv:
+        out = argv[argv.index("--out") + 1] if "--out" in argv else None
+        lines = []
+        cur = {"down": core.DEFAULT_DOWN, "up": core.DEFAULT_UP, "only_banks": True,
+               "allowlist": core.DEFAULT_ALLOWLIST}
+        t0 = time.time()
+        ep = EngineProcess(cur)
+        err = ep.wait_ready()
+        lines.append("motor pronto em %.1f s: %s" % (time.time() - t0, err or "ok"))
+        lines.append("status: %s" % json.dumps(ep.status()))
+        time.sleep(2)
+        t1 = time.time()
+        ep.stop()
+        gone = ep.proc.poll() is not None
+        lines.append("motor fechado em %.1f s: %s" % (time.time() - t1, "ok" if gone else "AINDA RODANDO"))
+        ok = not err and gone
+        lines.append("enginetest: " + ("PASSOU" if ok else "FALHOU"))
+        if out:
+            with open(out, "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+        os._exit(0 if ok else 1)
+    if "--engine" in argv:
+        return engine_main(argv[argv.index("--engine") + 1])
     if "--drivertest" in argv:
         return drivertest(argv[argv.index("--out") + 1] if "--out" in argv else None)
     if "--selftest" in argv:

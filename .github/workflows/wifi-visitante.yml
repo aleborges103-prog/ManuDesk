@@ -60,6 +60,17 @@ jobs:
           Get-Content drivertest.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { exit 1 }
 
+      - name: Teste do motor em processo separado (liga e desliga)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\WiFiVisitante.exe -ArgumentList '--enginetest','--out',"$PWD\enginetest.txt" -PassThru
+          if (-not $p.WaitForExit(90000)) { "TRAVOU (90 s)"; Stop-Process -Id $p.Id -Force; exit 1 }
+          Get-Content enginetest.txt
+          Start-Sleep 2
+          $left = Get-Process WiFiVisitante -ErrorAction SilentlyContinue
+          "processos restantes: $($left.Count)"
+          if ($p.ExitCode -ne 0 -or $left) { exit 1 }
+
       - name: Montar zip
         shell: pwsh
         run: |
@@ -76,6 +87,8 @@ jobs:
           path: |
             extras/wifi-visitante/WiFiVisitante.zip
             extras/wifi-visitante/selftest.txt
+            extras/wifi-visitante/drivertest.txt
+            extras/wifi-visitante/enginetest.txt
 
       - name: Publicar release (tag fixa wifi-visitante)
         env:
