@@ -55,8 +55,9 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath dist\WiFiVisitante.exe -ArgumentList '--drivertest','--out',"$PWD\drivertest.txt" -Wait -PassThru
-          Get-Content drivertest.txt
+          $p = Start-Process -FilePath dist\WiFiVisitante.exe -ArgumentList '--drivertest','--out',"$PWD\drivertest.txt" -PassThru
+          if (-not $p.WaitForExit(60000)) { "TRAVOU (60 s)"; Stop-Process -Id $p.Id -Force }
+          Get-Content drivertest.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { exit 1 }
 
       - name: Montar zip

@@ -114,20 +114,36 @@ def selftest(out_path=None):
 
 
 def drivertest(out_path=None):
-    """Abre de verdade os 3 filtros WinDivert (carrega o driver) por 3 s."""
+    """Carrega o driver WinDivert de verdade e abre/fecha os filtros."""
+    f = open(out_path, "w", encoding="utf-8") if out_path else None
+
+    def note(msg):
+        if f:
+            f.write("%.2f %s\n" % (time.monotonic(), msg))
+            f.flush()
+
+    rc = 1
     try:
+        import pydivert
         from .engine import Engine
         e = Engine(1_000_000, 512_000, True, ["whatsapp.com"])
+        note("abrindo filtro sozinho")
+        h = pydivert.WinDivert(e._filters()[0], layer=pydivert.Layer.NETWORK_FORWARD)
+        h.open()
+        note("aberto; fechando")
+        h.close()
+        note("fechado; ligando motor completo")
         e.start()
+        note("motor ligado (%d filtros); esperando 3 s" % len(e.handles))
         time.sleep(3)
-        n = len(e.handles)
+        note("desligando motor")
         e.stop()
-        text, rc = "drivertest: PASSOU (%d filtros WinDivert abertos)\n" % n, 0
+        note("drivertest: PASSOU")
+        rc = 0
     except Exception as ex:
-        text, rc = "drivertest: FALHOU %r\n" % (ex,), 1
-    if out_path:
-        with open(out_path, "w", encoding="utf-8") as f:
-            f.write(text)
+        note("drivertest: FALHOU %r" % (ex,))
+    if f:
+        f.close()
     return rc
 
 
