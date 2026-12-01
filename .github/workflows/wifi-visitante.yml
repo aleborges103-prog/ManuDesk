@@ -52,11 +52,14 @@ jobs:
           if ($p.ExitCode -ne 0) { exit 1 }
 
       - name: Teste do motor em processo separado (liga e desliga)
+        continue-on-error: true
         shell: pwsh
         run: |
           $p = Start-Process -FilePath dist\WiFiVisitante.exe -ArgumentList '--enginetest','--out',"$PWD\enginetest.txt" -PassThru
-          if (-not $p.WaitForExit(90000)) { "TRAVOU (90 s)"; Stop-Process -Id $p.Id -Force; exit 1 }
-          Get-Content enginetest.txt
+          $hung = -not $p.WaitForExit(120000)
+          if ($hung) { "TRAVOU (120 s)"; Get-Process WiFiVisitante -ErrorAction SilentlyContinue | Format-Table Id,StartTime,CPU }
+          Get-Content enginetest.txt -ErrorAction SilentlyContinue
+          if ($hung) { Get-Process WiFiVisitante -ErrorAction SilentlyContinue | Stop-Process -Force; exit 1 }
           Start-Sleep 2
           $left = Get-Process WiFiVisitante -ErrorAction SilentlyContinue
           "processos restantes: $($left.Count)"

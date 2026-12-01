@@ -144,7 +144,17 @@ def drivertest(out_path=None):
         note("drivertest: FALHOU %r" % (ex,))
     if f:
         f.close()
-    os._exit(rc)  # threads presas no recv do WinDivert nao seguram o processo
+    hard_exit(rc)  # threads presas no recv do WinDivert nao seguram o processo
+
+
+def hard_exit(rc):
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.TerminateProcess(k.GetCurrentProcess(), int(rc))
+    except Exception:
+        pass
+    os._exit(rc)
 
 
 # ====================================================================== motor em processo filho
@@ -181,7 +191,7 @@ def engine_main(cfg_path):
         e.start()
     except Exception as ex:
         write({"ready": False, "error": repr(ex)})
-        os._exit(2)
+        hard_exit(2)
     while True:
         write({"ready": True, "stats": e.client_stats(), "counters": e.counters,
                "allowed_ips": len(e.allowed_ips), "errors": e.errors[-3:]})
@@ -191,7 +201,7 @@ def engine_main(cfg_path):
                 from . import hotspot
                 hotspot.stop()
             finally:
-                os._exit(0)
+                hard_exit(0)
         time.sleep(2)
 
 
@@ -530,25 +540,30 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--enginetest" in argv:
         out = argv[argv.index("--out") + 1] if "--out" in argv else None
-        lines = []
+        f = open(out, "w", encoding="utf-8") if out else None
+
+        def note(m):
+            if f:
+                f.write(m + "\n")
+                f.flush()
         cur = {"down": core.DEFAULT_DOWN, "up": core.DEFAULT_UP, "only_banks": True,
                "allowlist": core.DEFAULT_ALLOWLIST}
         t0 = time.time()
+        note("iniciando motor")
         ep = EngineProcess(cur)
-        err = ep.wait_ready()
-        lines.append("motor pronto em %.1f s: %s" % (time.time() - t0, err or "ok"))
-        lines.append("status: %s" % json.dumps(ep.status()))
+        err = ep.wait_ready(60)
+        note("motor pronto em %.1f s: %s" % (time.time() - t0, err or "ok"))
+        note("status: %s" % json.dumps(ep.status()))
         time.sleep(2)
         t1 = time.time()
         ep.stop()
         gone = ep.proc.poll() is not None
-        lines.append("motor fechado em %.1f s: %s" % (time.time() - t1, "ok" if gone else "AINDA RODANDO"))
+        note("motor fechado em %.1f s: %s" % (time.time() - t1, "ok" if gone else "AINDA RODANDO"))
         ok = not err and gone
-        lines.append("enginetest: " + ("PASSOU" if ok else "FALHOU"))
-        if out:
-            with open(out, "w", encoding="utf-8") as f:
-                f.write("\n".join(lines) + "\n")
-        os._exit(0 if ok else 1)
+        note("enginetest: " + ("PASSOU" if ok else "FALHOU"))
+        if f:
+            f.close()
+        hard_exit(0 if ok else 1)
     if "--engine" in argv:
         return engine_main(argv[argv.index("--engine") + 1])
     if "--drivertest" in argv:
