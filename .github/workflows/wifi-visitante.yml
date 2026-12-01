@@ -51,6 +51,14 @@ jobs:
           "exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
 
+      - name: Teste do driver WinDivert (abre os filtros)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\WiFiVisitante.exe -ArgumentList '--drivertest','--out',"$PWD\drivertest.txt" -Wait -PassThru
+          Get-Content drivertest.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+
       - name: Montar zip
         shell: pwsh
         run: |

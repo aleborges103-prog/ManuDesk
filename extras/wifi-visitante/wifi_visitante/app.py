@@ -113,6 +113,24 @@ def selftest(out_path=None):
     return 0 if ok else 1
 
 
+def drivertest(out_path=None):
+    """Abre de verdade os 3 filtros WinDivert (carrega o driver) por 3 s."""
+    try:
+        from .engine import Engine
+        e = Engine(1_000_000, 512_000, True, ["whatsapp.com"])
+        e.start()
+        time.sleep(3)
+        n = len(e.handles)
+        e.stop()
+        text, rc = "drivertest: PASSOU (%d filtros WinDivert abertos)\n" % n, 0
+    except Exception as ex:
+        text, rc = "drivertest: FALHOU %r\n" % (ex,), 1
+    if out_path:
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(text)
+    return rc
+
+
 # ====================================================================== janela
 class App:
     def __init__(self):
@@ -394,6 +412,8 @@ class App:
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if "--drivertest" in argv:
+        return drivertest(argv[argv.index("--out") + 1] if "--out" in argv else None)
     if "--selftest" in argv:
         out = None
         if "--out" in argv:
