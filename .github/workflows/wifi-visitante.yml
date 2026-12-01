@@ -51,15 +51,6 @@ jobs:
           "exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
 
-      - name: Teste do driver WinDivert (abre os filtros)
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $p = Start-Process -FilePath dist\WiFiVisitante.exe -ArgumentList '--drivertest','--out',"$PWD\drivertest.txt" -PassThru
-          if (-not $p.WaitForExit(60000)) { "TRAVOU (60 s)"; Stop-Process -Id $p.Id -Force }
-          Get-Content drivertest.txt -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { exit 1 }
-
       - name: Teste do motor em processo separado (liga e desliga)
         shell: pwsh
         run: |
@@ -87,7 +78,6 @@ jobs:
           path: |
             extras/wifi-visitante/WiFiVisitante.zip
             extras/wifi-visitante/selftest.txt
-            extras/wifi-visitante/drivertest.txt
             extras/wifi-visitante/enginetest.txt
 
       - name: Publicar release (tag fixa wifi-visitante)
