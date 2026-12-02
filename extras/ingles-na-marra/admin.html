@@ -41,6 +41,19 @@ input:focus,select:focus{border-color:var(--blue)}
 .login{max-width:380px;margin:40px auto}
 .toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;opacity:0;transition:opacity .3s;pointer-events:none}
 .toast.on{opacity:1}
+.inv{border-color:#ffd2ad;background:#fffaf3}
+.inv .lk{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.inv .lk input{flex:1;min-width:0;font-size:13px;padding:8px 8px}
+.inv .lk .who{flex:0 0 112px;font-size:12px;color:var(--muted)}
+.inv textarea{width:100%;border:2px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-weight:600;font-size:14px;color:var(--ink);resize:vertical;min-height:84px;outline:none}
+.inv textarea:focus{border-color:var(--blue)}
+.inv .qr{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.inv .qr .box{background:#fff;border:2px solid var(--line);border-radius:14px;padding:6px;line-height:0}
+.inv .qr .box img{width:180px;height:180px;image-rendering:pixelated}
+.inv .qr p{margin:0 0 8px;font-size:13px;color:var(--muted);font-weight:600;max-width:320px}
+a.btn{text-decoration:none;display:inline-block}
+.btn.wa{background:#25d366;box-shadow:0 3px 0 #1a9e4b}
+@media(max-width:480px){.inv .lk{flex-wrap:wrap}.inv .lk .who{flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -64,6 +77,24 @@ input:focus,select:focus{border-color:var(--blue)}
   </div>
 
   <div id="vPanel" style="display:none">
+    <div class="card inv" id="cInvite">
+      <h2>📣 Convidar alunos</h2>
+      <p style="color:var(--muted);font-size:13px;font-weight:600;margin:-4px 0 10px">Mande o link pra quem quer aprender: a pessoa baixa, cadastra e ganha 7 dias grátis.</p>
+      <div class="lk"><span class="who">📱 Android (app)</span><input id="iApk" readonly><button class="btn sec sm" data-copy="iApk">Copiar</button></div>
+      <div class="lk"><span class="who">🍎 iPhone / PC (site)</span><input id="iWeb" readonly><button class="btn sec sm" data-copy="iWeb">Copiar</button></div>
+      <label for="iMsg" style="margin-top:6px">Mensagem pronta (pode editar antes de mandar)</label>
+      <textarea id="iMsg" rows="5"></textarea>
+      <div class="row" style="margin-top:8px;align-items:center">
+        <button class="btn" id="btnCopyMsg">📋 Copiar mensagem</button>
+        <a class="btn wa" id="btnWa" href="#" target="_blank" rel="noopener">💬 Enviar no WhatsApp</a>
+        <button class="btn sec" id="btnShare" style="display:none">↗ Compartilhar…</button>
+      </div>
+      <div class="qr">
+        <div class="box" id="iQr"></div>
+        <div><p id="iQrTxt"></p><button class="btn sec sm" id="btnQrSwap"></button></div>
+      </div>
+    </div>
+
     <div class="card">
       <h2>📊 Resumo</h2>
       <div class="grid" id="kpis"></div>
@@ -101,6 +132,7 @@ input:focus,select:focus{border-color:var(--blue)}
 <div class="toast" id="toast"></div>
 <script src="supabase.js"></script>
 <script src="config.js"></script>
+<script src="qrcode.js"></script>
 <script>
 (function () {
 'use strict';
@@ -201,6 +233,62 @@ $('users').onclick = async function (ev) {
     loadUsers(); loadStats();
   } catch (e) { fail(e); if (a === 'del') { loadUsers(); loadStats(); } }
 };
+/* ---------- Convidar alunos ---------- */
+var INV = {
+  apk: 'https://is.gd/inglesnamarraapk',
+  web: 'https://is.gd/inglesnamarrav2',
+  msg: function () { return 'Aprende inglês na marra! 💪 Baixa o app aqui: ' + INV.apk + ' — cadastra e ganha 7 dias grátis. iPhone/PC: ' + INV.web; }
+};
+function copyText(t) {
+  // 1) ponte nativa do APK admin (ClipboardManager)
+  try { if (window.INMAndroid && window.INMAndroid.copy) { if (window.INMAndroid.copy(String(t))) return Promise.resolve('android'); } } catch (e) { }
+  // 2) execCommand (funciona em file:// e sem HTTPS)
+  function legacy() {
+    var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(ta); ta.focus(); ta.select(); try { ta.setSelectionRange(0, t.length); } catch (e) { }
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
+    document.body.removeChild(ta); return ok;
+  }
+  // 3) Clipboard API quando existe (site em HTTPS)
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(t).then(function () { return 'clipboard'; }, function () { if (legacy()) return 'exec'; throw new Error('copy'); });
+  }
+  return legacy() ? Promise.resolve('exec') : Promise.reject(new Error('copy'));
+}
+function copied(what) { return function () { toast(what + '! Agora é só colar.'); }; }
+function copyFail() { toast('Não deu pra copiar. Segure no texto e copie na mão.'); }
+var QR_ON = 'apk';
+function drawQr() {
+  var url = QR_ON === 'apk' ? INV.apk : INV.web;
+  try { var q = qrcode(0, 'M'); q.addData(url); q.make(); $('iQr').innerHTML = '<img alt="QR code: ' + esc(url) + '" src="' + q.createDataURL(6, 2) + '">'; $('iQr').dataset.url = url; }
+  catch (e) { $('iQr').textContent = ''; }
+  $('iQrTxt').innerHTML = QR_ON === 'apk' ? '📷 Peça pra pessoa apontar a câmera do <b>Android</b> pra este código: abre o download do app (<b>' + esc(url.replace('https://', '')) + '</b>).' : '📷 Câmera do <b>iPhone/PC</b>: abre a versão site (<b>' + esc(url.replace('https://', '')) + '</b>).';
+  $('btnQrSwap').textContent = QR_ON === 'apk' ? 'Mostrar QR do iPhone/PC' : 'Mostrar QR do Android';
+}
+function syncWa() { $('btnWa').href = 'https://wa.me/?text=' + encodeURIComponent($('iMsg').value); }
+function initInvite() {
+  $('iApk').value = INV.apk; $('iWeb').value = INV.web; $('iMsg').value = INV.msg(); syncWa(); drawQr();
+  var canShare = (window.INMAndroid && window.INMAndroid.share) || navigator.share;
+  $('btnShare').style.display = canShare ? '' : 'none';
+}
+$('cInvite').addEventListener('click', function (ev) {
+  var b = ev.target.closest('button[data-copy]'); if (!b) return;
+  var inp = $(b.dataset.copy); copyText(inp.value).then(copied('Link copiado'), function () { inp.select(); copyFail(); });
+});
+$('btnCopyMsg').onclick = function () { copyText($('iMsg').value).then(copied('Mensagem copiada'), copyFail); };
+$('iMsg').addEventListener('input', syncWa);
+$('btnWa').onclick = function (ev) {
+  syncWa();
+  if (window.INMAndroid && window.INMAndroid.open) { ev.preventDefault(); try { window.INMAndroid.open(this.href); } catch (e) { location.href = this.href; } }
+};
+$('btnShare').onclick = function () {
+  var t = $('iMsg').value;
+  if (window.INMAndroid && window.INMAndroid.share) { window.INMAndroid.share(t); return; }
+  if (navigator.share) navigator.share({ text: t }).catch(function () { });
+};
+$('btnQrSwap').onclick = function () { QR_ON = QR_ON === 'apk' ? 'web' : 'apk'; drawQr(); };
+initInvite();
 start();
 })();
 </script>

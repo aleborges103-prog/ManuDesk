@@ -14,7 +14,11 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.JavascriptInterface;
 import android.widget.EditText;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 
 /* Painel admin do Inglês na Marra: WebView carregando assets/admin.html (sessão Supabase fica no localStorage). */
 public class Main extends Activity {
@@ -60,8 +64,40 @@ public class Main extends Activity {
                 return true;
             }
         });
+        w.addJavascriptInterface(new Bridge(), "INMAndroid");
         setContentView(w);
         if (b != null) w.restoreState(b); else w.loadUrl("file:///android_asset/admin.html");
+    }
+
+    /* Ponte JS -> Android: copiar (navigator.clipboard falha em file://), abrir link fora e compartilhar. */
+    class Bridge {
+        @JavascriptInterface public boolean copy(final String t) {
+            final boolean[] ok = { false };
+            final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(ClipData.newPlainText("Inglês na Marra", t));
+                    ok[0] = true;
+                } catch (Exception e) { }
+                done.countDown();
+            } });
+            try { done.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { }
+            return ok[0];
+        }
+        @JavascriptInterface public void open(final String url) {
+            runOnUiThread(new Runnable() { public void run() {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { }
+            } });
+        }
+        @JavascriptInterface public void share(final String t) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT, t);
+                    startActivity(Intent.createChooser(i, "Convidar pelo…"));
+                } catch (Exception e) { }
+            } });
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); w.saveState(o); }
