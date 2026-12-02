@@ -154,13 +154,123 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 @keyframes steam{from{opacity:.9;transform:translateY(0)}to{opacity:0;transform:translateY(-14px)}}
 .toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;opacity:0;transition:opacity .3s;pointer-events:none}
 .toast.on{opacity:1}
+
+/* ---------- v2 ---------- */
+.screen.scrollable{overflow:hidden}
+.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:560px;display:none;background:#fff;border-top:2px solid var(--line);z-index:8;padding-bottom:env(safe-area-inset-bottom)}
+.nav.on{display:flex}
+.nav button{flex:1;padding:8px 0 9px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:12px;color:var(--muted);font-weight:900}
+.nav button i{font-style:normal;font-size:23px;line-height:1.1}
+.nav button.on{color:var(--pri2)}
+.nav button.on i{transform:scale(1.12)}
+#home .fab{bottom:calc(72px + env(safe-area-inset-bottom))}
+#home .scroll{padding-bottom:170px}
+.unit .lock{margin-left:auto;background:#0003;border-radius:10px;padding:4px 8px;font-size:12px;font-weight:900;white-space:nowrap}
+/* auth */
+.auth{flex:1;overflow-y:auto;padding:max(18px,env(safe-area-inset-top)) 20px 30px;display:flex;flex-direction:column;align-items:center}
+.auth .logo{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:900;color:var(--pri2);margin:4px 0 6px}
+.auth .hero{padding:4px 0 10px;width:100%;max-width:380px}
+.tabs{display:flex;background:#efe7d8;border-radius:14px;padding:4px;width:100%;max-width:380px;margin-bottom:14px}
+.tabs button{flex:1;padding:10px;border-radius:11px;font-weight:900;color:var(--muted)}
+.tabs button.on{background:#fff;color:var(--pri2);box-shadow:0 2px 0 var(--line)}
+.form{width:100%;max-width:380px;display:flex;flex-direction:column;gap:10px}
+.form label{font-size:13px;color:var(--muted);margin-bottom:-6px}
+.form input{width:100%;border:2px solid var(--line);border-radius:14px;padding:13px 14px;font:inherit;font-size:17px;background:#fff;outline:none;color:var(--ink)}
+.form input:focus{border-color:var(--blue)}
+.form .btn{margin-top:6px;flex:none}
+.err{min-height:20px;color:var(--bad2);font-size:14px;text-align:center}
+.hint{font-size:12px;color:var(--muted);font-weight:600;margin-top:-4px}
+/* páginas internas */
+.ptitle{display:flex;align-items:center;gap:10px;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));border-bottom:2px solid var(--line);font-size:19px;font-weight:900}
+.ptitle .sp{margin-left:auto;font-size:13px;color:var(--muted)}
+.pbody{flex:1;overflow-y:auto;padding:14px 14px 110px}
+.card2{background:#fff;border:2px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+.lgbar{display:flex;justify-content:space-between;gap:4px;margin:2px 0 10px}
+.lgbar .lgi{display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--muted);opacity:.45;flex:1}
+.lgbar .lgi.on{opacity:1;color:var(--ink);transform:scale(1.15)}
+.shield{display:inline-block;vertical-align:middle}
+.lghead{display:flex;align-items:center;gap:12px}
+.lghead b{font-size:22px;font-weight:900;display:block}
+.cd{font-size:14px;color:var(--pri2)}
+.rk{display:flex;align-items:center;gap:10px;padding:10px 10px;border-radius:14px;margin:4px 0;background:#fff;border:2px solid transparent}
+.rk .ps{width:30px;text-align:center;font-weight:900;color:var(--muted);font-size:16px}
+.rk .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rk .xp{font-weight:900;color:#7a5cff}
+.rk.up{background:#e9f8ec}.rk.down{background:#fdecec}
+.rk.me{border-color:var(--blue);background:#eaf4ff}
+.rk.bot .nm{color:#6d7480}
+.zone{font-size:11px;font-weight:900;letter-spacing:1px;text-transform:uppercase;text-align:center;margin:8px 0 2px}
+.zone.up{color:var(--ok2)}.zone.down{color:var(--bad2)}
+.prof{display:flex;align-items:center;gap:14px}
+.ava{width:64px;height:64px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-size:30px;font-weight:900;flex:none;box-shadow:0 4px 0 var(--pri2)}
+.stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.stats3 div{border:2px solid var(--line);border-radius:14px;padding:8px;text-align:center;font-size:12px;color:var(--muted)}
+.stats3 b{display:block;font-size:20px;color:var(--ink)}
+.tcase{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tro{border-radius:14px;padding:10px 4px;text-align:center;background:linear-gradient(#fffaf0,#fff1d6);border:2px solid #f3dca8;font-size:11px;color:#7a6330}
+.tro i{font-style:normal;font-size:34px;display:block;filter:drop-shadow(0 2px 0 #0002)}
+.tro.prata{background:linear-gradient(#fbfcfd,#e9edf1);border-color:#cfd6dd;color:#5b6570}
+.tro.bronze{background:linear-gradient(#fff6ef,#f6e0cf);border-color:#e3bfa3;color:#7d4b26}
+.plans{display:grid;gap:10px}
+.plan{display:flex;align-items:center;gap:12px;background:#fff;border:2px solid var(--line);border-radius:16px;padding:14px;text-align:left;box-shadow:0 4px 0 var(--line)}
+.plan.sel{border-color:var(--ok);background:#eefbf1;box-shadow:0 4px 0 #b6e6c1}
+.plan b{font-size:18px;display:block}.plan small{color:var(--muted);font-weight:600}
+.plan .pr{margin-left:auto;font-size:19px;font-weight:900;color:var(--ok2);text-align:right}
+.pix{display:none;margin-top:12px}.pix.on{display:block}
+.qr{display:flex;justify-content:center;margin:10px 0}
+.qr img,.qr svg{width:210px;height:210px;image-rendering:pixelated;border:8px solid #fff;border-radius:10px;box-shadow:0 0 0 2px var(--line)}
+.copyrow{display:flex;gap:8px;align-items:center;margin:6px 0}
+.copyrow code{flex:1;min-width:0;background:#f6f1e7;border-radius:10px;padding:10px;font-size:13px;word-break:break-all;font-family:monospace}
+.copyrow .btn{flex:none;padding:10px 12px;font-size:13px}
+.btn.wa{background:#25d366;box-shadow:0 5px 0 #1a9e4b}
+.subok{background:#e6f8ea;border:2px solid #b6e6c1;color:var(--ok2);border-radius:14px;padding:10px 12px;margin-bottom:12px;font-size:15px}
+/* fala */
+.mic{display:flex;flex-direction:column;align-items:center;gap:10px;margin:8px 0 6px}
+.mic button.mb{width:120px;height:120px;border-radius:50%;background:var(--blue);color:#fff;font-size:50px;box-shadow:0 7px 0 #2667a8}
+.mic button.mb.rec{background:var(--bad);box-shadow:0 7px 0 var(--bad2);animation:recp 1s infinite}
+.mic .ml{font-size:15px;color:var(--blue)}
+.heard{min-height:28px;text-align:center;font-size:18px;color:var(--muted);font-style:italic}
+.skipsp{display:block;margin:14px auto 0;color:var(--muted);text-decoration:underline;font-size:14px}
+.hw{padding:1px 3px;border-radius:5px}
+.hw.ok{background:#c9f0d2;color:var(--ok2)}.hw.no{background:#ffd0d2;color:var(--bad2);text-decoration:line-through}
+.hw.miss{background:#fff;color:var(--bad2);border:1px dashed var(--bad2)}
+@keyframes recp{0%,100%{box-shadow:0 7px 0 var(--bad2),0 0 0 0 rgba(229,72,77,.5)}50%{box-shadow:0 7px 0 var(--bad2),0 0 0 18px rgba(229,72,77,0)}}
+.big{font-size:64px;line-height:1}
+.trial{margin:8px 16px 0;background:#fff4dc;border:2px solid #f6d58b;border-radius:16px;padding:8px 10px 8px 12px;font-size:14px;display:flex;align-items:center;gap:10px;color:#8a5a00}
+.trial .btn{flex:none;margin-left:auto;padding:7px 12px;font-size:12px}
+.loading{flex:1;display:grid;place-items:center;color:var(--muted)}
 @media (min-width:700px){.app{border-left:2px solid var(--line);border-right:2px solid var(--line)}}
 </style>
 </head>
 <body>
 <div class="app">
+  <!-- AUTH -->
+  <section class="screen on" id="auth">
+    <div class="auth">
+      <div class="logo"><img src="icon-192.png" alt="" style="width:36px;height:36px;border-radius:10px">Inglês na Marra</div>
+      <div class="hero"><div class="rb" id="authRobot"></div><div class="bubble" id="authSay">Sem cadastro, sem xingamento. Bora, seu mula.</div></div>
+      <div id="authBox" style="width:100%;display:none;flex-direction:column;align-items:center">
+        <div class="tabs"><button id="tabIn" class="on">Entrar</button><button id="tabUp">Criar conta</button></div>
+        <form class="form" id="authForm" autocomplete="on" onsubmit="return false">
+          <label for="fName" class="upOnly">Primeiro nome (o robô vai te xingar por ele)</label>
+          <input id="fName" class="upOnly" maxlength="30" autocomplete="given-name" placeholder="ex: João">
+          <label for="fNick" class="upOnly">Apelido (aparece no ranking)</label>
+          <input id="fNick" class="upOnly" maxlength="20" autocomplete="nickname" autocapitalize="off" placeholder="ex: jumento_do_ingles">
+          <div class="hint upOnly">3 a 20 caracteres: letras, números, ponto, traço ou _</div>
+          <label for="fEmail">E-mail</label>
+          <input id="fEmail" type="email" autocomplete="email" autocapitalize="off" placeholder="voce@email.com">
+          <label for="fPass">Senha</label>
+          <input id="fPass" type="password" autocomplete="current-password" placeholder="mínimo 6 caracteres">
+          <div class="err" id="authErr"></div>
+          <button class="btn" id="btnAuth" type="submit">Entrar</button>
+        </form>
+      </div>
+      <div class="muted" id="authLoading" style="margin-top:20px">Carregando…</div>
+    </div>
+  </section>
+
   <!-- HOME -->
-  <section class="screen on" id="home">
+  <section class="screen" id="home">
     <div class="top">
       <div class="brand"><img src="icon-192.png" alt="" style="width:30px;height:30px;border-radius:9px"><span class="bt">Inglês na Marra</span></div>
       <div class="stat fire" title="Sequência de dias">🔥<span id="hStreak">0</span></div>
@@ -171,6 +281,7 @@ input[type=range]{width:150px;accent-color:var(--pri)}
     <div class="scroll" id="homeScroll">
       <div class="hero"><div class="rb" id="homeRobot"></div><div class="bubble" id="homeSay">…</div></div>
       <div class="goal">🎯 <span>Meta do dia</span><div class="bar"><i id="goalBar"></i></div><span id="goalTxt">0/30 XP</span></div>
+      <div class="trial" id="trialBadge" style="display:none"></div>
       <div id="map"></div>
     </div>
     <div class="fab"><button class="btn sec" id="btnReview">🔁 Revisar erros</button><button class="btn" id="btnGo">Continuar</button></div>
@@ -212,7 +323,37 @@ input[type=range]{width:150px;accent-color:var(--pri)}
       <button class="btn" id="btnResOk" style="width:100%;max-width:360px;flex:none">Continuar</button>
     </div>
   </section>
+
+  <!-- LIGA -->
+  <section class="screen" id="liga">
+    <div class="ptitle">🏆 Liga da semana<span class="sp" id="ligaCd"></span></div>
+    <div class="pbody" id="ligaBody"><div class="loading">Carregando…</div></div>
+  </section>
+
+  <!-- PERFIL -->
+  <section class="screen" id="perfil">
+    <div class="ptitle">👤 Perfil</div>
+    <div class="pbody" id="perfilBody"></div>
+  </section>
+
+  <!-- ASSINAR -->
+  <section class="screen" id="assinar">
+    <div class="ptitle"><button class="iconbtn" id="btnAssBack" aria-label="Voltar" style="font-size:22px">←</button>💳 Assinar</div>
+    <div class="pbody" id="assBody">
+      <div class="rrow"><div class="rb" id="payRobot"></div><div class="bubble" id="paySay">Quer continuar levando xingão? Assina aí, seu liso.</div></div>
+      <div id="subStatus"></div>
+      <div class="kind">Escolha teu plano</div>
+      <div class="plans" id="plans"></div>
+      <div class="pix card2" id="pixBox"></div>
+    </div>
+  </section>
 </div>
+
+<nav class="nav" id="nav">
+  <button data-go="home" class="on"><i>📚</i>Aprender</button>
+  <button data-go="liga"><i>🏆</i>Liga</button>
+  <button data-go="perfil"><i>👤</i>Perfil</button>
+</nav>
 
 <!-- CONFIG -->
 <div class="modal" id="mSettings"><div class="card">
@@ -220,7 +361,9 @@ input[type=range]{width:150px;accent-color:var(--pri)}
   <div class="row"><span>🤬 Modo xingamento<small>Desligado: o robô só faz bipe</small></span><button class="sw on" id="swXing" aria-label="Modo xingamento"></button></div>
   <div class="row"><span>🔊 Volume</span><input type="range" min="0" max="100" id="vol"></div>
   <div class="row"><span>🧪 Testar o robô</span><button class="btn sec" id="btnTest" style="flex:none;padding:8px 14px;font-size:13px">Ouvir</button></div>
-  <div class="row"><span>🗑️ Zerar progresso<small>Apaga XP, sequência e lições</small></span><button class="btn bad" id="btnReset" style="flex:none;padding:8px 14px;font-size:13px">Zerar</button></div>
+  <div class="row"><span>🎤 Exercícios de fala<small id="spInfo">Fale em inglês no microfone</small></span><button class="sw on" id="swSpeak" aria-label="Exercícios de fala"></button></div>
+  <div class="row"><span>🗑️ Zerar progresso<small>Apaga lições, erros e sequência (o XP fica)</small></span><button class="btn bad" id="btnReset" style="flex:none;padding:8px 14px;font-size:13px">Zerar</button></div>
+  <div class="row"><span>👤 Conta<small id="setAcc">—</small></span><button class="btn sec" id="btnLogout" style="flex:none;padding:8px 14px;font-size:13px">Sair</button></div>
   <p class="muted">App de zoeira pessoal. O robô xinga só tu. Áudios gerados por síntese de voz.</p>
   <button class="btn" id="btnCloseSet" style="width:100%">Fechar</button>
 </div></div>
@@ -242,7 +385,30 @@ input[type=range]{width:150px;accent-color:var(--pri)}
   <div style="display:flex;gap:12px"><button class="btn sec" id="askNo">Cancelar</button><button class="btn bad" id="askYes">Sim</button></div>
 </div></div>
 
+
+<!-- RESULTADO DA SEMANA -->
+<div class="modal" id="mWeek"><div class="card" style="text-align:center">
+  <div class="big" id="wkIcon">🏆</div>
+  <h3 id="wkTitle" style="margin:8px 0 4px"></h3>
+  <p class="muted" id="wkTxt"></p>
+  <div class="rrow" style="text-align:left"><div class="rb" id="wkRobot"></div><div class="bubble" id="wkSay"></div></div>
+  <button class="btn" id="btnWkOk" style="width:100%">Bora pra próxima semana</button>
+</div></div>
+
+<!-- ASSINATURA VENCIDA -->
+<div class="modal" id="mPay"><div class="card" style="text-align:center">
+  <div class="rb" id="mpRobot" style="width:140px;margin:0 auto"></div>
+  <h3 id="mpTitle">Tua assinatura venceu!</h3>
+  <p class="bubble" id="mpSay" style="text-align:left"></p>
+  <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
+    <button class="btn ok" id="btnMpPay">💳 Renovar agora</button>
+    <button class="btn sec" id="btnMpLater">Depois (a liga continua aberta)</button>
+  </div>
+</div></div>
 <div class="toast" id="toast"></div>
+<script src="supabase.js"></script>
+<script src="qrcode.js"></script>
+<script src="config.js"></script>
 <script src="data.js"></script>
 <script src="app.js"></script>
 </body>

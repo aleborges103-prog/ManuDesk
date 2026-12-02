@@ -1,6 +1,6 @@
 /* Service worker: deixa o app offline (cache-first). Troque VERSION a cada publicação. */
-var VERSION = 'inm-v1';
-var CORE = ['./', 'index.html', 'app.js', 'data.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'assets.json'];
+var VERSION = 'inm-v2';
+var CORE = ['./', 'index.html', 'app.js', 'data.js', 'config.js', 'supabase.js', 'qrcode.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'assets.json'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {
     return c.addAll(CORE).then(function () {
@@ -15,6 +15,8 @@ self.addEventListener('activate', function (e) {
 });
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
+  var u = new URL(e.request.url);
+  if (u.origin !== location.origin || /admin\.html$/.test(u.pathname)) return; // API do Supabase e painel admin: sempre rede
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(function (hit) {
     return hit || fetch(e.request).then(function (r) {
       if (r && r.ok && new URL(e.request.url).origin === location.origin) { var cp = r.clone(); caches.open(VERSION).then(function (c) { c.put(e.request, cp); }); }

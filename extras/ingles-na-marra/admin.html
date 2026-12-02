@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Painel admin · Inglês na Marra</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#fff8ec;--ink:#2b2f38;--muted:#8a8f9c;--line:#ece3d3;--pri:#ff7a1a;--pri2:#d9600a;--ok:#3dbb5b;--ok2:#2b9446;--bad:#e5484d;--bad2:#b8323a;--blue:#3a8dde}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Nunito","Trebuchet MS",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:700}
+.wrap{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:22px;color:var(--pri2);display:flex;align-items:center;gap:10px;margin:6px 0 14px}
+h1 .sp{margin-left:auto;font-size:13px;color:var(--muted);font-weight:700}
+h2{font-size:17px;margin:0 0 10px}
+.card{background:#fff;border:2px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.kpi{border:2px solid var(--line);border-radius:14px;padding:10px;text-align:center;color:var(--muted);font-size:12px}
+.kpi b{display:block;font-size:24px;color:var(--ink)}
+label{font-size:12px;color:var(--muted);display:block;margin-bottom:3px}
+input,select{width:100%;border:2px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-size:15px;background:#fff;color:var(--ink);outline:none}
+input:focus,select:focus{border-color:var(--blue)}
+.btn{border:0;border-radius:12px;padding:10px 14px;font:inherit;font-weight:900;background:var(--pri);color:#fff;cursor:pointer;box-shadow:0 3px 0 var(--pri2)}
+.btn.sec{background:#fff;color:var(--blue);border:2px solid var(--line);box-shadow:0 3px 0 var(--line)}
+.btn.ok{background:var(--ok);box-shadow:0 3px 0 var(--ok2)}.btn.bad{background:var(--bad);box-shadow:0 3px 0 var(--bad2)}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.row>div{flex:1;min-width:140px}
+.users{display:grid;gap:10px}
+.u{border:2px solid var(--line);border-radius:14px;padding:12px;display:grid;grid-template-columns:1fr auto;gap:8px}
+.u .nm{font-size:16px}.u .em{color:var(--muted);font-size:13px;font-weight:600;word-break:break-all}
+.u .meta{font-size:13px;color:var(--muted)}
+.tag{display:inline-block;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:900}
+.tag.on{background:#e6f8ea;color:var(--ok2)}.tag.trial{background:#fff4dc;color:#8a5a00}.tag.off{background:#fdecec;color:var(--bad2)}.tag.no{background:#f0ebe1;color:var(--muted)}
+.acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.acts select{width:auto;padding:6px 8px;font-size:13px}
+.msg{min-height:20px;color:var(--bad2);font-size:14px;margin-top:8px}
+.ok-msg{color:var(--ok2)}
+.login{max-width:380px;margin:40px auto}
+.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><img src="icon-192.png" alt="" style="width:34px;height:34px;border-radius:10px">Painel admin<span class="sp" id="who"></span></h1>
+
+  <div id="vLogin" class="card login" style="display:none">
+    <h2>Entrar</h2>
+    <p style="color:var(--muted);font-size:13px;font-weight:600;margin-top:0">Use a conta de administrador (a mesma do app). Se ainda não tem, crie a conta pelo app primeiro.</p>
+    <form onsubmit="return false" style="display:grid;gap:10px">
+      <div><label for="lEmail">E-mail</label><input id="lEmail" type="email" autocomplete="email"></div>
+      <div><label for="lPass">Senha</label><input id="lPass" type="password" autocomplete="current-password"></div>
+      <button class="btn" id="btnLogin" type="submit">Entrar</button>
+      <div class="msg" id="lMsg"></div>
+    </form>
+  </div>
+
+  <div id="vDenied" class="card login" style="display:none;text-align:center">
+    <h2>⛔ Acesso negado</h2><p style="color:var(--muted)">Esta conta não é administradora.</p>
+    <button class="btn sec" id="btnOut2">Sair</button>
+  </div>
+
+  <div id="vPanel" style="display:none">
+    <div class="card">
+      <h2>📊 Resumo</h2>
+      <div class="grid" id="kpis"></div>
+    </div>
+
+    <div class="card">
+      <h2>💰 Preços dos planos</h2>
+      <div class="row" id="prices"></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="btnPrices">Salvar preços</button></div>
+    </div>
+
+    <div class="card">
+      <h2>🔑 Pix e contato</h2>
+      <div class="row">
+        <div><label for="sKey">Chave Pix (telefone com +55, e-mail, CPF/CNPJ ou aleatória)</label><input id="sKey"></div>
+        <div><label for="sName">Nome do recebedor</label><input id="sName" maxlength="60"></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="sCity">Cidade do recebedor</label><input id="sCity" maxlength="40" placeholder="MANAUS"></div>
+        <div><label for="sWa">WhatsApp p/ comprovante (opcional, com DDI e DDD)</label><input id="sWa" placeholder="5592999999999"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="btnSettings">Salvar Pix</button></div>
+    </div>
+
+    <div class="card">
+      <h2>👥 Usuários</h2>
+      <div class="row"><div><input id="q" placeholder="Buscar por apelido, nome ou e-mail…"></div>
+        <div style="flex:0 0 170px"><select id="flt"><option value="">Todos</option><option value="pago">Pagantes ativos</option><option value="teste">Em teste grátis</option><option value="vencido">Vencidos</option></select></div>
+        <button class="btn sec" id="btnSearch">Buscar</button></div>
+      <div class="users" id="users" style="margin-top:12px"></div>
+    </div>
+    <div style="text-align:center;margin:10px 0 30px"><button class="btn sec" id="btnOut">Sair</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="supabase.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var CFG = window.INM_CFG;
+var sb = window.supabase.createClient(CFG.url, CFG.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'inm-auth' } });
+var LEAGUES = ['Bronze', 'Prata', 'Ouro', 'Safira', 'Rubi', 'Diamante'], STORE = null;
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function money(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
+function fmt(iso) { return iso ? new Date(iso).toLocaleDateString('pt-BR') : '—'; }
+function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 2500); }
+async function rpc(fn, args) { var r = await sb.rpc(fn, args || {}); if (r.error) throw r.error; return r.data; }
+function fail(e) { var m = (e && e.message) || String(e); toast(/somente_admin/.test(m) ? 'Sem permissão de admin.' : /fetch/i.test(m) ? 'Sem internet.' : 'Erro: ' + m); }
+function view(v) { ['vLogin', 'vDenied', 'vPanel'].forEach(function (x) { $(x).style.display = x === v ? '' : 'none'; }); }
+
+$('btnLogin').onclick = async function () {
+  $('lMsg').textContent = '';
+  var r = await sb.auth.signInWithPassword({ email: $('lEmail').value.trim().toLowerCase(), password: $('lPass').value });
+  if (r.error) { $('lMsg').textContent = /invalid login/i.test(r.error.message) ? 'E-mail ou senha errados.' : r.error.message; return; }
+  start();
+};
+async function out() { await sb.auth.signOut(); $('who').textContent = ''; view('vLogin'); }
+$('btnOut').onclick = out; $('btnOut2').onclick = out;
+
+async function start() {
+  var s = (await sb.auth.getSession()).data.session;
+  if (!s) { view('vLogin'); return; }
+  var me;
+  try { me = await rpc('get_me'); } catch (e) { fail(e); view('vLogin'); return; }
+  $('who').textContent = (me && me.apelido ? me.apelido + ' · ' : '') + (s.user.email || '');
+  if (!me || !me.is_admin) { view('vDenied'); return; }
+  view('vPanel');
+  loadStats(); loadStore(); loadUsers();
+}
+async function loadStats() {
+  try {
+    var st = await rpc('admin_stats'), by = st.active_by_plan || {};
+    $('kpis').innerHTML = [['Usuários', st.users], ['Assinantes pagantes', st.active_total], ['Em teste grátis', st.trial_active || 0], ['Mensal', by.mensal || 0], ['Semestral', by.semestral || 0], ['Anual', by.anual || 0], ['Ativações no mês', st.activations_month], ['Receita do mês', money(st.revenue_month)]]
+      .map(function (k) { return '<div class="kpi"><b>' + esc(k[1]) + '</b>' + esc(k[0]) + '</div>'; }).join('');
+  } catch (e) { fail(e); }
+}
+async function loadStore() {
+  try {
+    STORE = await rpc('get_store');
+    $('prices').innerHTML = STORE.plans.map(function (p) { return '<div><label for="pr_' + p.id + '">' + esc(p.name) + ' (' + p.months + (p.months > 1 ? ' meses' : ' mês') + ') — R$</label><input id="pr_' + p.id + '" data-plan="' + p.id + '" type="number" min="0" step="0.01" inputmode="decimal" value="' + Number(p.price).toFixed(2) + '"></div>'; }).join('');
+    $('sKey').value = STORE.pix_key; $('sName').value = STORE.pix_name; $('sCity').value = STORE.pix_city; $('sWa').value = STORE.whatsapp;
+  } catch (e) { fail(e); }
+}
+$('btnPrices').onclick = async function () {
+  var o = {}; document.querySelectorAll('#prices input').forEach(function (i) { o[i.dataset.plan] = Math.max(0, parseFloat(String(i.value).replace(',', '.')) || 0); });
+  try { await rpc('admin_set_prices', { p_prices: o }); toast('Preços salvos.'); loadStore(); } catch (e) { fail(e); }
+};
+$('btnSettings').onclick = async function () {
+  try { await rpc('admin_save_settings', { p_pix_key: $('sKey').value, p_pix_name: $('sName').value, p_pix_city: $('sCity').value, p_whatsapp: $('sWa').value }); toast('Pix salvo.'); loadStore(); } catch (e) { fail(e); }
+};
+async function loadUsers() {
+  var box = $('users'); box.innerHTML = '<div style="color:var(--muted)">Carregando…</div>';
+  try {
+    var list = await rpc('admin_list_users', { q: $('q').value.trim() }), f = $('flt').value;
+    list = list.filter(function (u) { var st = u.active ? (u.plan === 'teste' ? 'teste' : 'pago') : 'vencido'; return !f || f === st; });
+    if (!list.length) { box.innerHTML = '<div style="color:var(--muted)">Nenhum usuário.</div>'; return; }
+    var opts = (STORE ? STORE.plans : [{ id: 'mensal', name: 'Mensal' }, { id: 'semestral', name: 'Semestral' }, { id: 'anual', name: 'Anual' }]).map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + (p.price ? ' · ' + money(p.price) : '') + '</option>'; }).join('');
+    box.innerHTML = list.map(function (u) {
+      var tag = u.active && u.plan === 'teste' ? '<span class="tag trial">Teste grátis até ' + fmt(u.expires_at) + '</span>' : u.active ? '<span class="tag on">Ativo · ' + esc(u.plan || '') + ' até ' + fmt(u.expires_at) + '</span>' : u.had ? '<span class="tag off">' + (u.last_plan === 'teste' ? 'Teste acabou' : 'Vencido') + (u.expires_at ? ' em ' + fmt(u.expires_at) : '') + '</span>' : '<span class="tag no">Sem plano</span>';
+      return '<div class="u" data-id="' + u.id + '"><div><div class="nm">' + esc(u.apelido) + (u.is_admin ? ' <span class="tag no">admin</span>' : '') + '</div><div class="em">' + (u.first_name ? esc(u.first_name) + ' · ' : '') + esc(u.email) + '</div><div class="meta">Liga ' + LEAGUES[u.league] + ' · ' + u.xp_total + ' XP · desde ' + fmt(u.created_at) + '</div></div><div>' + tag + '</div>' +
+        '<div class="acts"><select data-k="plan">' + opts + '</select><button class="btn ok sm" data-a="activate">Ativar plano</button>' +
+        '<button class="btn sec sm" data-a="ext" data-d="7">+7 dias</button><button class="btn sec sm" data-a="ext" data-d="30">+30 dias</button><button class="btn sec sm" data-a="ext" data-d="-7">−7 dias</button>' +
+        (u.active ? '<button class="btn bad sm" data-a="cancel">Cancelar</button>' : '') + '</div></div>';
+    }).join('');
+  } catch (e) { fail(e); box.innerHTML = ''; }
+}
+$('btnSearch').onclick = loadUsers; $('flt').onchange = loadUsers;
+$('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadUsers(); });
+$('users').onclick = async function (ev) {
+  var b = ev.target.closest('button[data-a]'); if (!b) return;
+  var card = b.closest('.u'), uid = card.dataset.id, nm = card.querySelector('.nm').textContent, a = b.dataset.a;
+  try {
+    if (a === 'activate') {
+      var plan = card.querySelector('select').value;
+      var note = prompt('Ativar plano ' + plan + ' para ' + nm + '? Observação (opcional, ex: Pix recebido em …):', '');
+      if (note === null) return;
+      await rpc('admin_activate', { p_user: uid, p_plan: plan, p_notes: note || null }); toast('Plano ativado.');
+    } else if (a === 'ext') {
+      var d = +b.dataset.d; if (!confirm((d > 0 ? 'Estender ' : 'Reduzir ') + Math.abs(d) + ' dias para ' + nm + '?')) return;
+      await rpc('admin_extend', { p_user: uid, p_days: d, p_notes: (d > 0 ? '+' : '') + d + 'd manual' }); toast('Feito.');
+    } else if (a === 'cancel') {
+      if (!confirm('Cancelar a assinatura de ' + nm + ' agora?')) return;
+      await rpc('admin_cancel', { p_user: uid, p_notes: 'cancelado no painel' }); toast('Assinatura cancelada.');
+    }
+    loadUsers(); loadStats();
+  } catch (e) { fail(e); }
+};
+start();
+})();
+</script>
+</body>
+</html>
