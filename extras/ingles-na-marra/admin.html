@@ -107,6 +107,18 @@ a.btn{text-decoration:none;display:inline-block}
     </div>
 
     <div class="card">
+      <h2>🪙 Pontos da Liga</h2>
+      <p style="margin:0 0 10px;color:var(--muted);font-size:14px">Na virada da semana, quem fica no pódio do grupo ganha pontos (robôs nunca ganham; só conta quem fez XP na semana). Ao chegar na meta, o sistema desconta e soma 1 mês grátis sozinho. Os pontos nunca vencem.</p>
+      <div class="row">
+        <div><label for="pt1">🥇 1º lugar</label><input id="pt1" type="number" min="0" step="1" inputmode="numeric"></div>
+        <div><label for="pt2">🥈 2º lugar</label><input id="pt2" type="number" min="0" step="1" inputmode="numeric"></div>
+        <div><label for="pt3">🥉 3º lugar</label><input id="pt3" type="number" min="0" step="1" inputmode="numeric"></div>
+        <div><label for="ptMeta">🎁 Pontos p/ 1 mês grátis</label><input id="ptMeta" type="number" min="1" step="1" inputmode="numeric"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="btnPontos">Salvar pontos</button></div>
+    </div>
+
+    <div class="card">
       <h2>🔑 Pix e contato</h2>
       <div class="row">
         <div><label for="sKey">Chave Pix (telefone com +55, e-mail, CPF/CNPJ ou aleatória)</label><input id="sKey"></div>
@@ -122,7 +134,7 @@ a.btn{text-decoration:none;display:inline-block}
     <div class="card">
       <h2>👥 Usuários</h2>
       <div class="row"><div><input id="q" placeholder="Buscar por apelido, nome ou e-mail…"></div>
-        <div style="flex:0 0 170px"><select id="flt"><option value="">Todos</option><option value="pago">Pagantes ativos</option><option value="teste">Em teste grátis</option><option value="vencido">Vencidos</option></select></div>
+        <div style="flex:0 0 170px"><select id="flt"><option value="">Todos</option><option value="pago">Pagantes ativos</option><option value="teste">Em teste grátis</option><option value="pontos">Grátis por pontos</option><option value="vencido">Vencidos</option></select></div>
         <button class="btn sec" id="btnSearch">Buscar</button></div>
       <div class="users" id="users" style="margin-top:12px"></div>
     </div>
@@ -145,7 +157,7 @@ function money(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); 
 function fmt(iso) { return iso ? new Date(iso).toLocaleDateString('pt-BR') : '—'; }
 function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 2500); }
 async function rpc(fn, args) { var r = await sb.rpc(fn, args || {}); if (r.error) throw r.error; return r.data; }
-var ERRS = { somente_admin: 'Sem permissão de admin.', nao_pode_excluir_a_si_mesmo: 'Você não pode excluir a sua própria conta.', nao_pode_excluir_admin: 'Não dá pra excluir outro administrador.', usuario_inexistente: 'Esse usuário não existe mais (talvez já tenha sido excluído).' };
+var ERRS = { somente_admin: 'Sem permissão de admin.', valor_invalido: 'Valor inválido.', nao_pode_excluir_a_si_mesmo: 'Você não pode excluir a sua própria conta.', nao_pode_excluir_admin: 'Não dá pra excluir outro administrador.', usuario_inexistente: 'Esse usuário não existe mais (talvez já tenha sido excluído).' };
 function fail(e) { var m = (e && e.message) || String(e), k = Object.keys(ERRS).filter(function (x) { return m.indexOf(x) >= 0; })[0]; toast(k ? ERRS[k] : /fetch/i.test(m) ? 'Sem internet.' : 'Erro: ' + m); }
 function view(v) { ['vLogin', 'vDenied', 'vPanel'].forEach(function (x) { $(x).style.display = x === v ? '' : 'none'; }); }
 
@@ -172,7 +184,7 @@ async function start() {
 async function loadStats() {
   try {
     var st = await rpc('admin_stats'), by = st.active_by_plan || {};
-    $('kpis').innerHTML = [['Usuários', st.users], ['Assinantes pagantes', st.active_total], ['Em teste grátis', st.trial_active || 0], ['Mensal', by.mensal || 0], ['Semestral', by.semestral || 0], ['Anual', by.anual || 0], ['Ativações no mês', st.activations_month], ['Receita do mês', money(st.revenue_month)]]
+    $('kpis').innerHTML = [['Usuários', st.users], ['Assinantes pagantes', st.active_total], ['Em teste grátis', st.trial_active || 0], ['Mensal', by.mensal || 0], ['Semestral', by.semestral || 0], ['Anual', by.anual || 0], ['Ativações no mês', st.activations_month], ['Receita do mês', money(st.revenue_month)], ['Grátis por pontos', st.pontos_active || 0], ['Pontos circulando', st.pontos_circulando || 0], ['Meses grátis no mês', st.meses_gratis_mes || 0]]
       .map(function (k) { return '<div class="kpi"><b>' + esc(k[1]) + '</b>' + esc(k[0]) + '</div>'; }).join('');
   } catch (e) { fail(e); }
 }
@@ -180,12 +192,17 @@ async function loadStore() {
   try {
     STORE = await rpc('get_store');
     $('prices').innerHTML = STORE.plans.map(function (p) { return '<div><label for="pr_' + p.id + '">' + esc(p.name) + ' (' + p.months + (p.months > 1 ? ' meses' : ' mês') + ') — R$</label><input id="pr_' + p.id + '" data-plan="' + p.id + '" type="number" min="0" step="0.01" inputmode="decimal" value="' + Number(p.price).toFixed(2) + '"></div>'; }).join('');
+    var pc = STORE.pontos_cfg || {}; $('pt1').value = pc.p1 != null ? pc.p1 : 25; $('pt2').value = pc.p2 != null ? pc.p2 : 15; $('pt3').value = pc.p3 != null ? pc.p3 : 5; $('ptMeta').value = pc.meta || 100;
     $('sKey').value = STORE.pix_key; $('sName').value = STORE.pix_name; $('sCity').value = STORE.pix_city; $('sWa').value = STORE.whatsapp;
   } catch (e) { fail(e); }
 }
 $('btnPrices').onclick = async function () {
   var o = {}; document.querySelectorAll('#prices input').forEach(function (i) { o[i.dataset.plan] = Math.max(0, parseFloat(String(i.value).replace(',', '.')) || 0); });
   try { await rpc('admin_set_prices', { p_prices: o }); toast('Preços salvos.'); loadStore(); } catch (e) { fail(e); }
+};
+$('btnPontos').onclick = async function () {
+  var v = function (id) { return Math.max(0, parseInt($(id).value, 10) || 0); };
+  try { await rpc('admin_save_pontos', { p_1o: v('pt1'), p_2o: v('pt2'), p_3o: v('pt3'), p_meta: Math.max(1, v('ptMeta')) }); toast('Pontos salvos.'); loadStore(); } catch (e) { fail(e); }
 };
 $('btnSettings').onclick = async function () {
   try { await rpc('admin_save_settings', { p_pix_key: $('sKey').value, p_pix_name: $('sName').value, p_pix_city: $('sCity').value, p_whatsapp: $('sWa').value }); toast('Pix salvo.'); loadStore(); } catch (e) { fail(e); }
@@ -194,12 +211,12 @@ async function loadUsers() {
   var box = $('users'); box.innerHTML = '<div style="color:var(--muted)">Carregando…</div>';
   try {
     var list = await rpc('admin_list_users', { q: $('q').value.trim() }), f = $('flt').value;
-    list = list.filter(function (u) { var st = u.active ? (u.plan === 'teste' ? 'teste' : 'pago') : 'vencido'; return !f || f === st; });
+    list = list.filter(function (u) { var st = u.active ? (u.plan === 'teste' ? 'teste' : u.plan === 'pontos' ? 'pontos' : 'pago') : 'vencido'; return !f || f === st; });
     if (!list.length) { box.innerHTML = '<div style="color:var(--muted)">Nenhum usuário.</div>'; return; }
     var opts = (STORE ? STORE.plans : [{ id: 'mensal', name: 'Mensal' }, { id: 'semestral', name: 'Semestral' }, { id: 'anual', name: 'Anual' }]).map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + (p.price ? ' · ' + money(p.price) : '') + '</option>'; }).join('');
     box.innerHTML = list.map(function (u) {
-      var tag = u.active && u.plan === 'teste' ? '<span class="tag trial">Teste grátis até ' + fmt(u.expires_at) + '</span>' : u.active ? '<span class="tag on">Ativo · ' + esc(u.plan || '') + ' até ' + fmt(u.expires_at) + '</span>' : u.had ? '<span class="tag off">' + (u.last_plan === 'teste' ? 'Teste acabou' : 'Vencido') + (u.expires_at ? ' em ' + fmt(u.expires_at) : '') + '</span>' : '<span class="tag no">Sem plano</span>';
-      return '<div class="u" data-id="' + u.id + '"><div><div class="nm">' + esc(u.apelido) + (u.is_admin ? ' <span class="tag no">admin</span>' : '') + '</div><div class="em">' + (u.first_name ? esc(u.first_name) + ' · ' : '') + esc(u.email) + '</div><div class="meta">Liga ' + LEAGUES[u.league] + ' · ' + u.xp_total + ' XP · desde ' + fmt(u.created_at) + '</div></div><div>' + tag + '</div>' +
+      var tag = u.active && u.plan === 'teste' ? '<span class="tag trial">Teste grátis até ' + fmt(u.expires_at) + '</span>' : u.active && u.plan === 'pontos' ? '<span class="tag trial">🪙 Grátis (pontos) até ' + fmt(u.expires_at) + '</span>' : u.active ? '<span class="tag on">Ativo · ' + esc(u.plan || '') + ' até ' + fmt(u.expires_at) + '</span>' : u.had ? '<span class="tag off">' + (u.last_plan === 'teste' ? 'Teste acabou' : 'Vencido') + (u.expires_at ? ' em ' + fmt(u.expires_at) : '') + '</span>' : '<span class="tag no">Sem plano</span>';
+      return '<div class="u" data-id="' + u.id + '"><div><div class="nm">' + esc(u.apelido) + (u.is_admin ? ' <span class="tag no">admin</span>' : '') + '</div><div class="em">' + (u.first_name ? esc(u.first_name) + ' · ' : '') + esc(u.email) + '</div><div class="meta">Liga ' + LEAGUES[u.league] + ' · ' + u.xp_total + ' XP · 🪙 ' + (u.pontos || 0) + ' pontos · desde ' + fmt(u.created_at) + '</div></div><div>' + tag + '</div>' +
         '<div class="acts"><select data-k="plan">' + opts + '</select><button class="btn ok sm" data-a="activate">Ativar plano</button>' +
         '<button class="btn sec sm" data-a="ext" data-d="7">+7 dias</button><button class="btn sec sm" data-a="ext" data-d="30">+30 dias</button><button class="btn sec sm" data-a="ext" data-d="-7">−7 dias</button>' +
         (u.active ? '<button class="btn bad sm" data-a="cancel">Cancelar</button>' : '') +
@@ -236,7 +253,7 @@ $('users').onclick = async function (ev) {
 /* ---------- Convidar alunos ---------- */
 var INV = {
   apk: 'https://is.gd/inglesnamarraapk',
-  web: 'https://is.gd/inglesnamarrav2',
+  web: 'https://is.gd/inglesnamarrav3',
   msg: function () { return 'Aprende inglês na marra! 💪 Baixa o app aqui: ' + INV.apk + ' — cadastra e ganha 7 dias grátis. iPhone/PC: ' + INV.web; }
 };
 function copyText(t) {

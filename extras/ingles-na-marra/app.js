@@ -9,7 +9,7 @@ var UNIT_COLORS = [['#ff7a1a', '#d9600a'], ['#3a8dde', '#2667a8'], ['#e0559b', '
 /* ---------- estado ---------- */
 function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 function yesterday() { var d = new Date(Date.now() - 864e5); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
-function fresh() { return { done: {}, xp: 0, streak: 0, lastDay: '', hearts: MAXH, heartTs: Date.now(), mistakes: {}, daily: { day: today(), xp: 0 }, set: { xing: true, vol: 90, speak: true }, pendXp: 0, noSpeak: 0 }; }
+function fresh() { return { done: {}, xp: 0, streak: 0, lastDay: '', hearts: MAXH, heartTs: Date.now(), mistakes: {}, daily: { day: today(), xp: 0 }, set: { xing: true, vol: 90, speak: true }, pendXp: 0, noSpeak: 0, fases: {}, badges: {}, faseCk: {} }; }
 var S = fresh();
 function loadState(uid) {
   KEY = 'inm_v2_' + uid;
@@ -78,7 +78,7 @@ var ROBOT_SVG = '<svg viewBox="0 0 200 230" xmlns="http://www.w3.org/2000/svg"><
  '<rect x="70" y="162" width="60" height="30" rx="8" fill="#1b2430"/><text x="100" y="183" text-anchor="middle" font-family="monospace" font-weight="900" font-size="15" fill="#ffcf3d">EN</text>' +
  '<rect x="30" y="156" width="20" height="44" rx="10" fill="#9db0c4" stroke="#2b3440" stroke-width="4"/><rect x="150" y="156" width="20" height="44" rx="10" fill="#9db0c4" stroke="#2b3440" stroke-width="4"/>' +
  '</g></svg>';
-['homeRobot', 'lessonRobot', 'resRobot', 'ghRobot', 'authRobot', 'payRobot', 'wkRobot', 'mpRobot'].forEach(function (id) { $(id).innerHTML = ROBOT_SVG; });
+['homeRobot', 'lessonRobot', 'resRobot', 'ghRobot', 'authRobot', 'payRobot', 'wkRobot', 'mpRobot', 'faseRobot', 'feRobot', 'gfRobot'].forEach(function (id) { $(id).innerHTML = ROBOT_SVG; });
 function rob(id) { return $(id).querySelector('.rob'); }
 function mood(id, m) {
   var r = rob(id); r.classList.remove('angry', 'smug');
@@ -100,8 +100,8 @@ function beep(seq) {
   });
   return seq.length * 150;
 }
-var BEEPS = { speakbad: [[520, .14], [330, .22]], trophy: [[523, .1], [659, .1], [784, .1], [1046, .2]], demote: [[440, .16], [370, .16], [300, .16], [220, .3]], stay: [[600, .1], [600, .1]], bottom: [[300, .2], [220, .3]], welcome: [[700, .08], [900, .08]], snooze: [[600, .1]], pay: [[520, .14], [330, .22]], paywall: [[520, .14], [330, .22]], insult: [[520, .14], [330, .22]], gameover: [[440, .16], [370, .16], [300, .16], [220, .3]], praise: [[660, .08], [990, .12]], end: [[523, .1], [659, .1], [784, .1], [1046, .2]], perfect: [[523, .1], [659, .1], [784, .1], [1046, .2]], greet: [[700, .08], [900, .08]], refill: [[600, .08], [800, .08], [1000, .1]] };
-var MILD = { speakbad: 'Bip-bop. Pronúncia incorreta.', trophy: 'Bip-bip! Parabéns pelo pódio.', demote: 'Bip. Você foi rebaixado.', stay: 'Bip. Você permaneceu na liga.', bottom: 'Bip. Último lugar.', welcome: 'Bip-bop. Bem-vindo.', snooze: 'Bip. Exercícios de fala pausados por 15 minutos.', pay: 'Bip. Sua assinatura venceu. Renove para continuar.', paywall: 'Bip. Conteúdo para assinantes.', insult: 'Bip-bop. Resposta incorreta.', gameover: 'Bip. Corações esgotados.', praise: 'Bip! Correto.', end: 'Bip-bip! Lição concluída.', perfect: 'Bip-bip! Lição perfeita.', greet: 'Bip-bop. Olá, aluno.', refill: 'Bip. Corações recarregados.' };
+var BEEPS = { fintro: [[700, .08], [900, .08], [1100, .1]], fsolved: [[523, .1], [659, .1], [784, .1], [1046, .2]], ffail: [[440, .16], [300, .3]], pontos: [[523, .1], [784, .1], [1046, .2]], mesgratis: [[523, .1], [659, .1], [784, .1], [1046, .2]], speakbad: [[520, .14], [330, .22]], trophy: [[523, .1], [659, .1], [784, .1], [1046, .2]], demote: [[440, .16], [370, .16], [300, .16], [220, .3]], stay: [[600, .1], [600, .1]], bottom: [[300, .2], [220, .3]], welcome: [[700, .08], [900, .08]], snooze: [[600, .1]], pay: [[520, .14], [330, .22]], paywall: [[520, .14], [330, .22]], insult: [[520, .14], [330, .22]], gameover: [[440, .16], [370, .16], [300, .16], [220, .3]], praise: [[660, .08], [990, .12]], end: [[523, .1], [659, .1], [784, .1], [1046, .2]], perfect: [[523, .1], [659, .1], [784, .1], [1046, .2]], greet: [[700, .08], [900, .08]], refill: [[600, .08], [800, .08], [1000, .1]] };
+var MILD = { fintro: 'Bip-bop. Fase especial.', fsolved: 'Bip-bip! Mistério resolvido.', ffail: 'Bip. Missão falhou. Voltando ao checkpoint.', pontos: 'Bip-bip! Você ganhou pontos da liga.', mesgratis: 'Bip-bip! Um mês grátis liberado.', speakbad: 'Bip-bop. Pronúncia incorreta.', trophy: 'Bip-bip! Parabéns pelo pódio.', demote: 'Bip. Você foi rebaixado.', stay: 'Bip. Você permaneceu na liga.', bottom: 'Bip. Último lugar.', welcome: 'Bip-bop. Bem-vindo.', snooze: 'Bip. Exercícios de fala pausados por 15 minutos.', pay: 'Bip. Sua assinatura venceu. Renove para continuar.', paywall: 'Bip. Conteúdo para assinantes.', insult: 'Bip-bop. Resposta incorreta.', gameover: 'Bip. Corações esgotados.', praise: 'Bip! Correto.', end: 'Bip-bip! Lição concluída.', perfect: 'Bip-bip! Lição perfeita.', greet: 'Bip-bop. Olá, aluno.', refill: 'Bip. Corações recarregados.' };
 function stopRobot() { seqId++; ttsStop(); if (curRobot) { try { curRobot.pause(); } catch (e) {} curRobot = null; } document.querySelectorAll('.rob.talk').forEach(function (r) { r.classList.remove('talk'); }); }
 /* ---------- xingamento com o nome do usuário (≈50% das vezes) ---------- */
 var seqId = 0, NAMESET = {}; (window.NAMES || []).forEach(function (k) { NAMESET[k] = 1; });
@@ -187,9 +187,15 @@ function unlocked(u, l) {
   if (payLocked(u)) return false;
   if (u === 0 && l === 0) return true;
   if (l > 0) return isDone(u, l - 1);
-  return isDone(u - 1, C[u - 1].lessons.length - 1);
+  return isDone(u - 1, C[u - 1].lessons.length - 1) && (faseDone(u - 1) || !faseOf(u - 1) || anyDoneIn(u));
 }
-function nextLesson() { for (var u = 0; u < C.length; u++) for (var l = 0; l < C[u].lessons.length; l++) if (!isDone(u, l)) return [u, l]; return null; }
+function nextLesson() {
+  for (var u = 0; u < C.length; u++) {
+    for (var l = 0; l < C[u].lessons.length; l++) if (!isDone(u, l)) return [u, l];
+    if (faseOf(u) && !faseDone(u)) return [u, 'f'];
+  }
+  return null;
+}
 function renderHome() {
   regen(); save();
   $('hStreak').textContent = streakAlive() ? S.streak : 0;
@@ -211,6 +217,13 @@ function renderHome() {
       var ic = d ? '✔' : un ? (l === U.lessons.length - 1 ? '🏆' : '★') : '🔒';
       h += '<button class="node ' + cls + '" data-u="' + u + '" data-l="' + l + '" style="--c:' + col[0] + ';--c2:' + col[1] + ';transform:translateX(' + off[gIndex(u, l) % off.length] + 'px)" aria-label="' + esc(L.t) + '">' + ic + (c ? '<span class="tip">COMEÇAR</span>' : '') + '<span class="lbl">' + esc(L.t) + '</span></button>';
     });
+    var F = faseOf(u);
+    if (F) {
+      var fd = faseDone(u), fu = faseUnlocked(u), fc = nx && nx[0] === u && nx[1] === 'f';
+      h += '<button class="node fnode ' + (fd ? 'done' : fu ? (fc ? 'cur' : '') : 'locked') + '" data-u="' + u + '" data-f="1" style="--c:' + col[0] + ';--c2:' + col[1] + '" aria-label="Fase especial: ' + esc(F.t) + '">' +
+        '<span class="fni">' + (fd ? '🏅' : fu ? F.ic : '🔒') + '</span><span class="fchest">' + (fu && !fd ? '🗝️' : fd ? '✔' : '') + '</span>' + (fc ? '<span class="tip">FASE ESPECIAL!</span>' : '') +
+        '<span class="lbl"><b>⭐ FASE ESPECIAL</b><br>' + esc(F.t) + '</span></button>';
+    }
     h += '</div>';
   });
   $('map').innerHTML = h;
@@ -223,12 +236,13 @@ $('map').addEventListener('click', function (e) {
   var b = e.target.closest('.node'); if (!b) return;
   var u = +b.dataset.u, l = +b.dataset.l;
   if (payLocked(u)) { openPaywall(true); return; }
+  if (b.dataset.f) { startFase(u); return; }
   if (!unlocked(u, l)) { toast(S.set.xing ? 'Trancada, apressadinho. Termina a anterior.' : 'Lição bloqueada.'); return; }
   startLesson(u, l);
 });
-$('btnGo').onclick = function () { var nx = nextLesson() || [0, 0]; if (payLocked(nx[0])) { openPaywall(true); return; } startLesson(nx[0], nx[1]); };
+$('btnGo').onclick = function () { var nx = nextLesson() || [0, 0]; if (payLocked(nx[0])) { openPaywall(true); return; } if (nx[1] === 'f') startFase(nx[0]); else startLesson(nx[0], nx[1]); };
 $('btnReview').onclick = function () { startReview(); };
-function scrollToCurrent() { var n = document.querySelector('.node.cur'), sc = $('homeScroll'); if (!n) return; var y = n.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 280; sc.scrollTop = y < 250 ? 0 : y; }
+function scrollToCurrent() { var n = document.querySelector('#map .node.cur'), sc = $('homeScroll'); if (!n) return; var y = n.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 280; sc.scrollTop = y < 250 ? 0 : y; }
 
 function show(id) {
   document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('on', s.id === id); });
@@ -484,10 +498,10 @@ function openHearts(fromLesson) {
 $('btnBeg').onclick = function () {
   S.hearts = MAXH; S.heartTs = Date.now(); save(); mood('ghRobot', 'smug');
   var t = playClip('refill', 'ghRobot'); $('ghTxt').textContent = '“' + t + '”';
-  setTimeout(function () { $('mHearts').classList.remove('on'); if (LS && $('mHearts').dataset.from) { $('lHearts').textContent = S.hearts; LS.pos++; if (LS.pos >= LS.q.length) finish(); else { mood('lessonRobot', null); renderEx(); } } else { renderHome(); } }, 1600);
+  setTimeout(function () { $('mHearts').classList.remove('on'); if (FS && $('mHearts').dataset.from === 'fase') { $('fHearts').textContent = S.hearts; FS.i = FS.ck; show('fase'); mood('faseRobot', null); renderScene(); return; } if (LS && $('mHearts').dataset.from) { $('lHearts').textContent = S.hearts; LS.pos++; if (LS.pos >= LS.q.length) finish(); else { mood('lessonRobot', null); renderEx(); } } else { renderHome(); } }, 1600);
 };
-$('btnGhReview').onclick = function () { $('mHearts').classList.remove('on'); stopRobot(); LS = null; startReviewForHeart(); };
-$('btnGhHome').onclick = function () { $('mHearts').classList.remove('on'); stopRobot(); LS = null; show('home'); renderHome(); scrollToCurrent(); };
+$('btnGhReview').onclick = function () { $('mHearts').classList.remove('on'); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } startReviewForHeart(); };
+$('btnGhHome').onclick = function () { $('mHearts').classList.remove('on'); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } show('home'); renderHome(); scrollToCurrent(); };
 function startReviewForHeart() { var q = genReview(); if (!q.length) { show('home'); renderHome(); return; } LS = { review: true, heartBonus: true, q: q, pos: 0, right: 0, wrong: 0, xp: 0, total: q.length }; if (S.hearts <= 0) S.hearts = 1; beginLesson('Revisão de erros'); }
 function finish() {
   var perfect = LS.wrong === 0, xp = LS.xp + (LS.review ? 0 : 10) + (perfect && !LS.review ? 5 : 0);
@@ -538,8 +552,10 @@ document.addEventListener('keydown', function (ev) {
 /* botão voltar do Android: retorna true se tratou */
 window.__back = function () {
   var m = document.querySelector('.modal.on');
-  if (m) { if (m.id === 'mSettings') $('btnCloseSet').onclick(); else if (m.id === 'mWeek') $('btnWkOk').onclick(); else if (m.id === 'mPay') $('btnMpLater').onclick(); else if (m.id === 'mHearts') $('btnGhHome').onclick(); else m.classList.remove('on'); return true; }
+  if (m) { if (m.id === 'mSettings') $('btnCloseSet').onclick(); else if (m.id === 'mWeek') $('btnWkOk').onclick(); else if (m.id === 'mPay') $('btnMpLater').onclick(); else if (m.id === 'mHearts') $('btnGhHome').onclick(); else if (m.id === 'mGift') $('btnGfOk').onclick(); else m.classList.remove('on'); return true; }
   if ($('lesson').classList.contains('on')) { $('btnQuit').onclick(); return true; }
+  if ($('fase').classList.contains('on')) { $('btnFQuit').onclick(); return true; }
+  if ($('faseEnd').classList.contains('on')) { $('btnFeOk').onclick(); return true; }
   if ($('result').classList.contains('on')) { $('btnResOk').onclick(); return true; }
   if ($('liga').classList.contains('on') || $('perfil').classList.contains('on') || $('assinar').classList.contains('on')) { goTab('home'); return true; }
   return false;
@@ -632,6 +648,10 @@ function mergeProg(dst, src) {
   if (!src) return;
   Object.keys(src.done || {}).forEach(function (k) { dst.done[k] = true; });
   if (src.mistakes && !Object.keys(dst.mistakes).length) dst.mistakes = src.mistakes;
+  dst.fases = dst.fases || {}; dst.badges = dst.badges || {}; dst.faseCk = dst.faseCk || {};
+  Object.keys(src.fases || {}).forEach(function (k) { dst.fases[k] = true; });
+  Object.keys(src.badges || {}).forEach(function (k) { var a = dst.badges[k], b = src.badges[k]; if (!a || (b && b.p && !a.p)) dst.badges[k] = b; });
+  Object.keys(src.faseCk || {}).forEach(function (k) { if (dst.faseCk[k] == null && !dst.fases[k]) dst.faseCk[k] = src.faseCk[k]; });
   if (dayNum(src.lastDay) > dayNum(dst.lastDay) || (src.lastDay === dst.lastDay && (src.streak || 0) > dst.streak)) { dst.lastDay = src.lastDay; dst.streak = src.streak || 0; }
   if (src.daily && src.daily.day === today() && (!dst.daily || dst.daily.day !== today() || src.daily.xp > dst.daily.xp)) dst.daily = src.daily;
 }
@@ -666,7 +686,7 @@ function syncProgress() {
   if (!sb || !UID) return;
   clearTimeout(syncT);
   syncT = setTimeout(function () {
-    var prog = { done: S.done, mistakes: S.mistakes, lastDay: S.lastDay, streak: S.streak, daily: S.daily };
+    var prog = { done: S.done, mistakes: S.mistakes, lastDay: S.lastDay, streak: S.streak, daily: S.daily, fases: S.fases || {}, badges: S.badges || {}, faseCk: S.faseCk || {} };
     sb.from('profiles').update({ progress: prog, streak: streakAlive() ? S.streak : 0 }).eq('id', UID).then(function () {}, function () {});
   }, 400);
 }
@@ -811,7 +831,7 @@ async function renderLiga() {
   var lg = LG.league || 0, rows = LG.rows || [], n = rows.length;
   var h = '<div class="card2"><div class="lgbar">' + LEAGUES.map(function (L, i) { return '<div class="lgi' + (i === lg ? ' on' : '') + '">' + shield(i, i === lg ? 34 : 26) + L[0] + '</div>'; }).join('') + '</div>' +
     '<div class="lghead">' + shield(lg, 52) + '<div><b>Liga ' + lgName(lg) + '</b><span class="cd" id="ligaCd2"></span></div></div>' +
-    '<p class="muted" style="margin:10px 0 0">Top 3 ganham troféu e sobem de liga. Os 3 últimos ' + (lg > 0 ? 'caem pra ' + lgName(lg - 1) : 'levam esculacho (no Bronze não dá pra cair)') + '. Semana vai de segunda a domingo (horário de Manaus).</p></div>';
+    '<p class="muted" style="margin:10px 0 0">Top 3 ganham troféu e sobem de liga. Os 3 últimos ' + (lg > 0 ? 'caem pra ' + lgName(lg - 1) : 'levam esculacho (no Bronze não dá pra cair)') + '. Semana vai de segunda a domingo (horário de Manaus).</p></div>' + pontosCard();
   if (!n) {
     h += '<div class="card2" style="text-align:center"><div class="rb" id="lgRobot" style="width:120px;margin:0 auto"></div><b>Tu ainda não tá na liga desta semana.</b><p class="muted">Faz uma lição pra entrar num grupo e começar a disputa.</p><button class="btn" id="btnLgGo" style="width:100%">Fazer uma lição</button></div>';
   } else {
@@ -845,6 +865,7 @@ function renderPerfil() {
   var sub = trialDaysLeft() ? '🎁 Teste grátis até ' + fmtDate(m.sub.expires_at) + ' (' + trialDaysLeft() + ' dia(s))' : subActive() ? '✅ Assinante até ' + fmtDate(m.sub.expires_at) : (m.sub && m.sub.last_plan === 'teste' ? '⛔ Teste grátis acabou' : '⛔ Assinatura vencida');
   var h = '<div class="card2"><div class="prof"><div class="ava">' + esc((m.first_name || m.apelido || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b style="font-size:21px">' + esc(m.apelido) + '</b>' + (m.first_name ? '<div>' + esc(m.first_name) + '</div>' : '') + '<div class="muted">' + esc(EMAIL) + '</div><div style="margin-top:4px">' + shield(m.league, 22) + ' Liga ' + lgName(m.league) + '</div></div></div>' +
     '<div class="stats3"><div><b>⚡' + S.xp + '</b>XP total</div><div><b>🔥' + (streakAlive() ? S.streak : 0) + '</b>Sequência</div><div><b>🏆' + tr.length + '</b>Troféus</div></div></div>';
+  h += pontosCard() + renderBadges();
   h += '<div class="card2"><div style="display:flex;align-items:center;gap:10px"><span style="flex:1">' + sub + '</span><button class="btn' + (subActive() ? ' sec' : ' ok') + '" id="btnPfSub" style="flex:none;padding:9px 14px;font-size:13px">' + (subActive() && !trialDaysLeft() ? 'Renovar' : 'Assinar') + '</button></div></div>';
   h += '<div class="card2"><div class="kind" style="margin-bottom:10px">🏆 Troféus</div>' + (tr.length ? '<div class="tcase">' + tr.map(function (t) {
     var w = String(t.w).split('-'); return '<div class="tro ' + esc(t.m) + '"><i>' + (t.m === 'ouro' ? '🏆' : t.m === 'prata' ? '🥈' : '🥉') + '</i><b>' + t.p + 'º lugar</b><br>' + lgName(t.l) + '<br>sem. ' + w[2] + '/' + w[1] + '</div>';
@@ -864,14 +885,29 @@ function openWeek(r) {
   $('wkTitle').textContent = promo ? 'Subiu pra liga ' + lgName(r.to) + '!' : demote ? 'Rebaixado pra liga ' + lgName(r.to) + '!' : medal ? 'Troféu na liga ' + lgName(r.from) + '!' : 'Ficou na liga ' + lgName(r.to);
   $('wkTxt').textContent = 'Semana passada: ' + r.pos + 'º de ' + r.n + ' com ' + r.xp + ' XP' + (medal ? ' · troféu de ' + MEDAL[medal][1] : '') + '.';
   var cat = medal || promo ? 'trophy' : demote ? 'demote' : r.kind === 'bottom' ? 'bottom' : 'stay';
-  mood('wkRobot', cat === 'trophy' ? 'smug' : cat === 'stay' ? null : 'angry');
+  var wp = $('wkPts');
+  if (r.pontos > 0) { cat = 'pontos'; wp.style.display = ''; wp.innerHTML = '<span class="coin spin">🪙</span><b>+' + r.pontos + ' pontos da liga!</b><small>Saldo: ' + (r.saldo != null ? r.saldo : '') + '/' + (r.meta || 100) + ' → 1 mês grátis</small>'; }
+  else wp.style.display = 'none';
+  WK_LAST = r;
+  mood('wkRobot', cat === 'trophy' || cat === 'pontos' ? 'smug' : cat === 'stay' ? null : 'angry');
   $('mWeek').classList.add('on');
   $('wkSay').textContent = playClip(cat, 'wkRobot');
 }
+var WK_LAST = null;
+function openGift(r) {
+  $('mGift').classList.add('on'); mood('gfRobot', 'smug');
+  var m = r.meses || 1;
+  $('gfTitle').textContent = m > 1 ? m + ' meses grátis!' : '1 mês grátis!';
+  $('gfTxt').textContent = 'Tu juntou ' + (r.meta || 100) * m + ' pontos da liga. Acesso liberado até ' + (r.free_until ? fmtDate(r.free_until) : '—') + '. Sobraram ' + (r.saldo || 0) + ' pontos.';
+  $('gfSay').textContent = playClip('mesgratis', 'gfRobot');
+  var cf = $('gfConf'); cf.innerHTML = ''; for (var i = 0; i < 24; i++) { var s = document.createElement('i'); s.textContent = pick(['🎁', '🪙', '✨', '🎉']); s.style.left = rnd(100) + '%'; s.style.animationDelay = (Math.random()).toFixed(2) + 's'; cf.appendChild(s); }
+}
+$('btnGfOk').onclick = function () { $('mGift').classList.remove('on'); stopRobot(); renderHome(); setTimeout(function () { checkExpiry(true); }, 300); };
 $('btnWkOk').onclick = function () {
   $('mWeek').classList.remove('on'); stopRobot();
   if (ME) { ME.last_result = null; cacheMe(); }
   if (sb) rpc('ack_result').catch(function () {});
+  if (WK_LAST && WK_LAST.meses > 0) { var g = WK_LAST; WK_LAST = null; refreshMe().then(function () { openGift(g); }); return; }
   renderHome(); setTimeout(function () { checkExpiry(true); }, 300);
 };
 
@@ -986,6 +1022,350 @@ function setupSpeak(box, e) {
   };
 }
 
+/* ================= v2.1: FASES ESPECIAIS (história + mini-jogos + mistério) ================= */
+var FZ = window.FASES || [], FS = null;
+function faseOf(u) { for (var i = 0; i < FZ.length; i++) if (FZ[i].u === u) return FZ[i]; return null; }
+function faseDone(u) { return !!(S.fases && S.fases[u]); }
+function faseUnlocked(u) { return !payLocked(u) && isDone(u, C[u].lessons.length - 1); }
+function anyDoneIn(u) { for (var l = 0; l < C[u].lessons.length; l++) if (isDone(u, l)) return true; return false; }
+var FASE_XP = 50, FASE_PERFECT = 10, FASE_REPLAY = 10;
+
+function startFase(u) {
+  var F = faseOf(u); if (!F) return;
+  regen();
+  if (payLocked(u)) { openPaywall(true); return; }
+  if (!faseUnlocked(u)) { toast(S.set.xing ? 'Termina as 5 lições primeiro, apressadinho.' : 'Fase bloqueada.'); return; }
+  if (S.hearts <= 0) { openHearts(false); return; }
+  var ck = (!faseDone(u) && S.faseCk && S.faseCk[u] != null) ? S.faseCk[u] : 0;
+  if (ck >= F.scenes.length) ck = 0;
+  FS = { u: u, F: F, i: ck, ck: ck, wrong: 0, done: false, replay: faseDone(u) };
+  show('fase'); $('fHearts').textContent = S.hearts;
+  $('fStage').style.setProperty('--b1', F.bg[0]); $('fStage').style.setProperty('--b2', F.bg[1]);
+  $('fTitle').textContent = F.ic + ' ' + F.t;
+  mood('faseRobot', 'smug');
+  $('faseSay').textContent = ck > 0 ? (S.set.xing ? 'Voltando do checkpoint, seu mula. Não estraga de novo.' : 'Continuando do checkpoint.') : playClip('fintro', 'faseRobot');
+  if (ck > 0) toast('📍 Voltando do último checkpoint');
+  renderScene(ck > 0 ? 0 : 1400);
+}
+function fBtn(label, cls, fn) { var b = $('fBtn'); b.style.display = ''; b.textContent = label; b.className = 'btn ' + (cls || ''); b.disabled = false; b.onclick = fn; }
+function fBtnHide() { $('fBtn').style.display = 'none'; }
+function fProgress() { $('fProg').style.width = Math.round(FS.i / FS.F.scenes.length * 100) + '%'; }
+function charOf(sc) { return sc.who ? FS.F.chars[sc.who] : null; }
+var fTimers = [];
+function fClear() { fTimers.forEach(function (t) { clearTimeout(t); clearInterval(t); }); fTimers = []; stopListening(); }
+function fLater(fn, ms) { var t = setTimeout(fn, ms); fTimers.push(t); return t; }
+function playFaseLine(sc, slow) { if (sc && sc.a) playEn(sc.a, slow); }
+
+function stageHtml(sc, opts) {
+  opts = opts || {};
+  var ch = charOf(sc), F = FS.F;
+  var h = '<div class="fhead"><div class="fplace">📍 ' + esc(F.place) + '</div><div class="fdeco">' + F.deco + '</div></div>';
+  if (ch && (sc.en || opts.hideText)) {
+    h += '<div class="fchar"><div class="fe">' + ch.e + '</div><div class="fn">' + esc(ch.n) + '</div></div>' +
+      '<div class="fsay"><button class="say fsp" aria-label="Ouvir">🔊</button>' + (opts.hideText ? '<span class="fhid" id="fLine">🎧 Escuta a pista…</span>' : '<b id="fLine">' + esc(sc.en) + '</b>') +
+      '<div class="fpt' + (opts.hidePt ? '' : ' on') + '" id="fPt">' + esc(sc.pt || '') + '</div></div>';
+  } else {
+    h += '<div class="fbig">' + (opts.big || F.ic) + '</div>';
+  }
+  return h;
+}
+function renderScene(delay) {
+  fClear(); fBtnHide(); $('fSheet').className = 'fsheet';
+  var sc = FS.F.scenes[FS.i]; FS.sc = sc; fProgress();
+  if (sc.ck) { FS.ck = FS.i; S.faseCk = S.faseCk || {}; S.faseCk[FS.u] = FS.i; save(); syncProgress(); }
+  $('fbody').scrollTop = 0;
+  var hideText = sc.k === 'listen', hidePt = (sc.k === 'story' && sc.q && sc.q.type === 'mean') || sc.k === 'listen';
+  var stage = $('fStage'), box = $('fx');
+  var big = { scramble: '🔒', memory: '🧠', build: '🧩', rush: '⏱️', solve: '🕵️' }[sc.k];
+  var noLine = sc.k === 'solve' || sc.k === 'speak' || sc.k === 'build' || !sc.en;
+  if (noLine && charOf(sc) && sc.k !== 'solve') big = charOf(sc).e + ' ' + (big || '🎤');
+  stage.innerHTML = stageHtml(noLine ? { who: null } : sc, { hideText: hideText, hidePt: hidePt, big: big });
+  stage.querySelectorAll('.fsp').forEach(function (b) { b.onclick = function () { playFaseLine(sc); }; });
+  $('fNar').innerHTML = (sc.ck ? '<span class="ckp">📍 Checkpoint</span> ' : '') + esc(sc.nar || '');
+  box.innerHTML = '';
+  ({ story: sStory, listen: sListen, scramble: sScramble, memory: sMemory, build: sBuild, rush: sRush, speak: sSpeak, solve: sSolve })[sc.k](sc, box);
+  if (sc.a && (sc.k === 'story' || sc.k === 'listen')) fLater(function () { playFaseLine(sc); }, delay != null ? delay : 350);
+}
+function nextScene() {
+  fClear(); mood('faseRobot', null);
+  FS.i++;
+  if (FS.i >= FS.F.scenes.length) { finishFase(); return; }
+  renderScene();
+}
+function fRight(say) {
+  mood('faseRobot', 'smug');
+  if (say) { $('faseSay').textContent = say; return; }
+  if (Math.random() < 0.4) $('faseSay').textContent = playClip('praise', 'faseRobot');
+  else { beep([[784, .07, 'triangle'], [1175, .12, 'triangle']]); $('faseSay').textContent = S.set.xing ? pick(['Hm. Passou.', 'Tá, acertou.', 'Sorte.', 'Ok, detetive.']) : 'Correto.'; }
+}
+/* erro numa escolha/frase: perde 1 coração, robô xinga (nome ≈50%), tenta de novo */
+function fWrong(cat) {
+  FS.wrong++;
+  S.hearts = Math.max(0, S.hearts - 1); if (S.hearts < MAXH && S.heartTs > Date.now() - 1000) S.heartTs = Date.now();
+  save(); $('fHearts').textContent = S.hearts;
+  mood('faseRobot', 'angry');
+  $('faseSay').textContent = insultClip('faseRobot', cat || 'insult');
+  if (S.hearts <= 0) { fLater(faseGameOver, 1300); return false; }
+  return true;
+}
+/* falha de mini-jogo: perde 1 coração e volta pro último checkpoint */
+function fFail(why) {
+  fClear(); FS.wrong++;
+  S.hearts = Math.max(0, S.hearts - 1); if (S.hearts < MAXH && S.heartTs > Date.now() - 1000) S.heartTs = Date.now();
+  save(); $('fHearts').textContent = S.hearts;
+  mood('faseRobot', 'angry');
+  var t = insultClip('faseRobot', 'ffail'); $('faseSay').textContent = t;
+  var sh = $('fSheet'); sh.className = 'fsheet on bad';
+  sh.innerHTML = '<h3>💥 ' + esc(why || 'Missão fracassada!') + '</h3><div class="sub">“' + esc(t) + '”</div><div>' + (S.hearts > 0 ? 'Voltando pro 📍 checkpoint.' : 'Acabaram os corações.') + '</div>';
+  if (S.hearts <= 0) { fLater(faseGameOver, 1300); return; }
+  fBtn('Tentar de novo', 'bad', function () { FS.i = FS.ck; mood('faseRobot', null); renderScene(); });
+}
+function faseGameOver() {
+  fClear(); stopRobot();
+  $('ghTitle').textContent = 'Acabaram os corações!';
+  $('mHearts').classList.add('on'); mood('ghRobot', 'angry');
+  var t = playClip('gameover', 'ghRobot');
+  $('ghTxt').textContent = '“' + t + '” — A fase volta do 📍 último checkpoint. Os corações voltam sozinhos, 1 a cada 20 minutos.';
+  $('btnGhReview').style.display = Object.keys(S.mistakes).length ? '' : 'none';
+  $('mHearts').dataset.from = 'fase';
+}
+function optsHtml(opts) { return '<div class="opts">' + opts.map(function (o) { return '<button class="opt" data-v="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + '</div>'; }
+/* pergunta de múltipla escolha: toca e já confere */
+function askChoice(box, ask, opts, ok, onOk, kindLbl) {
+  var good = opts[ok], sh = shuffle(opts);
+  box.insertAdjacentHTML('beforeend', '<div class="kind">' + (kindLbl || 'Escolha') + '</div><div class="q fq">' + esc(ask) + '</div>' + optsHtml(sh));
+  var done = false;
+  box.querySelectorAll('.opt').forEach(function (b) {
+    b.onclick = function () {
+      if (done || b.disabled) return;
+      if (b.dataset.v === good) { done = true; b.classList.add('good'); box.querySelectorAll('.opt').forEach(function (x) { if (x !== b) x.disabled = true; }); onOk(); }
+      else { b.classList.add('wrong'); b.disabled = true; fWrong(); }
+    };
+  });
+}
+function revealLine(sc) { var l = $('fLine'), p = $('fPt'); if (l && sc.en) { l.outerHTML = '<b id="fLine">' + esc(sc.en) + '</b>'; } if (p) p.classList.add('on'); }
+
+/* ---- cenas ---- */
+function sStory(sc, box) {
+  if (!sc.q) { fBtn('Continuar', '', nextScene); return; }
+  askChoice(box, sc.q.ask, sc.q.opts, sc.q.ok, function () { revealLine(sc); fRight(); fBtn('Continuar', 'ok', nextScene); }, sc.q.type === 'say' ? '💬 O que tu diz?' : '🤔 O que significa?');
+}
+function sListen(sc, box) {
+  box.innerHTML = '<div class="speak"><button class="play" id="fPlay">🔊</button><button class="play slow" id="fSlow">🐢</button></div>';
+  $('fPlay').onclick = function () { playFaseLine(sc); }; $('fSlow').onclick = function () { playFaseLine(sc, true); };
+  askChoice(box, sc.ask, sc.opts, sc.ok, function () { revealLine(sc); fRight(); fBtn('Continuar', 'ok', nextScene); }, '🎧 Escuta a pista');
+}
+function sScramble(sc, box) {
+  var w = sc.word.toUpperCase(), letters = w.split(''), mix;
+  do { mix = shuffle(letters); } while (mix.join('') === w && w.length > 1);
+  var picked = [], tries = sc.tries || 3;
+  box.innerHTML = '<div class="kind">🔐 Desembaralha a palavra pra abrir o cadeado</div><div class="q fq">Dica: “' + esc(sc.hint) + '”</div>' +
+    '<div class="lock" id="sLock">🔒</div><div class="slots" id="sSlots"></div><div class="bank" id="sBank"></div>' +
+    '<div class="fmeta"><button class="tile" id="sDel">⌫ Apagar</button><span id="sTries"></span></div>';
+  var draw = function () {
+    $('sSlots').innerHTML = letters.map(function (_, k) { return '<span class="slot">' + (picked[k] != null ? mix[picked[k]] : '') + '</span>'; }).join('');
+    $('sBank').innerHTML = mix.map(function (c, k) { return '<button class="tile let' + (picked.indexOf(k) >= 0 ? ' ghost' : '') + '" data-k="' + k + '">' + c + '</button>'; }).join('');
+    $('sTries').textContent = 'Tentativas: ' + tries;
+  };
+  draw();
+  $('sBank').onclick = function (ev) {
+    var b = ev.target.closest('.tile'); if (!b || FS.sc !== sc || picked.length >= letters.length) return;
+    picked.push(+b.dataset.k); draw();
+    if (picked.length === letters.length) {
+      var got = picked.map(function (k) { return mix[k]; }).join('');
+      if (got === w) {
+        $('sLock').textContent = '🔓'; $('sLock').classList.add('open'); $('sSlots').classList.add('ok');
+        var it = findItemByEn(sc.word.toLowerCase()); if (it) playEn(it.a);
+        fRight(); fBtn('Abrir! Continuar', 'ok', nextScene);
+      } else {
+        tries--; $('sSlots').classList.add('no'); mood('faseRobot', 'angry'); beep([[520, .14], [330, .22]]);
+        if (tries <= 0) { fLater(function () { fFail('O cadeado travou!'); }, 600); return; }
+        $('faseSay').textContent = S.set.xing ? pick(['Errou a palavra, seu mula. Mais ' + tries + '!', 'Isso nem é palavra, jumento!', 'Tenta de novo, cabeça de bagre.']) : 'Incorreto. Tente de novo.';
+        fLater(function () { picked = []; $('sSlots').classList.remove('no'); draw(); }, 700);
+      }
+    }
+  };
+  $('sDel').onclick = function () { if (picked.length < letters.length) { picked.pop(); draw(); } };
+}
+function sMemory(sc, box) {
+  var cards = [];
+  sc.pairs.forEach(function (p, i) { cards.push({ id: i, side: 'en', t: p[0], a: p[2] }); cards.push({ id: i, side: 'pt', t: p[1] }); });
+  cards = shuffle(cards);
+  var open = [], left = sc.pairs.length, miss = 0, max = sc.maxMiss || 7, lock = false;
+  box.innerHTML = '<div class="kind">🧠 Jogo da memória: inglês ↔ português</div><div class="fmeta"><span id="mMiss"></span></div><div class="mem" id="mGrid">' +
+    cards.map(function (c, k) { return '<button class="mc" data-k="' + k + '"><span class="back">?</span><span class="front ' + c.side + '">' + esc(c.t) + '</span></button>'; }).join('') + '</div>';
+  var upd = function () { $('mMiss').textContent = 'Erros: ' + miss + ' / ' + max; };
+  upd();
+  $('mGrid').onclick = function (ev) {
+    var b = ev.target.closest('.mc'); if (!b || lock || b.classList.contains('up') || FS.sc !== sc) return;
+    var c = cards[+b.dataset.k]; b.classList.add('up'); open.push([b, c]);
+    if (c.a) playEn(c.a);
+    if (open.length < 2) return;
+    var A = open[0], B = open[1]; open = [];
+    if (A[1].id === B[1].id && A[1].side !== B[1].side) {
+      A[0].classList.add('ok'); B[0].classList.add('ok'); left--;
+      if (left === 0) { fRight(); fBtn('Destrancado! Continuar', 'ok', nextScene); }
+    } else {
+      miss++; upd(); lock = true; A[0].classList.add('no'); B[0].classList.add('no');
+      if (miss > max) { fLater(function () { fFail('Errou demais na memória!'); }, 700); return; }
+      if (miss === max) $('faseSay').textContent = S.set.xing ? 'Mais um erro e tu volta pro checkpoint, seu mula!' : 'Último erro permitido.';
+      fLater(function () { A[0].classList.remove('up', 'no'); B[0].classList.remove('up', 'no'); lock = false; }, 800);
+    }
+  };
+}
+function sBuild(sc, box) {
+  var ans = sc.en.replace(/[?!.,]/g, '').split(' '), tiles = shuffle(ans.concat(sc.extra || [])), picked = [];
+  box.innerHTML = '<div class="kind">🧩 Monta a frase-código em inglês</div><div class="q fq">“' + esc(sc.pt) + '”</div><div class="answer" id="bRow"></div><div class="bank" id="bBank"></div>';
+  var draw = function () {
+    $('bRow').innerHTML = picked.map(function (i, k) { return '<button class="tile" data-k="' + k + '">' + esc(tiles[i]) + '</button>'; }).join('');
+    $('bBank').innerHTML = tiles.map(function (t, i) { return '<button class="tile' + (picked.indexOf(i) >= 0 ? ' ghost' : '') + '" data-i="' + i + '">' + esc(t) + '</button>'; }).join('');
+    if (!FS.bdone) fBtn('Verificar', '', check); $('fBtn').disabled = !picked.length;
+  };
+  var check = function () {
+    var got = picked.map(function (i) { return tiles[i]; }).join(' ');
+    if (judge(got, [sc.en], 'en') === 'ok') {
+      FS.bdone = true; $('bRow').classList.add('ok'); playFaseLine(sc); fRight(); fBtn('Código aceito! Continuar', 'ok', function () { FS.bdone = false; nextScene(); });
+    } else {
+      $('bRow').classList.add('no');
+      if (fWrong()) fLater(function () { picked = []; $('bRow').classList.remove('no'); draw(); }, 900);
+    }
+  };
+  FS.bdone = false; draw();
+  $('bBank').onclick = function (ev) { var b = ev.target.closest('.tile'); if (!b || FS.bdone) return; picked.push(+b.dataset.i); draw(); };
+  $('bRow').onclick = function (ev) { var b = ev.target.closest('.tile'); if (!b || FS.bdone) return; picked.splice(+b.dataset.k, 1); draw(); };
+}
+function sRush(sc, box) {
+  var need = sc.need || 7, secs = sc.secs || 30, hits = 0, end = 0, cur = null, last = -1, started = false;
+  box.innerHTML = '<div class="kind">⚡ Corrida contra o relógio</div><div class="q fq">Acerta ' + need + ' antes do tempo acabar! Erro tira 3 segundos.</div>' +
+    '<div class="rush"><div class="rbar"><i id="rBar"></i></div><div class="rinfo"><span id="rHits">0/' + need + '</span><span id="rTime">' + secs + 's</span></div>' +
+    '<div class="rword" id="rWord">Pronto?</div><div class="ropts" id="rOpts"></div></div>';
+  var nextQ = function () {
+    var k; do { k = rnd(sc.pairs.length); } while (k === last && sc.pairs.length > 1); last = k; cur = sc.pairs[k];
+    var others = shuffle(sc.pairs.filter(function (p) { return p !== cur; })).slice(0, 3).map(function (p) { return p[1]; });
+    $('rWord').textContent = cur[0];
+    $('rOpts').innerHTML = shuffle(others.concat([cur[1]])).map(function (o) { return '<button class="opt ro" data-v="' + esc(o) + '">' + esc(o) + '</button>'; }).join('');
+  };
+  var tick = function () {
+    var ms = end - Date.now(), left = Math.max(0, ms);
+    $('rBar').style.width = (left / (secs * 1000) * 100) + '%'; $('rTime').textContent = Math.ceil(left / 1000) + 's';
+    if (left <= 0 && FS && FS.sc === sc) { fClear(); fFail('O tempo acabou!'); }
+  };
+  var go = function () {
+    started = true; end = Date.now() + secs * 1000; nextQ();
+    var t = setInterval(tick, 100); fTimers.push(t);
+  };
+  fBtn('▶ Começar', '', function () { fBtnHide(); go(); });
+  FS.rush = { start: function () { if (!started) { fBtnHide(); go(); } }, cur: function () { return cur; }, hits: function () { return hits; }, end: function (v) { if (v != null) end = v; return end; } };
+  $('rOpts').onclick = function (ev) {
+    var b = ev.target.closest('.ro'); if (!b || !started || !cur || hits >= need) return;
+    if (b.dataset.v === cur[1]) {
+      hits++; $('rHits').textContent = hits + '/' + need; beep([[880, .05, 'triangle']]);
+      if (hits >= need) { fClear(); $('rWord').textContent = '🏁'; $('rOpts').innerHTML = ''; fRight(); fBtn('Chegou a tempo! Continuar', 'ok', nextScene); return; }
+      nextQ();
+    } else {
+      end -= 3000; b.classList.add('wrong'); $('rWord').classList.remove('shk'); void $('rWord').offsetWidth; $('rWord').classList.add('shk'); beep([[300, .12]]);
+      mood('faseRobot', 'angry'); $('faseSay').textContent = S.set.xing ? pick(['Menos 3 segundos, lerdo!', 'Errou correndo, seu jumento!', 'Mais rápido e mais certo, mula!']) : 'Incorreto: −3 s.';
+    }
+  };
+}
+function sSpeak(sc, box) {
+  var ch = charOf(sc);
+  box.innerHTML = '<div class="kind">🎤 Fala em inglês pra convencer ' + esc(ch ? ch.n : 'o personagem') + '</div><div class="q">' + (sc.a ? sayBtn(sc.a) : '') + '“' + esc(sc.en) + '”</div><div class="muted" style="margin:-8px 0 10px">' + esc(sc.pt) + '</div>';
+  box.querySelectorAll('.say').forEach(function (b) { b.onclick = function () { playEn(b.dataset.src); }; });
+  var pass = function (why) { fRight(why); fBtn('Continuar', 'ok', nextScene); };
+  if (!speakOn()) {
+    box.insertAdjacentHTML('beforeend', '<div class="subok" style="margin-top:6px">🔇 ' + (SR.supported() ? 'Fala pausada agora.' : 'Microfone indisponível aqui.') + ' Repete a frase em voz baixa e segue.</div>');
+    pass(S.set.xing ? 'Sem microfone, né? Vou fingir que tu falou. Segue.' : 'Exercício de fala pulado.');
+    return;
+  }
+  box.insertAdjacentHTML('beforeend', '<div class="mic"><button class="mb" id="fMic" aria-label="Toque e fale">🎤</button><div class="ml" id="fMicLbl">Toque e fale</div></div><div class="heard" id="fHeard"></div><button class="skipsp" id="fSkip">Não posso falar agora</button>');
+  var btn = $('fMic'), lbl = $('fMicLbl'), heard = $('fHeard'), done = false;
+  var idle = function () { btn.classList.remove('rec'); lbl.textContent = 'Toque e fale'; };
+  btn.onclick = function () {
+    if (done) return;
+    if (SR.listening()) { SR.stop(); lbl.textContent = 'Processando…'; return; }
+    stopRobot(); if (cur) { try { cur.pause(); } catch (x) {} }
+    btn.classList.add('rec'); lbl.textContent = 'Ouvindo… fala agora'; heard.textContent = '';
+    SR.start({
+      partial: function (t) { if (FS && FS.sc === sc) heard.textContent = t + '…'; },
+      final: function (alts) {
+        if (!FS || FS.sc !== sc || done) return; idle();
+        alts = (alts || []).filter(function (x) { return x && String(x).trim(); });
+        if (!alts.length) { toast(S.set.xing ? 'Não ouvi nada. Fala mais alto, seu mudo.' : 'Não ouvi nada.'); return; }
+        var r = speakJudge(alts, [sc.en]); heard.innerHTML = r.html;
+        if (r.ok) { done = true; $('fSkip').style.display = 'none'; pass(); }
+        else fWrong(Math.random() < 0.6 ? 'speakbad' : 'insult');
+      },
+      error: function (code) {
+        if (!FS || FS.sc !== sc) return; idle();
+        toast(/not-allowed|permission|denied/i.test(code) ? 'Sem permissão do microfone. Toca em “Não posso falar agora”.' : (S.set.xing ? 'Não ouvi nada. Fala mais alto, seu mudo.' : 'Não ouvi nada.'));
+      }
+    });
+  };
+  $('fSkip').onclick = function () {
+    stopListening(); S.noSpeak = Date.now() + 15 * 60 * 1000; save(); done = true;
+    mood('faseRobot', 'smug'); $('faseSay').textContent = playClip('snooze', 'faseRobot');
+    toast('Exercícios de fala pausados por 15 minutos.');
+    $('fSkip').style.display = 'none'; $('fMic').disabled = true;
+    fBtn('Continuar', 'ok', nextScene);
+  };
+}
+function sSolve(sc, box) {
+  askChoice(box, sc.ask, sc.opts, sc.ok, function () {
+    var ch = charOf(sc);
+    $('fStage').innerHTML = stageHtml(sc, {}); $('fStage').querySelectorAll('.fsp').forEach(function (b) { b.onclick = function () { playFaseLine(sc); }; });
+    playFaseLine(sc); fRight(S.set.xing ? 'Hm. Acertou o culpado. Vai lá pegar tua medalha.' : 'Mistério resolvido.');
+    fBtn('🏅 Pegar a medalha', 'ok', function () { FS.i = FS.F.scenes.length; finishFase(); });
+  }, '🕵️ Mistério: ' + esc(FS.F.mist));
+}
+
+function finishFase() {
+  fClear(); stopRobot();
+  var u = FS.u, first = !faseDone(u), perfect = FS.wrong === 0;
+  var xp = first ? FASE_XP + (perfect ? FASE_PERFECT : 0) : FASE_REPLAY;
+  S.fases = S.fases || {}; S.badges = S.badges || {};
+  S.fases[u] = true;
+  if (!S.badges[u] || (perfect && !S.badges[u].p)) S.badges[u] = { d: today(), p: perfect || !!(S.badges[u] && S.badges[u].p) };
+  if (S.faseCk) delete S.faseCk[u];
+  addXp(xp); markDay(); save(); syncProgress();
+  FS.done = true; $('fProg').style.width = '100%';
+  show('faseEnd'); mood('feRobot', 'smug');
+  $('feMedal').textContent = FS.F.ic; $('feName').textContent = '🏅 ' + FS.F.medal + (perfect ? ' ⭐' : '');
+  $('feTitle').textContent = 'Mistério resolvido!';
+  $('feSay').textContent = playClip('fsolved', 'feRobot');
+  $('feXp').textContent = '+' + xp; $('feAcc').textContent = perfect ? 'Perfeita' : FS.wrong + (FS.wrong > 1 ? ' erros' : ' erro');
+  var nu = u + 1 < C.length ? C[u + 1] : null;
+  $('feNext').innerHTML = first ? (nu ? '🔓 Unidade ' + (u + 2) + ' liberada: <b>' + esc(nu.i + ' ' + nu.t) + '</b>' : '🏆 Tu terminou o curso todo!') : 'Fase refeita (+' + FASE_REPLAY + ' XP).';
+  var cf = $('confetti'); cf.innerHTML = '';
+  for (var i = 0; i < 36; i++) { var s = document.createElement('i'); s.textContent = pick(['🎉', '⭐', '✨', '🎊', FS.F.ic]); s.style.left = rnd(100) + '%'; s.style.animationDelay = (Math.random() * 1.2).toFixed(2) + 's'; s.style.animationDuration = (2.2 + Math.random() * 1.6).toFixed(2) + 's'; cf.appendChild(s); }
+  beep([[523, .1], [659, .1], [784, .1], [1046, .25]]);
+}
+$('btnFeOk').onclick = function () { stopRobot(); FS = null; show('home'); renderHome(); scrollToCurrent(); };
+$('btnFQuit').onclick = function () {
+  ask(S.set.xing ? 'Vai fugir do mistério, arregão? Tu volta do último checkpoint.' : 'Sair da fase? Tu volta do último checkpoint.', function () {
+    fClear(); stopRobot(); FS = null; show('home'); renderHome(); scrollToCurrent();
+  });
+};
+function renderBadges() {
+  var n = 0, h = FZ.map(function (F) {
+    var b = S.badges && S.badges[F.u]; if (b) n++;
+    return '<div class="bdg' + (b ? ' on' : '') + '"><i>' + (b ? F.ic : '🔒') + '</i><b>' + esc(F.medal) + (b && b.p ? ' ⭐' : '') + '</b><small>Unid. ' + (F.u + 1) + '</small></div>';
+  }).join('');
+  return '<div class="card2"><div class="kind" style="margin-bottom:10px">🏅 Medalhas das fases especiais · ' + n + '/' + FZ.length + '</div><div class="bcase">' + h + '</div></div>';
+}
+
+/* ---------- Pontos da Liga (automático: pódio semanal dá pontos; a cada meta, 1 mês grátis) ---------- */
+function pontosOf() {
+  var c = (ME && ME.pontos_cfg) || (STORE && STORE.pontos_cfg) || {};
+  return { p: (ME && ME.pontos) || 0, p1: c.p1 != null ? c.p1 : 25, p2: c.p2 != null ? c.p2 : 15, p3: c.p3 != null ? c.p3 : 5, meta: c.meta || 100 };
+}
+function pontosCard() {
+  var P = pontosOf(), cur = Math.min(P.p, P.meta), pct = Math.min(100, Math.round(cur / P.meta * 100));
+  return '<div class="card2 pts"><div class="ptsh"><span class="coin">🪙</span><div><b id="ptsVal">' + P.p + '</b> pontos da liga<small>Pódio da semana: 1º +' + P.p1 + ' · 2º +' + P.p2 + ' · 3º +' + P.p3 + '</small></div></div>' +
+    '<div class="ptsbar"><div class="bar"><i style="width:' + pct + '%"></i></div><span id="ptsProg">' + cur + '/' + P.meta + ' pontos → 1 mês grátis</span></div>' +
+    '<div class="muted" style="margin-top:6px">Chegou em ' + P.meta + ', o mês grátis entra sozinho na virada da semana. Os pontos nunca vencem.</div></div>';
+}
+
 /* ---------- inicialização ---------- */
 (async function boot() {
   setAuthMode('in');
@@ -1008,6 +1388,6 @@ setInterval(function () {
 }, 30000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && ONLINE_OK) refreshMe().then(function () { checkExpiry(false); if ($('home').classList.contains('on')) renderHome(); }); });
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__INM = { insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); } };
+window.__INM = { insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
 
 })();

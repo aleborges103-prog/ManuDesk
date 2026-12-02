@@ -239,6 +239,94 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 .trial{margin:8px 16px 0;background:#fff4dc;border:2px solid #f6d58b;border-radius:16px;padding:8px 10px 8px 12px;font-size:14px;display:flex;align-items:center;gap:10px;color:#8a5a00}
 .trial .btn{flex:none;margin-left:auto;padding:7px 12px;font-size:12px}
 .loading{flex:1;display:grid;place-items:center;color:var(--muted)}
+
+/* ---------- v2.1: fases especiais ---------- */
+.node.fnode{width:104px;height:92px;border-radius:28px;font-size:40px;background:linear-gradient(135deg,#8e5cf0,#ffb21d);box-shadow:0 8px 0 #5a33b0,0 0 0 4px #fff,0 0 0 7px #ffcf3d;margin-top:6px}
+.node.fnode:active{box-shadow:0 3px 0 #5a33b0,0 0 0 4px #fff,0 0 0 7px #ffcf3d}
+.node.fnode:before{content:"✨";position:absolute;right:-14px;top:-12px;font-size:22px;animation:twinkle 1.6s ease-in-out infinite}
+.node.fnode:after{content:"✨";position:absolute;left:-12px;bottom:-4px;font-size:16px;animation:twinkle 1.6s .8s ease-in-out infinite}
+.node.fnode.locked{background:linear-gradient(135deg,#d9d4ca,#c9c2b4);box-shadow:0 8px 0 #aaa394,0 0 0 4px #fff,0 0 0 7px #d9d4ca}
+.node.fnode.locked:before,.node.fnode.locked:after{display:none}
+.node.fnode.done{background:linear-gradient(135deg,#ffd75e,#f2a516);box-shadow:0 8px 0 #c47f00,0 0 0 4px #fff,0 0 0 7px #ffcf3d}
+.node.fnode.cur{animation:fpulse 1.4s infinite}
+.node.fnode .fchest{position:absolute;right:6px;bottom:4px;font-size:20px}
+.node.fnode .lbl{top:104px;text-align:center;line-height:1.25;color:#6a3fc4}
+.node.fnode .lbl b{font-size:11px;letter-spacing:1px}
+@keyframes twinkle{0%,100%{opacity:.2;transform:scale(.7)}50%{opacity:1;transform:scale(1.15)}}
+@keyframes fpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+.fbody{flex:1;overflow-y:auto;padding:4px 16px 150px;display:flex;flex-direction:column}
+.stage{position:relative;border-radius:22px;padding:12px 14px 14px;background:linear-gradient(160deg,var(--b1,#ffd79a),var(--b2,#ff9a62));color:#2b2f38;box-shadow:0 5px 0 #0002;margin-bottom:12px;overflow:hidden;min-height:150px}
+.stage .fhead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.stage .fdeco{margin-left:auto;font-size:20px;opacity:.75;letter-spacing:2px;white-space:nowrap}
+.stage .fplace{font-size:12px;font-weight:900;background:#fff9;border-radius:10px;padding:3px 8px;min-width:0}
+.stage .fchar{float:left;width:84px;text-align:center;margin-right:8px}
+.stage .fe{font-size:58px;line-height:1.05;filter:drop-shadow(0 3px 0 #0002);animation:float 3s ease-in-out infinite}
+.stage .fn{font-size:12px;font-weight:900;background:#fffc;border-radius:8px;padding:2px 4px}
+.stage .fsay{overflow:hidden;background:#fff;border-radius:16px;padding:10px 12px;font-size:18px;line-height:1.3;box-shadow:0 3px 0 #0002;position:relative}
+.stage .fsay .say{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--blue);color:#fff;font-size:16px;vertical-align:middle;margin-right:6px;box-shadow:0 3px 0 #2667a8}
+.stage .fhid{color:var(--muted);font-style:italic}
+.stage .fpt{font-size:14px;color:var(--muted);font-weight:600;margin-top:6px;display:none}
+.stage .fpt.on{display:block}
+.stage .fbig{font-size:64px;text-align:center;padding:8px 0;filter:drop-shadow(0 4px 0 #0002)}
+.fnar{background:#fffdf6;border:2px dashed #e8d9b8;border-radius:16px;padding:10px 12px;font-size:15px;line-height:1.4;font-weight:600;margin-bottom:10px}
+.fnar .ckp{background:#ffe9a6;border-radius:8px;padding:1px 6px;font-weight:900;font-size:12px;white-space:nowrap}
+.q.fq{font-size:19px}
+.lock{font-size:54px;text-align:center;margin:4px 0;transition:transform .3s}
+.lock.open{transform:scale(1.2) rotate(-10deg)}
+.slots{display:flex;justify-content:center;gap:6px;margin:6px 0 14px;flex-wrap:wrap}
+.slot{width:38px;height:46px;border-radius:10px;border:2px solid var(--line);background:#fff;display:grid;place-items:center;font-size:22px;font-weight:900;box-shadow:0 3px 0 var(--line)}
+.slots.ok .slot{border-color:var(--ok);background:#e6f8ea;color:var(--ok2)}
+.slots.no{animation:shake .35s}.slots.no .slot{border-color:var(--bad);background:#fde9ea}
+.tile.let{width:46px;font-size:20px;font-weight:900;padding:9px 0}
+.fmeta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 6px;font-size:14px;color:var(--muted)}
+.mem{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.mc{position:relative;height:66px;border-radius:14px;perspective:600px}
+.mc span{position:absolute;inset:0;border-radius:14px;display:grid;place-items:center;padding:4px;backface-visibility:hidden;transition:transform .3s;font-size:14px;text-align:center;line-height:1.1}
+.mc .back{background:linear-gradient(135deg,#8e5cf0,#6a3fc4);color:#fff;font-size:28px;box-shadow:0 4px 0 #4b2a92}
+.mc .front{background:#fff;border:2px solid var(--line);transform:rotateY(180deg);box-shadow:0 4px 0 var(--line)}
+.mc .front.en{color:#1d5d9c}
+.mc.up .back{transform:rotateY(180deg)}.mc.up .front{transform:rotateY(0)}
+.mc.ok .front{border-color:var(--ok);background:#e6f8ea;color:var(--ok2)}
+.mc.no .front{border-color:var(--bad);background:#fde9ea;animation:shake .35s}
+.answer.ok{border-color:var(--ok)}.answer.no{animation:shake .35s;border-color:var(--bad)}
+.rush{background:#fff;border:2px solid var(--line);border-radius:18px;padding:12px}
+.rbar{height:14px;border-radius:8px;background:#f0e9dc;overflow:hidden}.rbar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--bad),var(--gold),var(--ok));transition:width .1s linear}
+.rinfo{display:flex;justify-content:space-between;font-weight:900;margin:6px 0;color:var(--pri2)}
+.rword{text-align:center;font-size:30px;font-weight:900;margin:8px 0 12px;color:#1d5d9c}
+.rword.shk{animation:shake .35s}
+.ropts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ropts .opt{text-align:center;padding:12px 6px}
+.ffoot{position:fixed;left:0;right:0;bottom:0;z-index:7;display:flex;justify-content:center;pointer-events:none}
+.ffoot .in{width:100%;max-width:560px;padding:14px 16px;padding-bottom:max(16px,env(safe-area-inset-bottom));pointer-events:auto}
+.ffoot .btn{width:100%}
+.fsheet{display:none;border-radius:20px;padding:14px 16px;margin-bottom:10px;font-size:15px}
+.fsheet.on{display:block;animation:up .25s ease-out}
+.fsheet.bad{background:#ffdfe0;color:var(--bad2)}
+.fsheet h3{margin:0 0 6px;font-size:20px;font-weight:900}.fsheet .sub{font-style:italic;margin-bottom:6px}
+.fehead{position:relative}
+.medal{font-size:84px;line-height:1;width:150px;height:150px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#fff6c8,#ffcf3d 55%,#d99a12);box-shadow:0 8px 0 #b77d00,0 0 0 8px #fff,0 0 30px 12px #ffcf3d88;animation:medalIn .8s cubic-bezier(.2,1.6,.4,1)}
+@keyframes medalIn{from{transform:scale(.2) rotate(-40deg);opacity:0}to{transform:none;opacity:1}}
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
+.confetti i{position:absolute;top:-40px;font-style:normal;font-size:24px;animation:fall 3s linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg);opacity:.9}}
+.bcase{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.bdg{border-radius:14px;padding:8px 3px;text-align:center;background:#f3efe7;border:2px solid #e6dfd1;font-size:10px;color:#a29b8c;line-height:1.2}
+.bdg i{font-style:normal;font-size:28px;display:block;filter:grayscale(1);opacity:.6}
+.bdg b{display:block;font-size:11px}
+.bdg.on{background:linear-gradient(#fffaf0,#ffefc7);border-color:#f3cf74;color:#7a5a10}.bdg.on i{filter:none;opacity:1}
+.pts .ptsh{display:flex;align-items:center;gap:12px}
+.pts .coin{font-size:38px}
+.pts .ptsh b{font-size:24px;font-weight:900;color:#b77d00}
+.pts .ptsh small{display:block;color:var(--muted);font-weight:600;font-size:12px}
+.ptsbar{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px}
+.ptsbar .bar{flex:1;height:14px;border-radius:8px;background:#f0e9dc;overflow:hidden}.ptsbar .bar i{display:block;height:100%;background:linear-gradient(90deg,#ffcf3d,#f2a516);border-radius:8px}
+.wkpts{background:#fff4dc;border:2px solid #f6d58b;border-radius:16px;padding:10px;margin:6px 0 10px;color:#8a5a00}
+.wkpts b{display:block;font-size:20px}.wkpts small{font-weight:600}
+.coin.spin{display:inline-block;font-size:40px;animation:spinY 1.2s ease-in-out infinite}
+@keyframes spinY{0%,100%{transform:rotateY(0)}50%{transform:rotateY(180deg)}}
+#mGift .card{position:relative;overflow:hidden}
+.gfconf{position:absolute;inset:0;pointer-events:none}
+.gfconf i{position:absolute;top:-30px;font-style:normal;font-size:22px;animation:fall 2.6s linear forwards}
 @media (min-width:700px){.app{border-left:2px solid var(--line);border-right:2px solid var(--line)}}
 </style>
 </head>
@@ -347,6 +435,41 @@ input[type=range]{width:150px;accent-color:var(--pri)}
       <div class="pix card2" id="pixBox"></div>
     </div>
   </section>
+
+  <!-- FASE ESPECIAL -->
+  <section class="screen" id="fase">
+    <div class="lhead">
+      <button class="iconbtn" id="btnFQuit" aria-label="Sair" style="font-size:24px;color:var(--muted)">✕</button>
+      <div class="prog"><i id="fProg" style="background:linear-gradient(#8e5cf0,#b48cff)"></i></div>
+      <div class="stat hp">❤️<span id="fHearts">5</span></div>
+    </div>
+    <div class="fbody" id="fbody">
+      <div class="kind" id="fTitle" style="text-align:center;color:#6a3fc4;font-weight:900"></div>
+      <div class="rrow"><div class="rb" id="faseRobot" style="width:64px"></div><div class="bubble" id="faseSay">…</div></div>
+      <div class="stage" id="fStage"></div>
+      <div class="fnar" id="fNar"></div>
+      <div class="fsheet" id="fSheet"></div>
+      <div id="fx"></div>
+    </div>
+    <div class="ffoot"><div class="in"><button class="btn" id="fBtn" style="display:none">Continuar</button></div></div>
+  </section>
+
+  <!-- FIM DA FASE -->
+  <section class="screen" id="faseEnd">
+    <div class="confetti" id="confetti"></div>
+    <div class="center">
+      <div class="medal" id="feMedal">🏅</div>
+      <h2 id="feTitle">Mistério resolvido!</h2>
+      <div style="font-size:18px;font-weight:900;color:#6a3fc4" id="feName"></div>
+      <div class="rrow" style="max-width:380px;text-align:left"><div class="rb" id="feRobot"></div><div class="bubble" id="feSay"></div></div>
+      <div class="boxes">
+        <div class="box" style="--c:#7a5cff"><small>XP bônus</small><b id="feXp">0</b></div>
+        <div class="box" style="--c:var(--ok)"><small>Fase</small><b id="feAcc">—</b></div>
+      </div>
+      <div class="subok" id="feNext" style="max-width:380px"></div>
+      <button class="btn" id="btnFeOk" style="width:100%;max-width:360px;flex:none">Continuar</button>
+    </div>
+  </section>
 </div>
 
 <nav class="nav" id="nav">
@@ -391,6 +514,7 @@ input[type=range]{width:150px;accent-color:var(--pri)}
   <div class="big" id="wkIcon">🏆</div>
   <h3 id="wkTitle" style="margin:8px 0 4px"></h3>
   <p class="muted" id="wkTxt"></p>
+  <div class="wkpts" id="wkPts" style="display:none"></div>
   <div class="rrow" style="text-align:left"><div class="rb" id="wkRobot"></div><div class="bubble" id="wkSay"></div></div>
   <button class="btn" id="btnWkOk" style="width:100%">Bora pra próxima semana</button>
 </div></div>
@@ -404,6 +528,15 @@ input[type=range]{width:150px;accent-color:var(--pri)}
     <button class="btn ok" id="btnMpPay">💳 Renovar agora</button>
     <button class="btn sec" id="btnMpLater">Depois (a liga continua aberta)</button>
   </div>
+</div></div>
+<!-- MÊS GRÁTIS (pontos da liga) -->
+<div class="modal" id="mGift"><div class="card" style="text-align:center">
+  <div class="gfconf" id="gfConf"></div>
+  <div class="big">🎁</div>
+  <h3 id="gfTitle" style="margin:8px 0 4px">1 mês grátis!</h3>
+  <p class="muted" id="gfTxt"></p>
+  <div class="rrow" style="text-align:left"><div class="rb" id="gfRobot"></div><div class="bubble" id="gfSay"></div></div>
+  <button class="btn ok" id="btnGfOk" style="width:100%">Bora estudar de graça</button>
 </div></div>
 <div class="toast" id="toast"></div>
 <script src="supabase.js"></script>
