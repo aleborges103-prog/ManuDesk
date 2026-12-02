@@ -19,6 +19,18 @@ import android.widget.EditText;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.ContentValues;
+import android.content.ContentResolver;
+import android.media.MediaScannerConnection;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
 
 /* Painel admin do Inglês na Marra: WebView carregando assets/admin.html (sessão Supabase fica no localStorage). */
 public class Main extends Activity {
@@ -34,6 +46,7 @@ public class Main extends Activity {
         s.setAllowFileAccess(true);
         s.setAllowFileAccessFromFileURLs(true); s.setAllowUniversalAccessFromFileURLs(true);
         s.setTextZoom(100);
+        s.setMediaPlaybackRequiresUserGesture(false); // gerador do comercial toca o vídeo base/áudio sem toque extra
         try { CookieManager.getInstance().setAcceptCookie(true); } catch (Exception e) { }
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
@@ -98,6 +111,66 @@ public class Main extends Activity {
                 } catch (Exception e) { }
             } });
         }
+
+        /* ---- arquivo do comercial: JS manda em pedaços base64 -> cache; depois salva em Filmes e/ou compartilha ---- */
+        final HashMap<String, FileOutputStream> outs = new HashMap<String, FileOutputStream>();
+        final HashMap<String, String[]> files = new HashMap<String, String[]>(); // id -> {nome, mime}
+        @JavascriptInterface public String fileBegin(String name, String mime) {
+            try {
+                String safe = new File(name == null ? "comercial.mp4" : name).getName().replaceAll("[^A-Za-z0-9._-]", "_");
+                File dir = VideoProvider.dir(Main.this); File[] old = dir.listFiles();
+                if (old != null) for (File f : old) f.delete(); // só guarda o último
+                String id = "v" + System.currentTimeMillis();
+                outs.put(id, new FileOutputStream(new File(dir, safe)));
+                files.put(id, new String[] { safe, mime == null || mime.length() == 0 ? "video/mp4" : mime.split(";")[0] });
+                return id;
+            } catch (Exception e) { return ""; }
+        }
+        @JavascriptInterface public boolean fileChunk(String id, String b64) {
+            FileOutputStream o = outs.get(id); if (o == null) return false;
+            try { o.write(Base64.decode(b64, Base64.DEFAULT)); return true; } catch (Exception e) { return false; }
+        }
+        @JavascriptInterface public String fileEnd(String id) {
+            FileOutputStream o = outs.remove(id); String[] f = files.get(id);
+            if (o == null || f == null) return "ERR: arquivo não iniciado";
+            try { o.close(); } catch (Exception e) { return "ERR: " + e.getMessage(); }
+            File src = new File(VideoProvider.dir(Main.this), f[0]);
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver cr = getContentResolver(); ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, f[0]); v.put(MediaStore.MediaColumns.MIME_TYPE, f[1]);
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Ingles na Marra");
+                    v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                    Uri u = cr.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
+                    if (u == null) return "ERR: MediaStore recusou";
+                    OutputStream os = cr.openOutputStream(u); copyStream(new FileInputStream(src), os);
+                    v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(u, v, null, null);
+                    return "Filmes/Ingles na Marra/" + f[0];
+                } else {
+                    File dir = getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+                    if (dir == null) dir = new File(getFilesDir(), "Movies");
+                    dir.mkdirs(); File dst = new File(dir, f[0]);
+                    copyStream(new FileInputStream(src), new FileOutputStream(dst));
+                    try { MediaScannerConnection.scanFile(Main.this, new String[] { dst.getAbsolutePath() }, new String[] { f[1] }, null); } catch (Exception e) { }
+                    return dst.getAbsolutePath();
+                }
+            } catch (Exception e) { return "ERR: " + e.getMessage(); }
+        }
+        @JavascriptInterface public void fileShare(String id) {
+            final String[] f = files.get(id); if (f == null) return;
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    Uri u = VideoProvider.uri(f[0]);
+                    Intent i = new Intent(Intent.ACTION_SEND); i.setType(f[1]); i.putExtra(Intent.EXTRA_STREAM, u);
+                    i.setClipData(ClipData.newRawUri("comercial", u)); i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(i, "Compartilhar o comercial…"));
+                } catch (Exception e) { }
+            } });
+        }
+    }
+    static void copyStream(InputStream in, OutputStream out) throws java.io.IOException {
+        try { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); }
+        finally { try { in.close(); } catch (Exception e) { } out.close(); }
     }
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); w.saveState(o); }

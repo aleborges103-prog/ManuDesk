@@ -6,6 +6,7 @@ cd /workspace/work/ingles-na-marra
 SDK=/workspace/work/android; AJ=$SDK/sdk/pf/android-34/android.jar; BT=$SDK/sdk/bt/android-14; A=admin-apk; B=build-admin
 rm -rf $A/assets $B; mkdir -p $A/assets $B/gen $B/classes $B/dex
 cp web/admin.html web/config.js web/supabase.js web/qrcode.js web/icon-192.png $A/assets/
+mkdir -p $A/assets/comercial && cp comercial/cf/pub/comercial.js $A/assets/comercial/   # o resto do comercial vem do GitHub (raw main)
 aapt package -f -m -J $B/gen -M $A/AndroidManifest.xml -S $A/res -A $A/assets -I $AJ -F $B/base.apk
 javac -nowarn --release 8 -classpath $AJ -d $B/classes $(find $A/src $B/gen -name '*.java') 2>&1 | grep -v -i "warning\|note:" || true
 java -cp $SDK/r8.jar com.android.tools.r8.D8 --min-api 21 --lib $AJ --output $B/dex $(find $B/classes -name '*.class')

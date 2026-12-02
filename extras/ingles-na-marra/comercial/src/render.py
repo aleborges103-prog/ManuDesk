@@ -1,0 +1,326 @@
+# Comercial "como funciona" (1080x1920, 30 fps): base (11 cenas) desenhada aqui; o final de preços vem do drawEnd (pub/comercial.js) no Chromium.
+# python3 render.py <frame_ini> <frame_fim> <saida.mp4>   |   python3 render.py still <t> ...
+import sys, json, math, os, subprocess, random
+from functools import lru_cache
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
+W, H, FPS = 1080, 1920, 30
+B = '/workspace/work/ingles-na-marra/comercial/build'; CF = '/workspace/work/ingles-na-marra/comercial/cf'; SH = CF + '/shots'
+WEB = '/workspace/work/ingles-na-marra/web'
+TL = json.load(open(CF + '/timeline.json')); SC = {s['name']: s for s in TL['scenes']}; TOTAL = TL['total']
+ANTON = B + '/fonts/Anton-Regular.ttf'; MONT = B + '/fonts/Montserrat.ttf'; EMOJI = '/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf'
+OR = (255, 122, 26); OR2 = (217, 96, 10); INK = (43, 47, 56); YEL = (255, 214, 64); WHITE = (255, 255, 255); CREAM = (255, 248, 236)
+RED = (229, 72, 77); GREEN = (61, 187, 91)
+
+def anton(s): return ImageFont.truetype(ANTON, s)
+def mont(s, w='ExtraBold'):
+    f = ImageFont.truetype(MONT, s)
+    try: f.set_variation_by_name(w)
+    except Exception:
+        f.set_variation_by_name(w.encode())
+    return f
+def clamp(x, a=0, b=1): return max(a, min(b, x))
+def ease_out(x): x = clamp(x); return 1 - (1 - x) ** 3
+def ease_in(x): x = clamp(x); return x ** 3
+def ease_io(x): x = clamp(x); return 3 * x * x - 2 * x * x * x
+def back(x):
+    x = clamp(x); c1 = 1.70158; c3 = c1 + 1
+    return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2
+
+# ---------------------------------------------------------------- fundo
+def make_bg():
+    g = Image.new('RGB', (W, H)); d = ImageDraw.Draw(g)
+    for y in range(H):
+        k = y / H; d.line([(0, y), (W, y)], fill=tuple(int(OR[i] * (1 - k) + OR2[i] * k) for i in range(3)))
+    glow = Image.new('L', (W, H), 0); ImageDraw.Draw(glow).ellipse([-200, 300, 900, 1300], fill=110)
+    glow = glow.filter(ImageFilter.GaussianBlur(160))
+    g = Image.composite(Image.new('RGB', (W, H), (255, 170, 70)), g, glow)
+    return g
+BG = make_bg()
+P = 160
+STR = Image.new('L', (W + 2 * P, H + 2 * P), 0); sd = ImageDraw.Draw(STR)
+for x in range(-H - 2 * P, W + 2 * P, P): sd.polygon([(x, 0), (x + 60, 0), (x + 60 + H + 2 * P, H + 2 * P), (x + H + 2 * P, H + 2 * P)], fill=22)
+LIGHT = Image.new('RGB', (W, H), (255, 236, 200))
+random.seed(3)
+DOTS = [(random.uniform(0, W), random.uniform(0, H), random.uniform(10, 34), random.uniform(.2, .6), random.uniform(0, 6.28)) for _ in range(16)]
+def background(T):
+    off = int((T * 70) % P)
+    m = STR.crop((P - off, P - off, P - off + W, P - off + H))
+    im = Image.composite(LIGHT, BG, m)
+    d = ImageDraw.Draw(im, 'RGBA')
+    for (x, y, r, sp, ph) in DOTS:
+        yy = (y - T * 60 * sp) % (H + 100) - 50; xx = x + 20 * math.sin(T * sp * 2 + ph)
+        d.ellipse([xx - r, yy - r, xx + r, yy + r], fill=(255, 255, 255, 38))
+    return im
+
+# ---------------------------------------------------------------- celular
+SW, SHh = 640, round(640 * 1830 / 824); BZ = 18; PW, PH = SW + 2 * BZ, SHh + 2 * BZ
+def rmask(w, h, r):
+    m = Image.new('L', (w, h), 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, w - 1, h - 1], r, fill=255); return m
+SMASK = rmask(SW, SHh, 52); PMASK = rmask(PW, PH, 70)
+@lru_cache(maxsize=64)
+def screen(name):
+    return Image.open(f'{SH}/{name}.png').convert('RGB').resize((SW, SHh), Image.LANCZOS)
+FRAME = Image.new('RGBA', (PW, PH), (0, 0, 0, 0)); fd = ImageDraw.Draw(FRAME)
+fd.rounded_rectangle([0, 0, PW - 1, PH - 1], 70, fill=(22, 26, 34, 255)); fd.rounded_rectangle([3, 3, PW - 4, PH - 4], 67, outline=(70, 78, 92, 255), width=3)
+SHADOW = Image.new('L', (PW + 120, PH + 120), 0); ImageDraw.Draw(SHADOW).rounded_rectangle([60, 80, 60 + PW, 80 + PH], 70, fill=120)
+SHADOW = SHADOW.filter(ImageFilter.GaussianBlur(28))
+def phone(content):
+    ph = FRAME.copy(); ph.paste(content, (BZ, BZ), SMASK)
+    ImageDraw.Draw(ph).ellipse([PW // 2 - 9, BZ + 10, PW // 2 + 9, BZ + 28], fill=(10, 12, 16, 255))  # câmera
+    return ph
+@lru_cache(maxsize=64)
+def phone_of(name): return phone(screen(name))
+def content_swap(a, b, k, mode='slide'):
+    if k <= 0: return screen(a)
+    if k >= 1: return screen(b)
+    if mode == 'fade': return Image.blend(screen(a), screen(b), k)
+    e = ease_io(k); x = int(SW * e); im = Image.new('RGB', (SW, SHh))
+    im.paste(screen(a), (-x, 0)); im.paste(screen(b), (SW - x, 0)); return im
+PCX, PCY = W // 2, 505 + PH // 2   # posição padrão do centro do celular
+def place_phone(frame, ph, cx=PCX, cy=PCY, s=1.0, rot=0.0, alpha=1.0):
+    w, h = int(PW * s), int(PH * s)
+    if w < 4: return
+    img = ph.resize((w, h), Image.BILINEAR)
+    sh = SHADOW.resize((int(SHADOW.width * s), int(SHADOW.height * s)), Image.BILINEAR)
+    if rot:
+        img = img.rotate(rot, Image.BILINEAR, expand=True); sh = sh.rotate(rot, Image.BILINEAR, expand=True)
+    if alpha < 1:
+        a = img.split()[3].point(lambda v: int(v * alpha)); img.putalpha(a); sh = sh.point(lambda v: int(v * alpha))
+    frame.paste((20, 10, 0), (int(cx - sh.width / 2), int(cy - sh.height / 2 + 10)), sh)
+    frame.paste(img, (int(cx - img.width / 2), int(cy - img.height / 2)), img)
+def scr2frame(x, y, cx=PCX, cy=PCY, s=1.0):
+    # coordenadas da captura (824x1830) -> quadro
+    sx = (BZ + x * SW / 824 - PW / 2) * s + cx; sy = (BZ + y * SHh / 1830 - PH / 2) * s + cy
+    return sx, sy
+def tap(frame, x, y, k):
+    # k: 0..1 desde o toque
+    if k < 0 or k > 1: return
+    d = ImageDraw.Draw(frame, 'RGBA'); r1 = 26 + 70 * ease_out(k); a = int(200 * (1 - k))
+    d.ellipse([x - r1, y - r1, x + r1, y + r1], outline=(255, 255, 255, a), width=8)
+    r2 = 30 * (1 - 0.3 * k); d.ellipse([x - r2, y - r2, x + r2, y + r2], fill=(255, 255, 255, int(170 * (1 - k))))
+
+# ---------------------------------------------------------------- textos
+@lru_cache(maxsize=256)
+def emoji_img(ch, size):
+    f = ImageFont.truetype(EMOJI, 109); im = Image.new('RGBA', (140, 140), (0, 0, 0, 0))
+    ImageDraw.Draw(im).text((70, 70), ch, font=f, embedded_color=True, anchor='mm')
+    bb = im.getbbox(); im = im.crop(bb) if bb else im
+    return im.resize((size, int(size * im.height / im.width)), Image.LANCZOS)
+def parse(line):
+    # *palavra* = destaque amarelo; [e:😱] = emoji
+    toks = []
+    for part in line.split(' '):
+        if part.startswith('[e:'): toks.append(('emoji', part[3:-1])); continue
+        hl = part.startswith('*') or part.endswith('*')
+        toks.append(('hl' if hl else 'n', part.strip('*')))
+    return toks
+@lru_cache(maxsize=128)
+def caption_img(lines, size=118, maxw=980, color=WHITE, hlc=YEL, stroke=12, font='anton'):
+    lines = list(lines)
+    while True:
+        f = anton(size) if font == 'anton' else mont(size)
+        tmp = ImageDraw.Draw(Image.new('RGB', (1, 1))); sp = tmp.textlength(' ', font=f)
+        rows = []
+        for ln in lines:
+            toks = parse(ln); ws = []
+            for kind, txt in toks:
+                ws.append(size * 0.95 if kind == 'emoji' else tmp.textlength(txt, font=f))
+            rows.append((toks, ws, sum(ws) + sp * (len(ws) - 1)))
+        if max(r[2] for r in rows) + 2 * stroke <= maxw or size < 40: break
+        size -= 4
+    asc, desc = f.getmetrics(); lh = int((asc + desc) * (1.0 if font == 'anton' else 1.12))
+    cw = int(max(r[2] for r in rows) + 2 * stroke + 10); chh = lh * len(rows) + 2 * stroke + 10
+    im = Image.new('RGBA', (cw, chh), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    for i, (toks, ws, tw) in enumerate(rows):
+        x = (cw - tw) / 2; y = stroke + 5 + i * lh
+        for (kind, txt), w in zip(toks, ws):
+            if kind == 'emoji':
+                e = emoji_img(txt, int(size * 0.9)); im.alpha_composite(e, (int(x), int(y + (lh - e.height) / 2)))
+            else:
+                d.text((x, y), txt, font=f, fill=hlc if kind == 'hl' else color, stroke_width=stroke, stroke_fill=INK)
+            x += w + sp
+    return im
+def put_center(frame, img, cx, cy, s=1.0, rot=0.0, alpha=1.0):
+    if s <= 0.01 or alpha <= 0: return
+    im = img if s == 1 else img.resize((max(1, int(img.width * s)), max(1, int(img.height * s))), Image.BILINEAR)
+    if rot: im = im.rotate(rot, Image.BILINEAR, expand=True)
+    if alpha < 1: im = im.copy(); im.putalpha(im.split()[3].point(lambda v: int(v * alpha)))
+    frame.paste(im, (int(cx - im.width / 2), int(cy - im.height / 2)), im)
+def pop(frame, img, cx, cy, u, start=0.0, end=None, rot=0.0):
+    # entra com "pop" e sai com encolhida rápida
+    k = (u - start) / 0.28
+    if k < 0: return
+    s = back(k) if k < 1 else 1.0
+    if end is not None and u > end - 0.18: s *= clamp((end - u) / 0.18)
+    put_center(frame, img, cx, cy, s, rot)
+def lines_pop(frame, lines, cx, top, u, start=0.0, end=None, size=118, stagger=0.09, rot=-2.0, **kw):
+    y = top
+    for i, ln in enumerate(lines):
+        img = caption_img((ln,), size, **kw)
+        pop(frame, img, cx, y + img.height / 2, u, start + i * stagger, end, rot)
+        y += img.height - 18
+@lru_cache(maxsize=32)
+def bubble_img(text, label, size=54, maxw=960, fill=WHITE, ink=INK, lab_bg=RED):
+    f = mont(size, 'ExtraBold'); d0 = ImageDraw.Draw(Image.new('RGB', (1, 1)))
+    words = text.split(); lines = []; cur = ''
+    for w_ in words:
+        t = (cur + ' ' + w_).strip()
+        if d0.textlength(t, font=f) <= maxw - 90: cur = t
+        else: lines.append(cur); cur = w_
+    if cur: lines.append(cur)
+    asc, desc = f.getmetrics(); lh = int((asc + desc) * 1.08)
+    bw = int(max(d0.textlength(l, font=f) for l in lines) + 90); bh = lh * len(lines) + 70
+    lf = anton(46); lw = int(d0.textlength(label, font=lf) + 44)
+    im = Image.new('RGBA', (max(bw, lw + 40) + 20, bh + 70), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    ox, oy = 10, 40
+    d.rounded_rectangle([ox + 6, oy + 10, ox + bw + 6, oy + bh + 10], 40, fill=(0, 0, 0, 70))
+    d.rounded_rectangle([ox, oy, ox + bw, oy + bh], 40, fill=fill, outline=INK, width=6)
+    d.polygon([(ox + 90, oy + bh - 3), (ox + 150, oy + bh - 3), (ox + 80, oy + bh + 40)], fill=fill)
+    d.line([(ox + 90, oy + bh - 1), (ox + 80, oy + bh + 40), (ox + 150, oy + bh - 1)], fill=INK, width=6)
+    for i, l in enumerate(lines):
+        d.text((ox + bw / 2, oy + 40 + i * lh + lh / 2), l, font=f, fill=ink, anchor='mm')
+    d.rounded_rectangle([ox + 30, 0, ox + 30 + lw, 64], 18, fill=lab_bg, outline=INK, width=5)
+    d.text((ox + 30 + lw / 2, 33), label, font=lf, fill=WHITE, anchor='mm')
+    return im
+ICON = Image.open(WEB + '/icon-512.png').convert('RGBA')
+@lru_cache(maxsize=8)
+def icon(size):
+    m = rmask(size, size, int(size * 0.22)); im = ICON.resize((size, size), Image.LANCZOS); im.putalpha(m); return im
+def flash(frame, color, a):
+    if a <= 0: return
+    ov = Image.new('RGB', (W, H), color); frame.paste(Image.blend(frame, ov, clamp(a)))
+
+# ---------------------------------------------------------------- confete
+random.seed(11)
+CONF = [(random.uniform(-1, 1), random.uniform(-1.6, -0.6), random.choice([YEL, WHITE, (61, 187, 91), (58, 141, 222), (229, 72, 77)]), random.uniform(0, 6)) for _ in range(70)]
+def confetti(frame, k, cx, cy):
+    if k < 0 or k > 2.2: return
+    d = ImageDraw.Draw(frame)
+    for vx, vy, c, ph in CONF:
+        x = cx + vx * 900 * k; y = cy + vy * 1300 * k + 1400 * k * k
+        a = ph + k * 9; r = 14
+        pts = [(x + r * math.cos(a + q), y + r * 0.5 * math.sin(a + q)) for q in (0, 1.6, 3.14, 4.7)]
+        d.polygon(pts, fill=c)
+
+# ---------------------------------------------------------------- cenas (coordenadas das capturas 824x1830)
+def phone_in(u, d=0.38):
+    k = clamp(u / d); return PCY + (H - PCY + PH * 0.6) * (1 - back(k)) if k < 1 else PCY
+def out_x(u, D, d=0.22): return -W * 1.1 * ease_in(clamp((u - (D - d)) / d))
+def cap(f, lines, u, start, end, size=118, rot=-2.0, top=70):
+    if u < start or (end is not None and u >= end): return
+    lines_pop(f, lines, W / 2, top, u, start, end, size=size, rot=rot)
+def highlight(f, x, y, hw, hh, u, t0):
+    if u < t0: return
+    k = clamp((u - t0) / 0.25); r = (0.6 + 0.4 * back(k)) * (1 + 0.04 * math.sin(u * 12))
+    ImageDraw.Draw(f).rounded_rectangle([x - hw * r, y - hh * r, x + hw * r, y + hh * r], 26, outline=YEL, width=10)
+
+def s_hook(f, u, D, T):
+    k = clamp((u - (D - 0.25)) / 0.25)
+    rob = icon(440); bob = math.sin(u * 14) * 6
+    put_center(f, rob, W / 2, 1300 + bob + 1300 * ease_in(k), back(clamp(u / 0.35)), rot=math.sin(u * 22) * 4)
+    lines_pop(f, ['COMO FUNCIONA O', '*INGLÊS NA MARRA?* [e:🤔]'], W / 2, 260 - 1200 * ease_in(k), u, 0.05, None, size=150)
+    if u > 2.0:
+        pop(f, caption_img(('OLHA SÓ! [e:👀]',), 110), W / 2, 1720 + 600 * ease_in(k), u, 2.0, rot=3)
+def s_cadastro(f, u, D, T):
+    tp = SC['cadastro']['tap']; cy = phone_in(u)
+    c = content_swap('a-cadastro', 'b-home', (u - tp - 0.1) / 0.3)
+    cx = PCX + out_x(u, D); place_phone(f, phone(c), cx, cy)
+    tap(f, *scr2frame(412, 1290, cx, cy), (u - tp) / 0.35)
+    if u > tp + 0.45: x, y = scr2frame(412, 537, cx, cy); highlight(f, x, y, 300, 40, u, tp + 0.45)
+    cap(f, ['BAIXA E CRIA A CONTA:', '*7 DIAS GRÁTIS!* [e:🎁]'], u, 0.1, D, size=124)
+def s_licoes(f, u, D, T):
+    sc = SC['licoes']; a, b = sc['sw1'], sc['sw2']; cy = phone_in(u)
+    c = content_swap('b-home', 'x-listen_pick', (u - a) / 0.3) if u < b else content_swap('x-listen_pick', 'x-match', (u - b) / 0.3)
+    cx = PCX + out_x(u, D); place_phone(f, phone(c), cx, cy)
+    tap(f, *scr2frame(607, 1637, cx, cy), (u - sc['tap']) / 0.35)
+    cap(f, ['LIÇÕES *RAPIDINHAS*', 'COM ÁUDIO EM *INGLÊS* [e:🎧]'], u, 0.1, D, size=118)
+def s_licao(f, u, D, T):
+    sc = SC['licao']; t1, t2 = sc['tap1'], sc['tap2']; cy = phone_in(u); cx = PCX
+    place_phone(f, phone_of('c-licao' if u < t1 + 0.05 else 'c-licao-sel'), cx, cy)
+    tap(f, *scr2frame(412, 872, cx, cy), (u - t1) / 0.35); tap(f, *scr2frame(412, 1750, cx, cy), (u - t2) / 0.35)
+    cap(f, ['MAS SE TU', '*ERRAR...* [e:😬]'], u, 0.1, D + 0.2, size=140)
+def s_errou(f, u, D, T):
+    sc = SC['errou']; shake = math.sin(u * 70) * 22 * clamp(1 - u / 0.45)
+    place_phone(f, phone_of('d-errou'), PCX + shake, PCY, 1.0, rot=shake * 0.06)
+    flash(f, RED, 0.35 * clamp(1 - u / 0.3))
+    b = bubble_img('“Ô João! Se burrice desse dinheiro, tu tava rico!”', 'ROBÔ:', size=60)
+    pop(f, b, W / 2, 60 + b.height / 2, u, sc['r1'] - 0.15, None)
+def s_nome(f, u, D, T):
+    k = ease_io(u / 0.6); s = 1 + 0.75 * k
+    fx, fy = scr2frame(412, 200, PCX, PCY, 1)
+    cy = PCY + (1060 - (PCY + (fy - PCY) * s)) * k; cx = PCX - (fx - PCX) * (s - 1)
+    place_phone(f, phone_of('d-errou'), cx + out_x(u, D), cy, s)
+    cap(f, ['O ROBÔ TE XINGA', 'PELO *TEU NOME!* [e:😱]'], u, 0.05, D, size=124)
+def s_fala(f, u, D, T):
+    sc = SC['fala']; s1, s2 = sc['sw1'], sc['sw2']; cy = phone_in(u)
+    name = 'e-fala' if u < s1 else 'e-fala-ouvindo' if u < s2 else 'e-fala-certo'
+    cx = PCX + out_x(u, D); place_phone(f, phone_of(name), cx, cy)
+    tap(f, *scr2frame(412, 645, cx, cy), (u - s1 + 0.05) / 0.35)
+    if s1 <= u < s2:  # anel pulsando no microfone
+        x, y = scr2frame(412, 645, cx, cy); r = 130 + 25 * math.sin(u * 10)
+        ImageDraw.Draw(f, 'RGBA').ellipse([x - r, y - r, x + r, y + r], outline=(255, 255, 255, 150), width=8)
+    if u >= s2: flash(f, GREEN, 0.25 * clamp(1 - (u - s2) / 0.3))
+    if u < s2 + 0.2:
+        cap(f, ['FALA EM *VOZ ALTA:*', 'O ROBÔ *CONFERE* [e:🎤]'], u, 0.1, s2 + 0.2, size=118)
+    else:
+        b = bubble_img('“Nem tu acreditou nessa, né?”', 'ROBÔ:', size=60)
+        pop(f, b, W / 2, 70 + b.height / 2, u, s2 + 0.25, D)
+def s_fase(f, u, D, T):
+    tp = SC['fase']['tap']; cy = phone_in(u); m = 2.55
+    c = content_swap('i-mapa-fase', 'j-fase-intro', (u - tp - 0.12) / 0.3)
+    cx = PCX + out_x(u, D); place_phone(f, phone(c), cx, cy)
+    if u < tp + 0.1:
+        x, y = scr2frame(412, 750, cx, cy); r = 150 + 18 * math.sin(u * 9)
+        if u > 0.5: ImageDraw.Draw(f, 'RGBA').ellipse([x - r, y - r, x + r, y + r], outline=YEL + (230,), width=10)
+    tap(f, *scr2frame(412, 750, cx, cy), (u - tp) / 0.35)
+    cap(f, ['TERMINOU A UNIDADE?', 'LIBERA A *FASE ESPECIAL!*'], u, 0.1, m, size=118)
+    cap(f, ['UMA HISTÓRIA', 'COM *MISTÉRIO...* [e:🔎]'], u, m, D, size=130)
+def s_jogos(f, u, D, T):
+    sc = SC['jogos']; m1, m2, m3, sol = sc['m1'], sc['m2'], sc['m3'], sc['sol']; cy = phone_in(u)
+    seq = [(0, 'j-memoria0'), (m1 - 0.1, 'j-memoria'), (m2 - 0.1, 'j-cadeado'), (m2 + 0.3, 'j-cadeado-ok'), (m3 - 0.1, 'j-corrida'), (m3 + 0.75, 'j-solve'), (sol, 'j-misterio')]
+    i = max(j for j, (t0, _) in enumerate(seq) if u >= t0)
+    if i == 0: c = screen(seq[0][1])
+    else: c = content_swap(seq[i - 1][1], seq[i][1], (u - seq[i][0]) / 0.18, 'fade' if seq[i][1] in ('j-cadeado-ok', 'j-misterio') else 'slide')
+    cx = PCX + out_x(u, D); place_phone(f, phone(c), cx, cy)
+    if u >= sol: confetti(f, u - sol, W / 2, 1300); flash(f, YEL, 0.3 * clamp(1 - (u - sol) / 0.3))
+    cap(f, ['E *JOGUINHOS!* [e:🎮]'], u, 0.1, m1, size=140, rot=2)
+    cap(f, ['*MEMÓRIA* [e:🧠]'], u, m1, m2, size=150)
+    cap(f, ['*CADEADO* [e:🔒]'], u, m2, m3, size=150, rot=2)
+    cap(f, ['CORRIDA CONTRA', 'O *RELÓGIO!* [e:⏰]'], u, m3, sol, size=130)
+    cap(f, ['MISTÉRIO', '*RESOLVIDO!* [e:🎉]'], u, sol, D, size=140, rot=2)
+def s_liga(f, u, D, T):
+    sw = SC['liga']['sw']; cy = phone_in(u)
+    c = content_swap('f-liga', 'g-trofeu', (u - sw) / 0.18, 'fade')
+    place_phone(f, phone(c), PCX + out_x(u, D), cy)
+    if u >= sw: confetti(f, u - sw, W / 2, 1300); flash(f, YEL, 0.3 * clamp(1 - (u - sw) / 0.3))
+    cap(f, ['TODA SEMANA', 'TEM *LIGA!* [e:🔥]'], u, 0.1, sw, size=140)
+    cap(f, ['VALENDO', '*TROFÉU!* [e:🏆]'], u, sw, D, size=140)
+def s_pontos(f, u, D, T):
+    sw = SC['pontos']['sw']; cy = phone_in(u)
+    c = content_swap('f-liga-pontos', 'k-mes-gratis', (u - sw) / 0.25, 'fade')
+    cx = PCX + out_x(u, D); place_phone(f, phone(c), cx, cy)
+    if 0.7 < u < sw: x, y = scr2frame(412, 385, cx, cy); highlight(f, x, y, 315, 75, u, 0.7)
+    if u >= sw: confetti(f, u - sw, W / 2, 1300); flash(f, YEL, 0.3 * clamp(1 - (u - sw) / 0.3))
+    cap(f, ['FICOU NO PÓDIO?', 'GANHA *PONTOS!* [e:⭐]'], u, 0.1, sw, size=130)
+    cap(f, ['JUNTOU 100 =', '*1 MÊS GRÁTIS!* [e:🎁]'], u, sw, D + 0.3, size=130)
+FN = {'hook': s_hook, 'cadastro': s_cadastro, 'licoes': s_licoes, 'licao': s_licao, 'errou': s_errou, 'nome': s_nome, 'fala': s_fala,
+      'fase': s_fase, 'jogos': s_jogos, 'liga': s_liga, 'pontos': s_pontos}
+BASE = TL['base']; NBASE = int(math.ceil(BASE * FPS - 1e-6))   # quadros 0..NBASE-1 = base; daí em diante = final (Chromium)
+def frame_at(T):
+    f = background(T)
+    for s in TL['scenes']:
+        if s['start'] <= T < s['start'] + s['dur'] or (s is TL['scenes'][-1] and T >= s['start']):
+            FN[s['name']](f, T - s['start'], s['dur'], T); break
+    return f
+def save_bg(path, q=90): BG.save(path, quality=q)
+
+if __name__ == '__main__':
+    if sys.argv[1] == 'still':
+        for t in sys.argv[2:]: frame_at(float(t)).save(f'/tmp/still_{t}.png'); print('ok', t)
+        sys.exit()
+    if sys.argv[1] == 'bg': save_bg(sys.argv[2]); sys.exit()
+    a, b, out = int(sys.argv[1]), min(int(sys.argv[2]), NBASE), sys.argv[3]
+    p = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+                          '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', str(FPS), out], stdin=subprocess.PIPE)
+    for i in range(a, b): p.stdin.write(frame_at(i / FPS).tobytes())
+    p.stdin.close(); p.wait(); print('done', out, b - a)

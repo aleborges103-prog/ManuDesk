@@ -51,6 +51,11 @@ input:focus,select:focus{border-color:var(--blue)}
 .inv .qr .box{background:#fff;border:2px solid var(--line);border-radius:14px;padding:6px;line-height:0}
 .inv .qr .box img{width:180px;height:180px;image-rendering:pixelated}
 .inv .qr p{margin:0 0 8px;font-size:13px;color:var(--muted);font-weight:600;max-width:320px}
+.com{border-color:#ffd2ad;background:#fffaf3}
+.com .bar{height:12px;border-radius:8px;background:#f0e6d6;overflow:hidden;margin:10px 0 6px}
+.com .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--pri),#ffb347);transition:width .25s}
+.com .st{font-size:13px;color:var(--muted);font-weight:700;min-height:18px}
+.com video{display:block;width:100%;max-width:300px;max-height:62vh;border-radius:14px;background:#000;margin:10px auto 0}
 a.btn{text-decoration:none;display:inline-block}
 .btn.wa{background:#25d366;box-shadow:0 3px 0 #1a9e4b}
 @media(max-width:480px){.inv .lk{flex-wrap:wrap}.inv .lk .who{flex-basis:100%}}
@@ -92,6 +97,18 @@ a.btn{text-decoration:none;display:inline-block}
       <div class="qr">
         <div class="box" id="iQr"></div>
         <div><p id="iQrTxt"></p><button class="btn sec sm" id="btnQrSwap"></button></div>
+      </div>
+    </div>
+
+    <div class="card com" id="cCom">
+      <h2>🎬 Gerar comercial</h2>
+      <p style="color:var(--muted);font-size:13px;font-weight:600;margin:-4px 0 10px">Vídeo vertical (~57 s) mostrando como o app funciona, com os <b>preços atuais</b> falados e na tela<span id="comPr"></span>. Leva cerca de 1 minuto (grava em tempo real): deixe esta tela aberta até terminar.</p>
+      <div class="row" style="align-items:center"><button class="btn" id="btnCom">🎬 Gerar comercial</button></div>
+      <div id="comRun" style="display:none"><div class="bar"><i id="comBar"></i></div><div class="st" id="comSt"></div></div>
+      <video id="comVid" controls playsinline preload="metadata" style="display:none"></video>
+      <div class="row" id="comActs" style="display:none;margin-top:10px;align-items:center">
+        <button class="btn ok" id="btnComDl">⬇️ Baixar vídeo</button>
+        <button class="btn sec" id="btnComSh">↗ Compartilhar</button>
       </div>
     </div>
 
@@ -145,6 +162,7 @@ a.btn{text-decoration:none;display:inline-block}
 <script src="supabase.js"></script>
 <script src="config.js"></script>
 <script src="qrcode.js"></script>
+<script src="comercial/comercial.js"></script>
 <script>
 (function () {
 'use strict';
@@ -190,7 +208,7 @@ async function loadStats() {
 }
 async function loadStore() {
   try {
-    STORE = await rpc('get_store');
+    STORE = await rpc('get_store'); comPrices(STORE.plans);
     $('prices').innerHTML = STORE.plans.map(function (p) { return '<div><label for="pr_' + p.id + '">' + esc(p.name) + ' (' + p.months + (p.months > 1 ? ' meses' : ' mês') + ') — R$</label><input id="pr_' + p.id + '" data-plan="' + p.id + '" type="number" min="0" step="0.01" inputmode="decimal" value="' + Number(p.price).toFixed(2) + '"></div>'; }).join('');
     var pc = STORE.pontos_cfg || {}; $('pt1').value = pc.p1 != null ? pc.p1 : 25; $('pt2').value = pc.p2 != null ? pc.p2 : 15; $('pt3').value = pc.p3 != null ? pc.p3 : 5; $('ptMeta').value = pc.meta || 100;
     $('sKey').value = STORE.pix_key; $('sName').value = STORE.pix_name; $('sCity').value = STORE.pix_city; $('sWa').value = STORE.whatsapp;
@@ -305,6 +323,54 @@ $('btnShare').onclick = function () {
   if (navigator.share) navigator.share({ text: t }).catch(function () { });
 };
 $('btnQrSwap').onclick = function () { QR_ON = QR_ON === 'apk' ? 'web' : 'apk'; drawQr(); };
+/* ---------- Gerar comercial (base pronta + final com os preços do banco; grava no aparelho) ---------- */
+var COM = { blob: null, url: null, name: '', type: '' };
+function comShow(msg, f) { $('comRun').style.display = ''; $('comSt').textContent = msg; if (f != null) $('comBar').style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%'; }
+function comPrices(pl) { $('comPr').textContent = pl && pl.length ? ' (' + pl.map(function (p) { return p.name + ' ' + money(p.price); }).join(' · ') + ')' : ''; }
+$('btnCom').onclick = async function () {
+  var b = this; if (!window.INMComercial) { toast('Gerador não carregou. Confira a internet.'); return; }
+  if (!INMComercial.supported()) { toast('Este aparelho não grava vídeo. Tente no Chrome.'); return; }
+  b.disabled = true; $('comActs').style.display = 'none'; comShow('Buscando os preços atuais…', 0.02);
+  try {
+    STORE = await rpc('get_store'); var plans = (STORE && STORE.plans) || []; comPrices(plans);
+    if (!plans.length) throw new Error('Nenhum plano cadastrado.');
+    var links = { apk: INV.apk.replace(/^https?:\/\//, ''), web: INV.web.replace(/^https?:\/\//, '') };
+    var r = await INMComercial.generate({ plans: plans, links: links, onProgress: function (m, f) { comShow(m, f); } });
+    if (COM.url) URL.revokeObjectURL(COM.url);
+    var d = new Date(), stamp = d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2) + '-' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2);
+    COM = { blob: r.blob, url: URL.createObjectURL(r.blob), name: 'comercial-ingles-na-marra-' + stamp + '.' + r.ext, type: r.type, ext: r.ext, saved: null };
+    window.INM_LAST_COMERCIAL = { blob: r.blob, type: r.type, ext: r.ext, mime: r.mime, duration: r.duration, spoken: r.schedule.spoken, plans: r.schedule.plans, width: r.width, height: r.height };
+    var v = $('comVid'); v.src = COM.url; v.style.display = ''; $('comActs').style.display = '';
+    comShow('Pronto! ' + Math.round(r.duration) + ' s · ' + r.ext.toUpperCase() + ' · ' + (r.blob.size / 1048576).toFixed(1) + ' MB', 1);
+  } catch (e) { comShow('Não deu: ' + ((e && e.message) || e), 0); fail(e); }
+  finally { b.disabled = false; }
+};
+// Android: manda o arquivo em pedaços (base64) pra ponte, que salva em Filmes e compartilha
+function comToAndroid() {
+  if (COM.saved) return Promise.resolve(COM.saved);
+  var A = window.INMAndroid, id = A.fileBegin(COM.name, COM.type), CH = 393216, off = 0;
+  if (!id) return Promise.reject(new Error('Não consegui criar o arquivo.'));
+  function next() {
+    if (off >= COM.blob.size) { var res = A.fileEnd(id); if (!res || res.indexOf('ERR') === 0) throw new Error(res || 'falha ao salvar'); COM.saved = { id: id, where: res }; return COM.saved; }
+    var part = COM.blob.slice(off, off + CH); off += CH;
+    return new Promise(function (ok, bad) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result).split(',')[1] || ''); }; fr.onerror = function () { bad(new Error('leitura')); }; fr.readAsDataURL(part); })
+      .then(function (b64) { if (!A.fileChunk(id, b64)) throw new Error('falha ao gravar'); comShow('Salvando no aparelho…', off / COM.blob.size); return next(); });
+  }
+  return Promise.resolve().then(next);
+}
+var HAS_FILE_BRIDGE = !!(window.INMAndroid && window.INMAndroid.fileBegin);
+$('btnComDl').onclick = function () {
+  if (!COM.blob) return;
+  if (HAS_FILE_BRIDGE) { comToAndroid().then(function (s) { comShow('Salvo em ' + s.where, 1); toast('Vídeo salvo em ' + s.where); }, function (e) { toast('Erro ao salvar: ' + e.message); }); return; }
+  var a = document.createElement('a'); a.href = COM.url; a.download = COM.name; document.body.appendChild(a); a.click(); a.remove(); toast('Baixando ' + COM.name);
+};
+$('btnComSh').onclick = function () {
+  if (!COM.blob) return;
+  if (HAS_FILE_BRIDGE) { comToAndroid().then(function (s) { window.INMAndroid.fileShare(s.id); }, function (e) { toast('Erro: ' + e.message); }); return; }
+  var f = null; try { f = new File([COM.blob], COM.name, { type: COM.type }); } catch (e) { }
+  if (f && navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: 'Inglês na Marra' }).catch(function () { }); return; }
+  toast('Este navegador não compartilha arquivo: baixe o vídeo e mande pelo WhatsApp.'); $('btnComDl').onclick();
+};
 initInvite();
 start();
 })();

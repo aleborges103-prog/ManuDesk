@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
+<canvas id="c" width="1080" height="1920"></canvas>
+<script src="pub/comercial.js"></script>
+<script>
+// Renderizador do final (quadro a quadro) com o MESMO drawEnd do painel admin.
+window.ready = (async () => {
+  const q = new URLSearchParams(location.search), plans = JSON.parse(q.get('plans'));
+  for (const [n, f, w] of [['INMAnton', 'pub/anton.woff2', 'normal'], ['INMMont', 'pub/mont.woff2', '100 900']]) {
+    const ff = new FontFace(n, await (await fetch(f)).arrayBuffer(), { weight: w }); await ff.load(); document.fonts.add(ff);
+  }
+  const img = src => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; });
+  INMComercial.setAssets({ bg: await img('pub/bg.jpg'), icon: await img('pub/icon.png'), fontOk: true });
+  await document.fonts.load('40px "Noto Color Emoji"', '🎁');
+  const vox = await (await fetch('pub/voz.json')).json();
+  window.S = INMComercial.schedule(plans, vox);
+  window.ctx = document.getElementById('c').getContext('2d');
+  window.drawAt = (u, T) => { ctx.setTransform(1, 0, 0, 1, 0, 0); INMComercial.drawEnd(ctx, Math.min(u, S.dur), T, S); return ctx.canvas.toDataURL('image/png'); };
+  return S;
+})();
+</script>
