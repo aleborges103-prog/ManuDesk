@@ -107,13 +107,14 @@ input:focus,select:focus{border-color:var(--blue)}
 var $ = function (id) { return document.getElementById(id); };
 var CFG = window.INM_CFG;
 var sb = window.supabase.createClient(CFG.url, CFG.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'inm-auth' } });
-var LEAGUES = ['Bronze', 'Prata', 'Ouro', 'Safira', 'Rubi', 'Diamante'], STORE = null;
+var LEAGUES = ['Bronze', 'Prata', 'Ouro', 'Safira', 'Rubi', 'Diamante'], STORE = null, MY_ID = null;
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function money(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
 function fmt(iso) { return iso ? new Date(iso).toLocaleDateString('pt-BR') : '—'; }
 function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 2500); }
 async function rpc(fn, args) { var r = await sb.rpc(fn, args || {}); if (r.error) throw r.error; return r.data; }
-function fail(e) { var m = (e && e.message) || String(e); toast(/somente_admin/.test(m) ? 'Sem permissão de admin.' : /fetch/i.test(m) ? 'Sem internet.' : 'Erro: ' + m); }
+var ERRS = { somente_admin: 'Sem permissão de admin.', nao_pode_excluir_a_si_mesmo: 'Você não pode excluir a sua própria conta.', nao_pode_excluir_admin: 'Não dá pra excluir outro administrador.', usuario_inexistente: 'Esse usuário não existe mais (talvez já tenha sido excluído).' };
+function fail(e) { var m = (e && e.message) || String(e), k = Object.keys(ERRS).filter(function (x) { return m.indexOf(x) >= 0; })[0]; toast(k ? ERRS[k] : /fetch/i.test(m) ? 'Sem internet.' : 'Erro: ' + m); }
 function view(v) { ['vLogin', 'vDenied', 'vPanel'].forEach(function (x) { $(x).style.display = x === v ? '' : 'none'; }); }
 
 $('btnLogin').onclick = async function () {
@@ -130,6 +131,7 @@ async function start() {
   if (!s) { view('vLogin'); return; }
   var me;
   try { me = await rpc('get_me'); } catch (e) { fail(e); view('vLogin'); return; }
+  MY_ID = s.user.id;
   $('who').textContent = (me && me.apelido ? me.apelido + ' · ' : '') + (s.user.email || '');
   if (!me || !me.is_admin) { view('vDenied'); return; }
   view('vPanel');
@@ -168,7 +170,8 @@ async function loadUsers() {
       return '<div class="u" data-id="' + u.id + '"><div><div class="nm">' + esc(u.apelido) + (u.is_admin ? ' <span class="tag no">admin</span>' : '') + '</div><div class="em">' + (u.first_name ? esc(u.first_name) + ' · ' : '') + esc(u.email) + '</div><div class="meta">Liga ' + LEAGUES[u.league] + ' · ' + u.xp_total + ' XP · desde ' + fmt(u.created_at) + '</div></div><div>' + tag + '</div>' +
         '<div class="acts"><select data-k="plan">' + opts + '</select><button class="btn ok sm" data-a="activate">Ativar plano</button>' +
         '<button class="btn sec sm" data-a="ext" data-d="7">+7 dias</button><button class="btn sec sm" data-a="ext" data-d="30">+30 dias</button><button class="btn sec sm" data-a="ext" data-d="-7">−7 dias</button>' +
-        (u.active ? '<button class="btn bad sm" data-a="cancel">Cancelar</button>' : '') + '</div></div>';
+        (u.active ? '<button class="btn bad sm" data-a="cancel">Cancelar</button>' : '') +
+        (!u.is_admin && u.id !== MY_ID ? '<button class="btn bad sm" data-a="del" style="margin-left:auto">🗑 Excluir</button>' : '') + '</div></div>';
     }).join('');
   } catch (e) { fail(e); box.innerHTML = ''; }
 }
@@ -176,7 +179,7 @@ $('btnSearch').onclick = loadUsers; $('flt').onchange = loadUsers;
 $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadUsers(); });
 $('users').onclick = async function (ev) {
   var b = ev.target.closest('button[data-a]'); if (!b) return;
-  var card = b.closest('.u'), uid = card.dataset.id, nm = card.querySelector('.nm').textContent, a = b.dataset.a;
+  var card = b.closest('.u'), uid = card.dataset.id, nm = card.querySelector('.nm').textContent.replace(/\s*admin$/, ''), a = b.dataset.a;
   try {
     if (a === 'activate') {
       var plan = card.querySelector('select').value;
@@ -189,9 +192,14 @@ $('users').onclick = async function (ev) {
     } else if (a === 'cancel') {
       if (!confirm('Cancelar a assinatura de ' + nm + ' agora?')) return;
       await rpc('admin_cancel', { p_user: uid, p_notes: 'cancelado no painel' }); toast('Assinatura cancelada.');
+    } else if (a === 'del') {
+      if (!confirm('Excluir ' + nm + ' de vez? Isso apaga a conta, o progresso e as assinaturas e não dá pra desfazer.')) return;
+      b.disabled = true; b.textContent = 'Excluindo…';
+      try { await rpc('admin_delete_user', { p_user: uid }); } finally { b.disabled = false; b.textContent = '🗑 Excluir'; }
+      toast(nm + ' foi excluído.');
     }
     loadUsers(); loadStats();
-  } catch (e) { fail(e); }
+  } catch (e) { fail(e); if (a === 'del') { loadUsers(); loadStats(); } }
 };
 start();
 })();
