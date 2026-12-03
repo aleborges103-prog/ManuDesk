@@ -1,0 +1,68 @@
+# Respostas do Play Console — Inglês na Marra (br.inglesnamarra.app)
+
+Respostas honestas para o build do Play (versionCode 6). Copie item por item.
+
+## A. Conteúdo do app (menu "Política e programas → Conteúdo do app")
+
+| Seção | Resposta |
+|---|---|
+| Política de privacidade | https://aleborges103-prog.github.io/ManuDesk/privacidade.html |
+| Acesso ao app | **Algumas funcionalidades são restritas** → precisa de login. Crie uma conta de teste para o revisor (ex.: um e-mail seu extra), **não admin**, e informe e-mail + senha + "Toque em Entrar". Sem isso o app é rejeitado. |
+| Anúncios | **Sim, contém anúncios** (anúncio premiado do AdMob, opcional, para recarregar vidas) |
+| ID de publicidade | **Sim**, usa o ID de publicidade. Finalidade: **Publicidade ou marketing** (+ Prevenção contra fraudes). O SDK do AdMob declara a permissão AD_ID. |
+| Classificação do conteúdo | ver seção C |
+| Público-alvo | **Somente 18+**. O app **não** é destinado a crianças. "Pode atrair crianças sem querer?" → **Não** (palavrões, aviso na descrição) |
+| App de notícias | Não |
+| Apps de saúde | Não |
+| Recursos financeiros | Nenhum |
+| App governamental | Não |
+| Rastreamento de contatos/COVID | Não |
+| Segurança dos dados | ver seção B |
+| Exclusão de conta — URL | https://aleborges103-prog.github.io/ManuDesk/excluir-conta.html |
+
+## B. Segurança dos dados (Data safety)
+
+**Visão geral**
+- O app coleta ou compartilha algum dos tipos de dados obrigatórios? **Sim**
+- Todos os dados são criptografados em trânsito? **Sim** (HTTPS: Supabase e Google)
+- Oferece forma de pedir exclusão dos dados? **Sim** — no app (Perfil → Excluir minha conta) e pela URL acima
+- Login: **por nome de usuário + senha** (e-mail e senha). Sem login social.
+
+**Tipos de dados** (marque só estes):
+
+| Categoria → tipo | Coletado | Compartilhado | Opcional? | Finalidades |
+|---|---|---|---|---|
+| Informações pessoais → **Nome** (primeiro nome e apelido) | Sim | Não | Obrigatório | Funcionalidade do app, Personalização |
+| Informações pessoais → **Endereço de e-mail** | Sim | Não | Obrigatório | Funcionalidade do app, Gerenciamento da conta |
+| Informações pessoais → **IDs do usuário** (ID da conta no Supabase) | Sim | Não | Obrigatório | Funcionalidade do app, Gerenciamento da conta |
+| Atividade no app → **Interações no app** (lições, XP, liga, vidas) | Sim | Não | Obrigatório | Funcionalidade do app |
+| Atividade no app → **Interações no app** (via AdMob: visualização/toque em anúncios) | Sim | **Sim** (Google) | Opcional (só quem vê anúncio) | Publicidade ou marketing, Análise, Prevenção de fraudes |
+| Local → **Local aproximado** (pelo IP, via AdMob) | Sim | **Sim** (Google) | Opcional | Publicidade ou marketing, Análise, Prevenção de fraudes |
+| Informações e desempenho do app → **Registros de falhas / Diagnóstico** (AdMob) | Sim | **Sim** (Google) | Opcional | Análise, Prevenção de fraudes |
+| IDs do dispositivo ou outros → **ID de publicidade / ID do dispositivo** (AdMob) | Sim | **Sim** (Google) | Opcional | Publicidade ou marketing, Análise, Prevenção de fraudes |
+
+O Supabase é **prestador de serviço** (processa em seu nome) → não conta como "compartilhado".
+
+**NÃO marque**: Áudio / gravações de voz — o app usa o reconhecedor de voz do próprio Android (SpeechRecognizer); o app só recebe o **texto** reconhecido e não grava, guarda nem envia áudio. (Se preferir ser ultracauteloso: marque "Gravações de voz ou som" → coletado, **processado temporariamente**, não compartilhado, opcional, Funcionalidade do app. Não tem penalidade.)
+Também NÃO: localização precisa, contatos, fotos, arquivos, mensagens, info financeira, saúde, histórico de navegação.
+
+**Pagamentos**: o build do Play **não tem compra nem Pix** dentro do app (botões escondidos). Não marque "Informações financeiras".
+
+## C. Classificação do conteúdo (questionário IARC)
+
+- E-mail de contato: aleborges103@gmail.com
+- Categoria: **Referência, notícias ou educação**
+- Violência: **Não** (tudo Não)
+- Medo/horror: Não
+- Sexualidade/nudez: **Não**
+- **Linguagem: SIM** — "O app contém palavrões ou linguagem chula?" → **Sim**. Se perguntar a intensidade: **palavrões fortes** (ex.: "porra", "caralho", "puta que pariu", "merda"), usados como humor, dirigidos ao próprio usuário. Não há ofensas a grupos (raça, religião, gênero, orientação).
+- Humor grosseiro/grosseria: **Sim**
+- Discriminação / discurso de ódio: **Não**
+- Drogas, álcool, tabaco: **Não**
+- Apostas/jogos de azar (simulados ou reais): **Não** (anúncio premiado ≠ aposta; nada de loot box)
+- Interação entre usuários / troca de conteúdo: **Não** — não há chat, mensagens nem fotos; outros alunos só veem o **apelido** e o XP no ranking da liga. (Se o formulário perguntar especificamente "o usuário escolhe um nome visível a outros", responda Sim.)
+- Compartilha localização do usuário com outros: Não
+- Compras digitais dentro do app: **Não**
+- É navegador web / mecanismo de busca: Não
+
+**Resultado esperado** (aproximado): Brasil ClassInd **14–16** (linguagem imprópria), PEGI 12–16, ESRB Teen/Mature. É o esperado; mentir aqui dá remoção do app.

@@ -1,0 +1,3 @@
+app.js com o modo Play (window.InmPlay esconde Pix/assinatura) e o botão "Excluir minha conta".
+Já vai embutido no AAB. Para levar o botão de excluir conta também ao APK de link e à web,
+copie para /workspace/work/ingles-na-marra/web/app.js (já está lá) e rode ./publish.sh.

@@ -1,0 +1,1498 @@
+/* Inglês na Marra v2 — app.js (supabase-js e qrcode-generator vendorizados) */
+(function () {
+'use strict';
+var C = window.COURSE, CL = window.CLIPS;
+var $ = function (id) { return document.getElementById(id); };
+/* Google Play: sem compra por fora (Pix) dentro do app — política de Pagamentos do Play. Assinatura feita fora continua valendo. */
+var PLAY = !!window.InmPlay;
+var KEY = 'inm_v1', V1KEY = 'inm_v1', MAXH = 5, GOAL = 30;
+var UNIT_COLORS = [['#ff7a1a', '#d9600a'], ['#3a8dde', '#2667a8'], ['#e0559b', '#b13a78'], ['#3dbb5b', '#2b9446'], ['#8e5cf0', '#6a3fc4'], ['#f2a516', '#c47f00'], ['#16b3b3', '#0e8585'], ['#e5484d', '#b8323a']];
+
+/* ---------- estado ---------- */
+function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function yesterday() { var d = new Date(Date.now() - 864e5); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function fresh() { return { done: {}, xp: 0, streak: 0, lastDay: '', hearts: MAXH, refillAt: 0, pendLoss: 0, mistakes: {}, daily: { day: today(), xp: 0 }, set: { xing: true, vol: 90, speak: true }, pendXp: 0, noSpeak: 0, fases: {}, badges: {}, faseCk: {} }; }
+var S = fresh();
+function loadState(uid) {
+  KEY = 'inm_v2_' + uid;
+  try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch (e) { S = fresh(); }
+  var F = fresh(); for (var k in F) if (S[k] === undefined) S[k] = F[k];
+  if (S.set.speak === undefined) S.set.speak = true;
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+/* ---------- VIDAS (2.2): o servidor manda (get_me.lives / get_lives / lose_life / ad_refill) ----------
+   grátis: MAXH vidas, cada erro -1; com 0: espera (30 min, +5 a cada nova vez no dia) OU anúncio premiado (APK) OU assinar.
+   assinante: vidas infinitas, sem anúncio. Aqui é só o espelho local (funciona offline e manda os erros depois). */
+var LV = null, lvSkew = 0, lvBusy = false;
+function unlimited() { return subActive(); } // assinante (qualquer plano ativo) = vidas infinitas, sem anúncio
+function srvNow() { return Date.now() + lvSkew; }
+function applyLives(st) {
+  if (!st) return;
+  LV = st; if (st.now) lvSkew = new Date(st.now).getTime() - Date.now();
+  if (st.max) MAXH = st.max;
+  var pend = S.pendLoss || 0;
+  if (st.unlimited) { S.hearts = MAXH; S.refillAt = 0; S.pendLoss = 0; }
+  else { S.hearts = Math.max(0, st.lives - pend); S.refillAt = st.refill_at ? new Date(st.refill_at).getTime() : 0; }
+  if (S.hearts <= 0 && !S.refillAt && LV && !st.unlimited) S.refillAt = srvNow() + (LV.next_wait_min || 30) * 60000;
+  save(); paintHearts();
+}
+function heartsTxt() { return unlimited() ? '∞' : String(S.hearts); }
+function paintHearts() { ['hHearts', 'lHearts', 'fHearts'].forEach(function (id) { var e = $(id); if (e) e.textContent = heartsTxt(); }); }
+function regen() {
+  if (unlimited()) { S.hearts = MAXH; S.refillAt = 0; return; }
+  if (S.hearts <= 0 && S.refillAt && srvNow() >= S.refillAt) { S.hearts = MAXH; S.refillAt = 0; S.pendLoss = 0; refreshLives(); }
+}
+function noLives() { regen(); return !unlimited() && S.hearts <= 0; }
+function waitLeftMs() { return Math.max(0, (S.refillAt || 0) - srvNow()); }
+function fmtWait(ms) { var t = Math.ceil(ms / 1000), m = Math.floor(t / 60), x = t % 60; return m >= 60 ? Math.floor(m / 60) + 'h' + ('0' + (m % 60)).slice(-2) : m + ':' + ('0' + x).slice(-2); }
+/* um erro: -1 vida (assinante não perde). Devolve true se ainda tem vida. */
+function spendLife() {
+  if (unlimited()) return true;
+  S.hearts = Math.max(0, S.hearts - 1);
+  if (S.hearts <= 0 && !S.refillAt) S.refillAt = srvNow() + ((LV && LV.next_wait_min) || 30) * 60000;
+  S.pendLoss = (S.pendLoss || 0) + 1; save(); paintHearts(); flushLives();
+  return S.hearts > 0;
+}
+async function flushLives() {
+  if (lvBusy || !sb || !UID || !(S.pendLoss > 0)) return;
+  lvBusy = true;
+  try {
+    while (S.pendLoss > 0) {
+      var n = Math.min(5, S.pendLoss);
+      var st = await rpc('lose_life', { p_n: n });
+      S.pendLoss -= n; applyLives(st);
+    }
+  } catch (e) { /* offline: manda depois */ }
+  lvBusy = false;
+}
+async function refreshLives() {
+  if (!sb || !UID) return LV;
+  try { if (S.pendLoss > 0) await flushLives(); var st = await rpc('get_lives'); if (!(S.pendLoss > 0)) applyLives(st); } catch (e) {}
+  return LV;
+}
+function streakAlive() { return S.lastDay === today() || S.lastDay === yesterday(); }
+function addXp(n) { if (S.daily.day !== today()) S.daily = { day: today(), xp: 0 }; S.daily.xp += n; S.xp += n; S.pendXp = (S.pendXp || 0) + n; save(); flushXp(); }
+function markDay() {
+  if (S.lastDay === today()) return;
+  S.streak = (S.lastDay === yesterday()) ? S.streak + 1 : 1; S.lastDay = today();
+}
+
+/* ---------- utilidades ---------- */
+function rnd(n) { return Math.floor(Math.random() * n); }
+function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = rnd(i + 1), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function pick(a) { return a[rnd(a.length)]; }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+var CONTR = { "i'm": 'i am', "you're": 'you are', "he's": 'he is', "she's": 'she is', "it's": 'it is', "we're": 'we are', "they're": 'they are', "don't": 'do not', "doesn't": 'does not', "isn't": 'is not', "aren't": 'are not', "can't": 'can not', 'cannot': 'can not', "won't": 'will not', "i'll": 'i will', "you'll": 'you will', "what's": 'what is', "where's": 'where is', "that's": 'that is', "i've": 'i have', "i'd": 'i would', "let's": 'let us', "didn't": 'did not', 'im': 'i am', 'youre': 'you are', 'hes': 'he is', 'shes': 'she is', 'its': 'it is', 'were': 'we are', 'theyre': 'they are', 'dont': 'do not', 'doesnt': 'does not', 'isnt': 'is not', 'arent': 'are not', 'cant': 'can not', 'wont': 'will not', 'ill': 'i will', 'whats': 'what is', 'wheres': 'where is', 'thats': 'that is', 'ive': 'i have', 'id': 'i would', 'lets': 'let us', 'didnt': 'did not', 'ok': 'okay', 'tá': 'esta', 'pra': 'para', 'pro': 'para o' };
+function norm(s, lang) {
+  s = String(s).toLowerCase().replace(/[’`´]/g, "'").trim();
+  s = s.split(/\s+/).map(function (w) { var c = w.replace(/^[^\w'à-ú]+|[^\w'à-ú]+$/g, ''); return CONTR[c] || w; }).join(' ');
+  s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  s = s.replace(/-/g, ' ').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  if (lang === 'pt') s = s.replace(/^(eu|nos|a gente) /, '');
+  return s;
+}
+function lev(a, b) {
+  var m = a.length, n = b.length, d = [], i, j; if (!m) return n; if (!n) return m;
+  for (i = 0; i <= m; i++) d[i] = [i];
+  for (j = 0; j <= n; j++) d[0][j] = j;
+  for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[m][n];
+}
+/* retorna 'ok', 'typo' ou false */
+function judge(input, alts, lang) {
+  var n = norm(input, lang); if (!n) return false;
+  var best = 99;
+  for (var i = 0; i < alts.length; i++) { var a = norm(alts[i], lang); if (a === n) return 'ok'; best = Math.min(best, lev(a, n)); }
+  var L = n.length, tol = L >= 12 ? 2 : L >= 5 ? 1 : 0;
+  return best <= tol ? 'typo' : false;
+}
+function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 2200); }
+
+/* ---------- robô (SVG próprio) ---------- */
+var ROBOT_SVG = '<svg viewBox="0 0 200 230" xmlns="http://www.w3.org/2000/svg"><g class="rob">' +
+ '<g class="steam" fill="#cfd6de"><path d="M40 40c-8-6-4-14 2-16 1-8 12-9 14-2 7 0 9 9 3 12z"/><path d="M150 36c-6-6-1-14 5-14 2-7 12-7 13 0 7 1 7 10 1 12z"/></g>' +
+ '<line x1="100" y1="44" x2="100" y2="20" stroke="#2b3440" stroke-width="5" stroke-linecap="round"/><circle class="bulb" cx="100" cy="15" r="8" stroke="#2b3440" stroke-width="4"/>' +
+ '<rect x="24" y="72" width="16" height="34" rx="6" fill="#ff7a1a" stroke="#2b3440" stroke-width="4"/><rect x="160" y="72" width="16" height="34" rx="6" fill="#ff7a1a" stroke="#2b3440" stroke-width="4"/>' +
+ '<rect class="face" x="36" y="42" width="128" height="98" rx="28" fill="#9db0c4" stroke="#2b3440" stroke-width="5"/>' +
+ '<rect x="48" y="58" width="104" height="54" rx="18" fill="#1b2430"/>' +
+ '<circle class="eye" cx="77" cy="86" r="11"/><circle class="eye" cx="123" cy="86" r="11"/>' +
+ '<g class="lid" fill="#1b2430"><rect x="62" y="72" width="30" height="13"/><rect x="108" y="72" width="30" height="13"/></g>' +
+ '<rect class="brow browL" x="62" y="64" width="30" height="6" rx="3" fill="#ffcf3d"/><rect class="brow browR" x="108" y="64" width="30" height="6" rx="3" fill="#ffcf3d"/>' +
+ '<g class="mouth"><rect x="74" y="118" width="52" height="13" rx="4" fill="#2b3440"/><path d="M85 119v11M95 119v11M105 119v11M115 119v11" stroke="#9db0c4" stroke-width="3"/></g>' +
+ '<path class="smirk" d="M78 124q22 6 42-8" fill="none" stroke="#2b3440" stroke-width="6" stroke-linecap="round"/>' +
+ '<rect x="86" y="140" width="28" height="10" fill="#6c7a8a" stroke="#2b3440" stroke-width="4"/>' +
+ '<rect x="52" y="148" width="96" height="66" rx="18" fill="#ff7a1a" stroke="#2b3440" stroke-width="5"/>' +
+ '<rect x="70" y="162" width="60" height="30" rx="8" fill="#1b2430"/><text x="100" y="183" text-anchor="middle" font-family="monospace" font-weight="900" font-size="15" fill="#ffcf3d">EN</text>' +
+ '<rect x="30" y="156" width="20" height="44" rx="10" fill="#9db0c4" stroke="#2b3440" stroke-width="4"/><rect x="150" y="156" width="20" height="44" rx="10" fill="#9db0c4" stroke="#2b3440" stroke-width="4"/>' +
+ '</g></svg>';
+['homeRobot', 'lessonRobot', 'resRobot', 'ghRobot', 'authRobot', 'payRobot', 'wkRobot', 'mpRobot', 'faseRobot', 'feRobot', 'gfRobot'].forEach(function (id) { $(id).innerHTML = ROBOT_SVG; });
+function rob(id) { return $(id).querySelector('.rob'); }
+function mood(id, m) {
+  var r = rob(id); r.classList.remove('angry', 'smug');
+  void r.getBoundingClientRect();
+  if (m) r.classList.add(m);
+}
+
+/* ---------- áudio ---------- */
+var cur = null, curRobot = null, last = {}, actx = null;
+function vol() { return Math.max(0, Math.min(1, S.set.vol / 100)); }
+function ctx() { if (!actx) { var A = window.AudioContext || window.webkitAudioContext; if (A) actx = new A(); } if (actx && actx.state === 'suspended') actx.resume(); return actx; }
+document.addEventListener('pointerdown', function () { ctx(); }, { once: true });
+function beep(seq) {
+  var c = ctx(); if (!c || vol() === 0) return 0; var t = c.currentTime + 0.02;
+  seq.forEach(function (s) {
+    var o = c.createOscillator(), g = c.createGain(); o.type = s[2] || 'square'; o.frequency.setValueAtTime(s[0], t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12 * vol() + 0.0001, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + s[1]);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + s[1] + 0.02); t += s[1] + 0.03;
+  });
+  return seq.length * 150;
+}
+var BEEPS = { fintro: [[700, .08], [900, .08], [1100, .1]], fsolved: [[523, .1], [659, .1], [784, .1], [1046, .2]], ffail: [[440, .16], [300, .3]], pontos: [[523, .1], [784, .1], [1046, .2]], mesgratis: [[523, .1], [659, .1], [784, .1], [1046, .2]], speakbad: [[520, .14], [330, .22]], trophy: [[523, .1], [659, .1], [784, .1], [1046, .2]], demote: [[440, .16], [370, .16], [300, .16], [220, .3]], stay: [[600, .1], [600, .1]], bottom: [[300, .2], [220, .3]], welcome: [[700, .08], [900, .08]], snooze: [[600, .1]], pay: [[520, .14], [330, .22]], paywall: [[520, .14], [330, .22]], insult: [[520, .14], [330, .22]], gameover: [[440, .16], [370, .16], [300, .16], [220, .3]], praise: [[660, .08], [990, .12]], end: [[523, .1], [659, .1], [784, .1], [1046, .2]], perfect: [[523, .1], [659, .1], [784, .1], [1046, .2]], greet: [[700, .08], [900, .08]], refill: [[600, .08], [800, .08], [1000, .1]] };
+var MILD = { fintro: 'Bip-bop. Fase especial.', fsolved: 'Bip-bip! Mistério resolvido.', ffail: 'Bip. Missão falhou. Voltando ao checkpoint.', pontos: 'Bip-bip! Você ganhou pontos da liga.', mesgratis: 'Bip-bip! Um mês grátis liberado.', speakbad: 'Bip-bop. Pronúncia incorreta.', trophy: 'Bip-bip! Parabéns pelo pódio.', demote: 'Bip. Você foi rebaixado.', stay: 'Bip. Você permaneceu na liga.', bottom: 'Bip. Último lugar.', welcome: 'Bip-bop. Bem-vindo.', snooze: 'Bip. Exercícios de fala pausados por 15 minutos.', pay: 'Bip. Sua assinatura venceu. Renove para continuar.', paywall: 'Bip. Conteúdo para assinantes.', insult: 'Bip-bop. Resposta incorreta.', gameover: 'Bip. Corações esgotados.', praise: 'Bip! Correto.', end: 'Bip-bip! Lição concluída.', perfect: 'Bip-bip! Lição perfeita.', greet: 'Bip-bop. Olá, aluno.', refill: 'Bip. Corações recarregados.' };
+function stopRobot() { seqId++; ttsStop(); if (curRobot) { try { curRobot.pause(); } catch (e) {} curRobot = null; } document.querySelectorAll('.rob.talk').forEach(function (r) { r.classList.remove('talk'); }); }
+/* ---------- xingamento com o nome do usuário (≈50% das vezes) ---------- */
+var seqId = 0, NAMESET = {}; (window.NAMES || []).forEach(function (k) { NAMESET[k] = 1; });
+function nkey(n) { return String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/g, ''); }
+function firstName() { var f = ME && ME.first_name ? String(ME.first_name).trim().split(/\s+/)[0] : ''; return f ? f.charAt(0).toUpperCase() + f.slice(1) : ''; }
+function ttsKind() {
+  if (window.AndroidSpeech && window.AndroidSpeech.ttsAvailable && window.AndroidSpeech.ttsAvailable()) return 'android';
+  if (window.speechSynthesis && window.SpeechSynthesisUtterance) { var v = speechSynthesis.getVoices(); if (!v.length || v.some(function (x) { return /^pt/i.test(x.lang); })) return 'web'; }
+  return null;
+}
+var ttsDone = null;
+window.__tts = { done: function () { var f = ttsDone; ttsDone = null; if (f) f(); } };
+function ttsStop() { ttsDone = null; try { if (window.AndroidSpeech && window.AndroidSpeech.ttsStop) window.AndroidSpeech.ttsStop(); } catch (e) {} try { if (window.speechSynthesis && speechSynthesis.speaking) speechSynthesis.cancel(); } catch (e) {} }
+function ttsSay(text, kind, done) {
+  var fired = false, fin = function () { if (fired) return; fired = true; done(); };
+  ttsDone = fin; setTimeout(fin, 3000);
+  if (kind === 'android') { window.AndroidSpeech.say(text); return; }
+  var u = new SpeechSynthesisUtterance(text); u.lang = 'pt-BR'; u.pitch = 0.15; u.rate = 1.05; u.volume = vol();
+  var pv = speechSynthesis.getVoices().filter(function (x) { return /^pt.BR/i.test(x.lang); })[0]; if (pv) u.voice = pv;
+  u.onend = u.onerror = function () { window.__tts.done(); };
+  speechSynthesis.speak(u);
+}
+/* toca uma sequência [{a:src}|{tts:texto}] emendada, com o robô "falando" */
+function playSeq(items, robotId) {
+  stopRobot(); var my = ++seqId, r = robotId ? rob(robotId) : null, kind = ttsKind();
+  var pre = items.map(function (it) { if (it.a) { var a = new Audio(it.a); a.preload = 'auto'; a.volume = vol(); return a; } return null; });
+  var i = 0;
+  window.__lastSeq = items;
+  (function next() {
+    if (my !== seqId) return;
+    if (i >= items.length) { if (r) r.classList.remove('talk'); curRobot = null; return; }
+    var k = i++, it = items[k];
+    if (r) r.classList.add('talk');
+    if (it.tts) { ttsSay(it.tts, kind, function () { if (my === seqId) setTimeout(next, 40); }); return; }
+    var a = pre[k]; curRobot = a;
+    a.onended = function () { if (my === seqId) setTimeout(next, 50); };
+    a.onerror = function () { if (my === seqId) next(); };
+    var p = a.play(); if (p && p.catch) p.catch(function () { if (my === seqId) next(); });
+  })();
+}
+function pickIdx(cat) { var arr = CL[cat], i; do { i = rnd(arr.length); } while (arr.length > 1 && i === last[cat]); last[cat] = i; return arr[i]; }
+function insultClip(robotId, cat) {
+  var nm = firstName();
+  if (!S.set.xing || !nm || Math.random() >= 0.5) return playClip(cat, robotId);
+  var k = nkey(nm), rec = !!NAMESET[k], kind = rec ? null : ttsKind();
+  if (!rec && !kind) return playClip(cat, robotId);
+  var c;
+  if (Math.random() < 0.5) {
+    c = pickIdx('namefirst');
+    playSeq([rec ? { a: 'audio/nomes/' + k + '_a.mp3' } : { tts: 'Ô ' + nm + '!' }, { a: c.a }], robotId);
+    return 'Ô ' + nm + '! ' + c.t;
+  }
+  c = pickIdx('namelast');
+  playSeq([{ a: c.a }, rec ? { a: 'audio/nomes/' + k + '_z.mp3' } : { tts: nm + '!' }], robotId);
+  return c.t + ' ' + nm + '!';
+}
+/* toca um clipe aleatório da categoria sem repetir o anterior; retorna o texto (legenda) */
+function playClip(cat, robotId) {
+  stopRobot();
+  if (!S.set.xing) { beep(BEEPS[cat] || BEEPS.praise); return MILD[cat] || 'Bip.'; }
+  var arr = CL[cat], i;
+  do { i = rnd(arr.length); } while (arr.length > 1 && i === last[cat]);
+  last[cat] = i;
+  var a = new Audio(arr[i].a); a.volume = vol(); curRobot = a;
+  var r = robotId ? rob(robotId) : null;
+  if (r) { a.addEventListener('playing', function () { if (curRobot === a) r.classList.add('talk'); }); var off = function () { r.classList.remove('talk'); }; a.addEventListener('ended', off); a.addEventListener('pause', off); a.addEventListener('error', off); }
+  var p = a.play(); if (p && p.catch) p.catch(function () {});
+  return arr[i].t;
+}
+function playEn(src, slow) {
+  stopRobot();
+  if (cur) { try { cur.pause(); } catch (e) {} }
+  var a = new Audio(src); a.volume = vol(); if (slow) { a.playbackRate = 0.65; a.preservesPitch = a.mozPreservesPitch = a.webkitPreservesPitch = true; }
+  cur = a; var p = a.play(); if (p && p.catch) p.catch(function () {});
+}
+
+/* ---------- home / mapa ---------- */
+var HOME_SAYS = ['E aí, vai estudar ou vai ficar me olhando?', 'Toca na lição que tá piscando, gênio.', 'Cada erro, um xingamento. Bora?', 'Inglês na marra: do jeito que tu merece.', 'Hoje eu tô com o xingamento afiado.'];
+function gIndex(u, l) { var g = 0; for (var i = 0; i < u; i++) g += C[i].lessons.length; return g + l; }
+function isDone(u, l) { return !!S.done[u + '.' + l]; }
+function payLocked(u) { return false; } // 2.2: grátis com vidas; assinatura = vidas infinitas + sem anúncios
+function unlocked(u, l) {
+  if (payLocked(u)) return false;
+  if (u === 0 && l === 0) return true;
+  if (l > 0) return isDone(u, l - 1);
+  return isDone(u - 1, C[u - 1].lessons.length - 1) && (faseDone(u - 1) || !faseOf(u - 1) || anyDoneIn(u));
+}
+function nextLesson() {
+  for (var u = 0; u < C.length; u++) {
+    for (var l = 0; l < C[u].lessons.length; l++) if (!isDone(u, l)) return [u, l];
+    if (faseOf(u) && !faseDone(u)) return [u, 'f'];
+  }
+  return null;
+}
+function renderHome() {
+  regen(); save();
+  $('hStreak').textContent = streakAlive() ? S.streak : 0;
+  $('hXp').textContent = S.xp; $('hHearts').textContent = heartsTxt() + (!unlimited() && S.hearts <= 0 && S.refillAt ? ' ⏳' + fmtWait(waitLeftMs()) : '');
+  var dx = S.daily.day === today() ? S.daily.xp : 0;
+  $('goalBar').style.width = Math.min(100, dx / GOAL * 100) + '%'; $('goalTxt').textContent = Math.min(dx, 999) + '/' + GOAL + ' XP';
+  $('homeSay').textContent = S.set.xing ? pick(HOME_SAYS) : 'Bip-bop. Pronto para estudar?';
+  var tb = $('trialBadge'), tl = trialDaysLeft();
+  if (PLAY && (tl > 0 || unlimited() || S.hearts > 0)) tb.style.display = 'none';
+  else if (tl > 0) { tb.style.display = ''; tb.innerHTML = '🎁 Teste: <b>' + tl + (tl > 1 ? ' dias' : ' dia') + '</b> de vidas infinitas<button class="btn ok" id="btnTbSub">Assinar</button>'; $('btnTbSub').onclick = function () { openPaywall(false); }; }
+  else if (!unlimited()) { tb.style.display = ''; tb.innerHTML = (S.hearts <= 0 ? '💔 Sem vidas: voltam em <b>' + fmtWait(waitLeftMs()) + '</b>' : '💎 Premium: vidas infinitas e sem anúncios') + '<button class="btn ok" id="btnTbSub">' + (S.hearts <= 0 ? 'Recarregar' : 'Assinar') + '</button>'; $('btnTbSub').onclick = function () { if (noLives()) openHearts(false); else openPaywall(false); }; }
+  else tb.style.display = 'none';
+  var nx = nextLesson(), off = [0, 56, 80, 56, 0, -56, -80, -56], h = '';
+  C.forEach(function (U, u) {
+    var col = UNIT_COLORS[u % UNIT_COLORS.length], ul = unlocked(u, 0);
+    h += '<div class="unit' + (ul ? '' : ' locked') + '" style="background:' + col[0] + '"><div class="ui">' + U.i + '</div><div><small>Unidade ' + (u + 1) + '' + '</small><b>' + esc(U.t) + '</b></div>' + (payLocked(u) ? '<span class="lock">🔒 Assinantes</span>' : '') + '</div><div class="path">';
+    U.lessons.forEach(function (L, l) {
+      var d = isDone(u, l), un = unlocked(u, l), c = nx && nx[0] === u && nx[1] === l;
+      var cls = d ? 'done' : un ? (c ? 'cur' : '') : 'locked';
+      var ic = d ? '✔' : un ? (l === U.lessons.length - 1 ? '🏆' : '★') : '🔒';
+      h += '<button class="node ' + cls + '" data-u="' + u + '" data-l="' + l + '" style="--c:' + col[0] + ';--c2:' + col[1] + ';transform:translateX(' + off[gIndex(u, l) % off.length] + 'px)" aria-label="' + esc(L.t) + '">' + ic + (c ? '<span class="tip">COMEÇAR</span>' : '') + '<span class="lbl">' + esc(L.t) + '</span></button>';
+    });
+    var F = faseOf(u);
+    if (F) {
+      var fd = faseDone(u), fu = faseUnlocked(u), fc = nx && nx[0] === u && nx[1] === 'f';
+      h += '<button class="node fnode ' + (fd ? 'done' : fu ? (fc ? 'cur' : '') : 'locked') + '" data-u="' + u + '" data-f="1" style="--c:' + col[0] + ';--c2:' + col[1] + '" aria-label="Fase especial: ' + esc(F.t) + '">' +
+        '<span class="fni">' + (fd ? '🏅' : fu ? F.ic : '🔒') + '</span><span class="fchest">' + (fu && !fd ? '🗝️' : fd ? '✔' : '') + '</span>' + (fc ? '<span class="tip">FASE ESPECIAL!</span>' : '') +
+        '<span class="lbl"><b>⭐ FASE ESPECIAL</b><br>' + esc(F.t) + '</span></button>';
+    }
+    h += '</div>';
+  });
+  $('map').innerHTML = h;
+  var nm = Object.keys(S.mistakes).length;
+  $('btnReview').textContent = '🔁 Revisar' + (nm ? ' (' + nm + ')' : '');
+  $('btnReview').disabled = !nm;
+  $('btnGo').textContent = nx ? 'Continuar' : 'Refazer';
+}
+$('map').addEventListener('click', function (e) {
+  var b = e.target.closest('.node'); if (!b) return;
+  var u = +b.dataset.u, l = +b.dataset.l;
+  if (payLocked(u)) { openPaywall(true); return; }
+  if (b.dataset.f) { startFase(u); return; }
+  if (!unlocked(u, l)) { toast(S.set.xing ? 'Trancada, apressadinho. Termina a anterior.' : 'Lição bloqueada.'); return; }
+  startLesson(u, l);
+});
+$('btnGo').onclick = function () { var nx = nextLesson() || [0, 0]; if (payLocked(nx[0])) { openPaywall(true); return; } if (nx[1] === 'f') startFase(nx[0]); else startLesson(nx[0], nx[1]); };
+$('btnReview').onclick = function () { startReview(); };
+function scrollToCurrent() { var n = document.querySelector('#map .node.cur'), sc = $('homeScroll'); if (!n) return; var y = n.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 280; sc.scrollTop = y < 250 ? 0 : y; }
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('on', s.id === id); });
+  var tab = id === 'home' || id === 'liga' || id === 'perfil';
+  $('nav').classList.toggle('on', tab);
+  document.querySelectorAll('#nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.go === id); });
+}
+
+/* ---------- geração de exercícios ---------- */
+function itemsOf(u, l) { return C[u].lessons[l].items.map(function (it, i) { return Object.assign({ id: u + '.' + l + '.' + i }, it); }); }
+function poolFor(u) { var p = []; for (var x = 0; x <= Math.min(C.length - 1, u + 1); x++) C[x].lessons.forEach(function (L, l) { p = p.concat(itemsOf(x, l)); }); return p; }
+function words(s) { return s.split(' ').length; }
+function isSentence(it) { return words(it.en[0]) >= 3; }
+function distract(it, pool, lang, n) {
+  var bad = {}; it[lang].forEach(function (a) { bad[norm(a, lang)] = 1; });
+  var sent = isSentence(it), out = [], ip = it.id.split('.');
+  var score = function (c) { var cp = c.id.split('.'); return (isSentence(c) === sent ? 0 : 10) + (cp[0] === ip[0] && cp[1] === ip[1] ? 0 : cp[0] === ip[0] ? 1 : 3) + Math.random() * 1.5; };
+  var cand = pool.map(function (c) { return [score(c), c]; }).sort(function (a, b) { return a[0] - b[0]; }).map(function (x) { return x[1]; });
+  for (var i = 0; i < cand.length && out.length < n; i++) {
+    var t = cand[i][lang][0], k = norm(t, lang);
+    if (bad[k] || cand[i].id === it.id) continue;
+    var clash = cand[i][lang].some(function (a) { return bad[norm(a, lang)]; }); if (clash) continue;
+    bad[k] = 1; out.push(t);
+  }
+  return out;
+}
+function tilesFor(it, pool, lang) {
+  var ans = it[lang][0].replace(/[?!.,]/g, '').split(' ');
+  var have = {}; ans.forEach(function (w) { have[w.toLowerCase()] = 1; });
+  var extra = [];
+  shuffle(pool).forEach(function (p) { p[lang][0].replace(/[?!.,]/g, '').split(' ').forEach(function (w) { if (!have[w.toLowerCase()] && extra.length < 3 && words(p[lang][0]) > 1) { have[w.toLowerCase()] = 1; extra.push(w); } }); });
+  return shuffle(ans.concat(extra));
+}
+function mkEx(type, it, pool) {
+  var e = { type: type, it: it };
+  if (type === 'mc_pt2en' || type === 'listen_pick') e.opts = shuffle([it.en[0]].concat(distract(it, pool, 'en', 3)));
+  if (type === 'mc_en2pt') e.opts = shuffle([it.pt[0]].concat(distract(it, pool, 'pt', 3)));
+  if (type === 'tiles_pt2en') e.tiles = tilesFor(it, pool, 'en');
+  if (type === 'tiles_en2pt') e.tiles = tilesFor(it, pool, 'pt');
+  return e;
+}
+var EASY_W = ['mc_pt2en', 'mc_en2pt', 'listen_pick'], HARD_W = ['type_pt2en', 'listen_type', 'mc_pt2en'];
+var EASY_S = ['tiles_pt2en', 'tiles_en2pt', 'listen_pick'], HARD_S = ['type_pt2en', 'listen_type', 'tiles_pt2en'];
+function genLesson(items, pool, sp) {
+  var r1 = [], r2 = [];
+  items.forEach(function (it, i) {
+    var s = isSentence(it), E = s ? EASY_S : EASY_W, H = s ? HARD_S : HARD_W;
+    r1.push(mkEx(E[i % E.length], it, pool));
+    r2.push(mkEx(H[(i + 1) % H.length], it, pool));
+  });
+  if (sp && sp.length && speakOn()) sp.forEach(function (k) { if (items[k]) r2.push({ type: 'speak', it: items[k] }); });
+  var out = shuffle(r1);
+  if (items.length >= 4) out.push({ type: 'match', items: shuffle(items).slice(0, 5) });
+  return out.concat(shuffle(r2));
+}
+function genReview() {
+  var ids = Object.keys(S.mistakes).sort(function (a, b) { return S.mistakes[b] - S.mistakes[a]; }).slice(0, 8), items = [];
+  ids.forEach(function (id) { var p = id.split('.').map(Number); var L = C[p[0]] && C[p[0]].lessons[p[1]]; if (L && L.items[p[2]]) items.push(Object.assign({ id: id }, L.items[p[2]])); else delete S.mistakes[id]; });
+  var pool = poolFor(C.length - 1);
+  return shuffle(items).map(function (it) { var s = isSentence(it); return mkEx(pick(s ? ['tiles_pt2en', 'type_pt2en', 'listen_type'] : ['mc_pt2en', 'type_pt2en', 'listen_type', 'listen_pick']), it, pool); });
+}
+
+/* ---------- lição ---------- */
+var LS = null; // estado da lição em andamento
+function startLesson(u, l) {
+  if (noLives()) { openHearts(false); return; }
+  if (C[u].lessons[l].sp && !SR.supported() && !window.__spNote) { window.__spNote = 1; toast('Exercícios de fala indisponíveis neste navegador (use o Chrome ou o app Android).'); }
+  LS = { u: u, l: l, review: false, q: genLesson(itemsOf(u, l), poolFor(u), C[u].lessons[l].sp), pos: 0, right: 0, wrong: 0, xp: 0 };
+  LS.total = LS.q.length; beginLesson(C[u].lessons[l].t);
+}
+function startReview() {
+  if (noLives()) { openHearts(false); return; }
+  var q = genReview(); if (!q.length) { toast('Sem erros pra revisar. Milagre.'); return; }
+  LS = { review: true, q: q, pos: 0, right: 0, wrong: 0, xp: 0, total: q.length }; beginLesson('Revisão de erros');
+}
+function beginLesson(title) {
+  show('lesson'); paintHearts(); mood('lessonRobot', null);
+  if (!unlimited()) refreshLives().then(function () { if (LS && noLives() && !$('sheet').classList.contains('on')) gameOver(); });
+  var ft = LS.q[0].type, auto = ft === 'speak' || ft === 'listen_pick' || ft === 'listen_type' || ft === 'mc_en2pt';
+  var g = (!auto && Math.random() < 0.6) ? playClip('greet', 'lessonRobot') : (S.set.xing ? 'Lição: ' + title + '. Não me decepciona.' : 'Lição: ' + title + '.');
+  $('lessonSay').textContent = g;
+  renderEx();
+}
+var answered = false, getAnswer = null;
+function setReady(v) { $('btnCheck').disabled = !v; }
+function progress() { $('progBar').style.width = Math.min(100, LS.right / LS.total * 100) + '%'; }
+function sayBtn(src) { return '<button class="say" data-src="' + esc(src) + '" aria-label="Ouvir">🔊</button>'; }
+function renderEx() {
+  progress(); answered = false; getAnswer = null; setReady(false); stopListening();
+  $('sheet').className = 'sheet'; $('btnCheck').style.display = '';
+  var e = LS.q[LS.pos], it = e.it, h = '', box = $('ex');
+  $('lbody').scrollTop = 0;
+  if (e.type === 'mc_pt2en') {
+    h = '<div class="kind">Escolha a tradução</div><div class="q">Como se diz “' + esc(it.pt[0]) + '”?</div><div class="opts">' + e.opts.map(function (o) { return '<button class="opt" data-v="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + '</div>';
+  } else if (e.type === 'mc_en2pt') {
+    h = '<div class="kind">O que significa?</div><div class="q">' + sayBtn(it.a) + '“' + esc(it.en[0]) + '”</div><div class="opts">' + e.opts.map(function (o) { return '<button class="opt" data-v="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + '</div>';
+  } else if (e.type === 'listen_pick') {
+    h = '<div class="kind">Escute e escolha</div><div class="q">O que tu ouviu?</div><div class="speak"><button class="play">🔊</button><button class="play slow">🐢</button></div><div class="opts">' + e.opts.map(function (o) { return '<button class="opt" data-v="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + '</div>';
+  } else if (e.type === 'listen_type') {
+    h = '<div class="kind">Escute e escreva em inglês</div><div class="speak"><button class="play">🔊</button><button class="play slow">🐢</button></div><textarea class="inp" id="inp" placeholder="Digite o que ouviu…" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>';
+  } else if (e.type === 'type_pt2en') {
+    h = '<div class="kind">Escreva em inglês</div><div class="q">“' + esc(it.pt[0]) + '”</div><textarea class="inp" id="inp" placeholder="Digite em inglês…" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>';
+  } else if (e.type === 'tiles_pt2en' || e.type === 'tiles_en2pt') {
+    var toEn = e.type === 'tiles_pt2en';
+    h = '<div class="kind">Traduza esta frase</div><div class="q">' + (toEn ? '“' + esc(it.pt[0]) + '”' : sayBtn(it.a) + '“' + esc(it.en[0]) + '”') + '</div><div class="answer" id="ansRow"></div><div class="bank" id="bank">' + e.tiles.map(function (t, i) { return '<button class="tile" data-i="' + i + '">' + esc(t) + '</button>'; }).join('') + '</div>';
+  } else if (e.type === 'speak') {
+    h = '<div class="kind">🎤 Fale em inglês</div><div class="q">' + sayBtn(it.a) + '“' + esc(it.en[0]) + '”</div><div class="muted" style="margin:-8px 0 10px">' + esc(it.pt[0]) + '</div>' +
+      '<div class="mic"><button class="mb" id="micBtn" aria-label="Toque e fale">🎤</button><div class="ml" id="micLbl">Toque e fale</div></div><div class="heard" id="heard"></div>' +
+      '<button class="skipsp" id="skipSp">Não posso falar agora</button>';
+  } else if (e.type === 'match') {
+    var L = shuffle(e.items), R = shuffle(e.items);
+    h = '<div class="kind">Junte os pares</div><div class="q">Toque no inglês e no português que combinam</div><div class="match">';
+    for (var i = 0; i < L.length; i++) h += '<button class="tile" data-side="en" data-id="' + L[i].id + '" data-a="' + esc(L[i].a) + '">' + esc(L[i].en[0]) + '</button><button class="tile" data-side="pt" data-id="' + R[i].id + '">' + esc(R[i].pt[0]) + '</button>';
+    h += '</div>';
+  }
+  box.innerHTML = h;
+  // ligações
+  box.querySelectorAll('.say').forEach(function (b) { b.onclick = function () { playEn(b.dataset.src); }; });
+  box.querySelectorAll('.play').forEach(function (b) { b.onclick = function () { playEn(it.a, b.classList.contains('slow')); }; });
+  if (e.type === 'listen_pick' || e.type === 'listen_type' || e.type === 'mc_en2pt') setTimeout(function () { if (LS && LS.q[LS.pos] === e) playEn(it.a); }, e.type === 'mc_en2pt' ? 250 : 450);
+  if (e.opts) {
+    var sel = null;
+    box.querySelectorAll('.opt').forEach(function (b) {
+      b.onclick = function () {
+        if (answered) return; box.querySelectorAll('.opt').forEach(function (x) { x.classList.remove('sel'); }); b.classList.add('sel'); sel = b.dataset.v; setReady(true);
+        if (e.type !== 'mc_en2pt') { var m = findItemByEn(sel); if (m) playEn(m.a); }
+      };
+    });
+    getAnswer = function () { return sel; };
+  }
+  var inp = $('inp');
+  if (inp) {
+    inp.oninput = function () { setReady(inp.value.trim().length > 0); };
+    inp.onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); if (!answered && inp.value.trim()) check(); else if (answered) $('btnNext').click(); } };
+    if (!('ontouchstart' in window)) setTimeout(function () { inp.focus(); }, 60);
+    getAnswer = function () { return inp.value; };
+  }
+  if (e.tiles) {
+    var picked = [];
+    var row = $('ansRow'), bank = $('bank');
+    var redraw = function () {
+      row.innerHTML = picked.map(function (i, k) { return '<button class="tile" data-k="' + k + '">' + esc(e.tiles[i]) + '</button>'; }).join('');
+      bank.querySelectorAll('.tile').forEach(function (b) { b.classList.toggle('ghost', picked.indexOf(+b.dataset.i) >= 0); });
+      setReady(picked.length > 0);
+    };
+    bank.onclick = function (ev) { var b = ev.target.closest('.tile'); if (!b || answered) return; picked.push(+b.dataset.i); redraw(); if (e.type === 'tiles_en2pt') return; };
+    row.onclick = function (ev) { var b = ev.target.closest('.tile'); if (!b || answered) return; picked.splice(+b.dataset.k, 1); redraw(); };
+    getAnswer = function () { return picked.map(function (i) { return e.tiles[i]; }).join(' '); };
+  }
+  if (e.type === 'match') setupMatch(box, e);
+  if (e.type === 'speak') setupSpeak(box, e);
+}
+function findItemByEn(t) { var hit = null; C.forEach(function (U) { U.lessons.forEach(function (L) { L.items.forEach(function (it) { if (!hit && it.en[0] === t) hit = it; }); }); }); return hit; }
+function setupMatch(box, e) {
+  $('btnCheck').style.display = 'none';
+  var selEn = null, selPt = null, left = e.items.length, penalized = false;
+  box.querySelector('.match').onclick = function (ev) {
+    var b = ev.target.closest('.tile'); if (!b || b.classList.contains('ok') || answered) return;
+    if (b.dataset.side === 'en') { if (selEn) selEn.classList.remove('sel'); selEn = b; playEn(b.dataset.a); } else { if (selPt) selPt.classList.remove('sel'); selPt = b; }
+    b.classList.add('sel');
+    if (selEn && selPt) {
+      var a = selEn, p = selPt; selEn = selPt = null;
+      if (a.dataset.id === p.dataset.id) {
+        a.classList.remove('sel'); p.classList.remove('sel'); a.classList.add('ok'); p.classList.add('ok'); left--;
+        if (left === 0) { answered = true; onCorrect(null, 'match'); }
+      } else {
+        a.classList.remove('sel'); p.classList.remove('sel'); a.classList.add('no'); p.classList.add('no');
+        setTimeout(function () { a.classList.remove('no'); p.classList.remove('no'); }, 450);
+        mood('lessonRobot', 'angry');
+        var t = insultClip('lessonRobot', 'insult'); $('lessonSay').textContent = t;
+        if (!penalized) { penalized = true; loseHeart(a.dataset.id); if (noLives()) { answered = true; setTimeout(gameOver, 900); } }
+      }
+    }
+  };
+}
+$('btnCheck').onclick = function () { if (!answered && getAnswer) check(); };
+function correctText(e) {
+  if (e.type === 'mc_en2pt' || e.type === 'tiles_en2pt') return e.it.pt[0];
+  return e.it.en[0];
+}
+function check() {
+  var e = LS.q[LS.pos], ans = getAnswer(); if (ans == null || !String(ans).trim()) return;
+  answered = true;
+  var lang = (e.type === 'mc_en2pt' || e.type === 'tiles_en2pt') ? 'pt' : 'en';
+  var res;
+  if (e.opts) res = e.it[lang].some(function (a) { return norm(a, lang) === norm(ans, lang); }) ? 'ok' : false;
+  else if (e.tiles) res = judge(ans, e.it[lang], lang) === 'ok' ? 'ok' : false;
+  else res = judge(ans, e.it[lang], lang);
+  if (e.opts) $('ex').querySelectorAll('.opt').forEach(function (b) { if (b.dataset.v === correctText(e)) b.classList.add('good'); else if (b.classList.contains('sel') && !res) b.classList.add('wrong'); });
+  var ta = $('inp'); if (ta) ta.readOnly = true;
+  if (res) onCorrect(res === 'typo' ? correctText(e) : null, e.type); else onWrong(e);
+}
+function loseHeart(id) {
+  if (id) S.mistakes[id] = (S.mistakes[id] || 0) + 1;
+  LS.wrong++; spendLife();
+}
+function onCorrect(typoFix, type) {
+  LS.right++; LS.xp += 2; progress();
+  var e = LS.q[LS.pos];
+  if (LS.review && e.it && S.mistakes[e.it.id]) { S.mistakes[e.it.id]--; if (S.mistakes[e.it.id] <= 0) delete S.mistakes[e.it.id]; save(); }
+  mood('lessonRobot', 'smug');
+  var say = '';
+  if (Math.random() < 0.38) say = playClip('praise', 'lessonRobot'); else { beep([[784, .07, 'triangle'], [1175, .12, 'triangle']]); say = pick(['Hm.', 'Ok, passou.', 'Tá.', 'Certo. Próxima.', 'Sorte.']); if (!S.set.xing) say = 'Correto.'; }
+  $('lessonSay').textContent = say;
+  var sh = $('sheet'); sh.className = 'sheet on good';
+  $('shTitle').innerHTML = '✅ ' + pick(['Mandou bem!', 'Acertou!', 'Isso aí!', 'Correto!']);
+  $('shSub').textContent = say.length > 8 ? '“' + say + '”' : '';
+  $('shAns').className = 'ans' + (typoFix ? ' on' : ''); $('shAns').innerHTML = typoFix ? 'Quase perfeito, cuidado com a escrita:<b>' + esc(typoFix) + '</b>' : '';
+  $('btnNext').className = 'btn ok'; $('btnCheck').style.display = 'none';
+  if (type === 'match') $('shSub').textContent = 'Todos os pares certos.';
+  if (type === 'speak' && LS.heardHtml) { $('shAns').className = 'ans on'; $('shAns').innerHTML = 'Tu disse: <span style="font-size:17px;color:var(--ink)">' + LS.heardHtml + '</span>'; }
+}
+function onWrong(e, heardHtml) {
+  loseHeart(e.it.id);
+  if (unlimited() || S.hearts > 0) LS.q.push(Object.assign({}, e)); // volta no fim da lição
+  mood('lessonRobot', 'angry');
+  var t = insultClip('lessonRobot', e.type === 'speak' && Math.random() < 0.6 ? 'speakbad' : 'insult');
+  $('lessonSay').textContent = t;
+  var sh = $('sheet'); sh.className = 'sheet on bad';
+  $('shTitle').innerHTML = '❌ ' + (S.set.xing ? 'Errou!' : 'Incorreto');
+  $('shSub').textContent = '“' + t + '”';
+  var lang = (e.type === 'mc_en2pt' || e.type === 'tiles_en2pt') ? 'pt' : 'en';
+  $('shAns').className = 'ans'; $('shAns').innerHTML = (heardHtml ? 'Tu disse: <span style="font-size:17px">' + heardHtml + '</span><br>' : '') + (e.type === 'speak' ? 'O certo era:' : 'Resposta certa:') + '<b>' + esc(correctText(e)) + '</b>' + (lang === 'en' ? '' : '<span style="font-size:14px;opacity:.8">(' + esc(e.it.en[0]) + ')</span>');
+  setTimeout(function () { $('shAns').classList.add('on'); }, 700);
+  $('btnNext').className = 'btn bad'; $('btnCheck').style.display = 'none';
+}
+$('btnNext').onclick = function () {
+  if (noLives()) { gameOver(); return; }
+  mood('lessonRobot', null);
+  LS.pos++;
+  if (LS.pos >= LS.q.length) finish(); else renderEx();
+};
+$('btnQuit').onclick = function () {
+  stopListening();
+  ask(S.set.xing ? 'Vai fugir, é, arregão? Sair da lição?' : 'Sair da lição? O progresso desta lição será perdido.', function () {
+  stopRobot(); LS = null; show('home'); renderHome(); scrollToCurrent();
+  });
+};
+function gameOver() {
+  stopRobot();
+  openHearts(true);
+}
+/* ---- sem vidas: esperar / anúncio premiado (só no APK) / assinar ---- */
+var ghTimer = null, adState = '', adEarned = false;
+/* admin (dono) sempre recebe o anúncio de TESTE do Google: pode testar o fluxo sem clicar em anúncio real (clique próprio = risco de banir a conta AdMob) */
+var TEST_AD_UNIT = 'ca-app-pub-3940256099942544/5224354917';
+function adUnit() { return (ME && ME.is_admin) ? TEST_AD_UNIT : ((LV && LV.ad_unit) || ''); }
+function adsOk() { return !!(window.AndroidAds && window.AndroidAds.available && LV && LV.ads && LV.ads_left !== 0); }
+function openHearts(from) {
+  var m = $('mHearts'); m.classList.add('on'); mood('ghRobot', 'angry');
+  if (from !== undefined) m.dataset.from = from === 'fase' ? 'fase' : from ? '1' : '';
+  $('ghTitle').textContent = S.set.xing ? 'Acabaram tuas vidas, ô vacilão!' : 'Acabaram as vidas!';
+  var t = playClip('gameover', 'ghRobot');
+  $('ghSay').textContent = '“' + t + '”';
+  paintGh(); clearInterval(ghTimer); ghTimer = setInterval(paintGh, 1000);
+  if (adsOk() && adState !== 'loading') { try { window.AndroidAds.preload(adUnit()); } catch (e) {} }
+  refreshLives().then(paintGh);
+}
+function paintGh() {
+  if (!$('mHearts').classList.contains('on')) { clearInterval(ghTimer); return; }
+  regen();
+  if (!noLives()) { refilled(false); return; }
+  var left = waitLeftMs(), fase = $('mHearts').dataset.from === 'fase';
+  $('ghTxt').innerHTML = 'Tuas ' + MAXH + ' vidas voltam em <b class="ghclock">' + fmtWait(left) + '</b>' + (fase ? '<br>A fase volta do 📍 último checkpoint.' : '') +
+    (LV && LV.next_wait_min && LV.outs_today ? '<br><small>Cada vez que zerar hoje, a espera aumenta ' + (LV.step_min || 5) + ' min (próxima: ' + LV.next_wait_min + ' min).</small>' : '');
+  var b = $('btnGhAd');
+  if (adsOk()) { b.style.display = ''; b.disabled = adState === 'loading' || adState === 'showing'; b.textContent = adState === 'loading' ? '⏳ Carregando anúncio…' : adState === 'showing' ? '🎬 Assistindo…' : '🎬 Ver anúncio e ganhar ' + MAXH + ' ❤️ agora'; }
+  else b.style.display = 'none';
+  $('ghWebNote').style.display = (!window.AndroidAds && LV && LV.ads) ? '' : 'none';
+  $('btnGhWait').textContent = '⏳ Esperar ' + fmtWait(left);
+  $('btnGhSub').style.display = PLAY ? 'none' : '';
+}
+function refilled(byAd) {
+  clearInterval(ghTimer); paintHearts(); mood('ghRobot', 'smug');
+  var t = playClip('refill', 'ghRobot'); $('ghSay').textContent = '“' + t + '”';
+  $('ghTxt').innerHTML = byAd ? '❤️ +' + MAXH + ' vidas! Bora.' : '❤️ Vidas recarregadas!';
+  setTimeout(function () {
+    var m = $('mHearts'); if (!m.classList.contains('on')) return; m.classList.remove('on');
+    if (FS && m.dataset.from === 'fase') { paintHearts(); FS.i = FS.ck; show('fase'); mood('faseRobot', null); renderScene(); return; }
+    if (LS && m.dataset.from) { paintHearts(); if ($('sheet').classList.contains('on')) { LS.pos++; if (LS.pos >= LS.q.length) finish(); else { mood('lessonRobot', null); renderEx(); } } else { mood('lessonRobot', null); renderEx(); } }
+    else { renderHome(); }
+  }, 1500);
+}
+window.__ads = { ev: function (t, info) {
+  if (t === 'loading') adState = 'loading';
+  else if (t === 'loaded') adState = adState === 'showing' ? 'showing' : 'ready';
+  else if (t === 'shown') adState = 'showing';
+  else if (t === 'reward') adEarned = true;
+  else if (t === 'failed') { var pre = /:preload$/.test(info || ''); adState = ''; if (!pre) toast(S.set.xing ? 'O anúncio não veio. Tenta de novo daqui a pouco ou espera, ué.' : 'Anúncio indisponível agora. Tente de novo ou espere.'); }
+  else if (t === 'closed') {
+    adState = ''; var ok = adEarned || info === '1'; adEarned = false;
+    if (ok) rpc('ad_refill').then(function (st) { applyLives(st); refilled(true); }, function (e) { toast('Não consegui confirmar o anúncio: ' + errMsg(e)); refreshLives().then(paintGh); });
+    else toast(S.set.xing ? 'Fechou antes do fim, espertinho. Sem vidas.' : 'Assista até o fim para ganhar as vidas.');
+  }
+  paintGh();
+} };
+$('btnGhAd').onclick = function () { if (!adsOk()) return; stopRobot(); adEarned = false; adState = 'loading'; paintGh(); try { window.AndroidAds.show(adUnit()); } catch (e) { adState = ''; paintGh(); } };
+$('btnGhSub').onclick = function () { $('mHearts').classList.remove('on'); clearInterval(ghTimer); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } openPaywall(false); };
+$('btnGhWait').onclick = $('btnGhHome').onclick = function () { $('mHearts').classList.remove('on'); clearInterval(ghTimer); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } show('home'); renderHome(); scrollToCurrent(); };
+function finish() {
+  var perfect = LS.wrong === 0, xp = LS.xp + (LS.review ? 0 : 10) + (perfect && !LS.review ? 5 : 0);
+  addXp(xp); markDay();
+  if (!LS.review) S.done[LS.u + '.' + LS.l] = true;
+  save(); syncProgress();
+  show('result'); mood('resRobot', 'smug');
+  var t = playClip(perfect && !LS.review ? 'perfect' : 'end', 'resRobot');
+  $('resTitle').textContent = LS.review ? 'Revisão feita!' : (perfect ? 'Lição perfeita!' : 'Lição concluída!');
+  $('resSay').textContent = t;
+  $('resXp').textContent = '+' + xp;
+  var tot = LS.right + LS.wrong; $('resAcc').textContent = (tot ? Math.round(LS.right / tot * 100) : 100) + '%';
+  $('resStreak').textContent = '🔥 ' + S.streak;
+}
+$('btnResOk').onclick = function () { stopRobot(); LS = null; show('home'); renderHome(); scrollToCurrent(); };
+
+/* ---------- configurações ---------- */
+function renderSet() {
+  $('swXing').classList.toggle('on', S.set.xing); $('vol').value = S.set.vol; $('swSpeak').classList.toggle('on', S.set.speak !== false);
+  $('spInfo').textContent = SR.supported() ? (Date.now() < (S.noSpeak || 0) ? 'Pausado até ' + new Date(S.noSpeak).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Fale em inglês no microfone') : 'Indisponível neste navegador (use o Chrome ou o app)';
+  $('setAcc').textContent = ME ? ME.apelido + (EMAIL ? ' · ' + EMAIL : '') : '—';
+  if (window.AndroidUpdate) { $('setUpdRow').style.display = ''; try { $('setVer').textContent = window.AndroidUpdate.info(); } catch (e) {} }
+}
+$('swSpeak').onclick = function () { S.set.speak = !(S.set.speak !== false); if (S.set.speak) S.noSpeak = 0; save(); renderSet(); };
+$('btnLogout').onclick = function () { ask(S.set.xing ? 'Vai sair, arregão? Teu progresso fica salvo na nuvem.' : 'Sair da conta?', function () { $('mSettings').classList.remove('on'); logout(); }); };
+$('btnSettings').onclick = function () { renderSet(); $('mSettings').classList.add('on'); };
+$('btnCloseSet').onclick = function () { $('mSettings').classList.remove('on'); stopRobot(); renderHome(); };
+$('mSettings').onclick = function (e) { if (e.target === $('mSettings')) $('btnCloseSet').onclick(); };
+$('swXing').onclick = function () { S.set.xing = !S.set.xing; save(); renderSet(); };
+$('vol').oninput = function () { S.set.vol = +this.value; save(); if (curRobot) curRobot.volume = vol(); };
+$('btnTest').onclick = function () { toast(insultClip(null, 'insult')); };
+$('btnReset').onclick = function () {
+  ask('Zerar todo o progresso? Não tem volta.', function () {
+  var set = S.set, xp = S.xp; S = fresh(); S.set = set; S.xp = xp; save(); syncProgress(); $('mSettings').classList.remove('on'); renderHome(); toast('Progresso zerado. Do zero, igual teu inglês.');
+  });
+};
+
+function ask(text, yes) {
+  $('askTxt').textContent = text; $('mAsk').classList.add('on');
+  $('askYes').onclick = function () { $('mAsk').classList.remove('on'); yes(); };
+  $('askNo').onclick = function () { $('mAsk').classList.remove('on'); };
+}
+document.addEventListener('keydown', function (ev) {
+  if (ev.key !== 'Enter' || !$('lesson').classList.contains('on') || document.activeElement && document.activeElement.id === 'inp') return;
+  if ($('sheet').classList.contains('on')) { ev.preventDefault(); $('btnNext').click(); }
+  else if (!$('btnCheck').disabled && $('btnCheck').style.display !== 'none') { ev.preventDefault(); $('btnCheck').click(); }
+});
+
+/* botão voltar do Android: retorna true se tratou */
+window.__back = function () {
+  var m = document.querySelector('.modal.on');
+  if (m) { if (m.id === 'mSettings') $('btnCloseSet').onclick(); else if (m.id === 'mWeek') $('btnWkOk').onclick(); else if (m.id === 'mPay') $('btnMpLater').onclick(); else if (m.id === 'mHearts') $('btnGhHome').onclick(); else if (m.id === 'mGift') $('btnGfOk').onclick(); else m.classList.remove('on'); return true; }
+  if ($('lesson').classList.contains('on')) { $('btnQuit').onclick(); return true; }
+  if ($('fase').classList.contains('on')) { $('btnFQuit').onclick(); return true; }
+  if ($('faseEnd').classList.contains('on')) { $('btnFeOk').onclick(); return true; }
+  if ($('result').classList.contains('on')) { $('btnResOk').onclick(); return true; }
+  if ($('liga').classList.contains('on') || $('perfil').classList.contains('on') || $('assinar').classList.contains('on')) { goTab('home'); return true; }
+  return false;
+};
+
+/* ================= v2: conta, nuvem, ligas, fala, assinatura ================= */
+var CFG = window.INM_CFG, sb = null, ME = null, EMAIL = '', UID = null, STORE = null, ONLINE_OK = false;
+var LEAGUES = [['Bronze', '#c47a3a'], ['Prata', '#9aa6b2'], ['Ouro', '#f2b705'], ['Safira', '#2f6fde'], ['Rubi', '#d8264a'], ['Diamante', '#38c6e8']];
+var MEDAL = { ouro: ['🏆', 'Ouro'], prata: ['🏆', 'Prata'], bronze: ['🏆', 'Bronze'] };
+function shield(l, size) {
+  var c = LEAGUES[l] ? LEAGUES[l][1] : '#aaa'; size = size || 36;
+  return '<svg class="shield" width="' + size + '" height="' + size + '" viewBox="0 0 40 44"><path d="M20 2 37 8v13c0 10-7 18-17 21C10 39 3 31 3 21V8z" fill="' + c + '" stroke="#2b3440" stroke-width="3"/><path d="M20 9 30 13v8c0 6-4 11-10 13-6-2-10-7-10-13v-8z" fill="#fff" opacity=".35"/></svg>';
+}
+function lgName(l) { return LEAGUES[l] ? LEAGUES[l][0] : '?'; }
+function fmtDate(iso) { var d = new Date(iso); return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }); }
+function money(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
+
+/* ---------- cliente supabase ---------- */
+try {
+  sb = window.supabase.createClient(CFG.url, CFG.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'inm-auth' } });
+} catch (e) { sb = null; }
+function cacheMe() { try { if (ME) localStorage.setItem('inm_me_' + UID, JSON.stringify(ME)); } catch (e) {} }
+function errMsg(e) {
+  var m = String((e && (e.message || e.error_description || e.msg)) || e || '');
+  if (/invalid login credentials/i.test(m)) return 'E-mail ou senha errados. Até nisso tu erra?';
+  if (/already registered|already been registered|user_already_exists/i.test(m)) return 'Esse e-mail já tem conta. Vai em “Entrar”.';
+  if (/password.*(at least|6)/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.';
+  if (/weak/i.test(m)) return 'Senha fraca demais. Inventa uma melhor.';
+  if (/email.*(invalid|format)|invalid.*email|validate email/i.test(m)) return 'E-mail inválido. Confere aí.';
+  if (/apelido_em_uso|database error saving new user/i.test(m)) return 'Esse apelido já tem dono. Escolhe outro.';
+  if (/apelido_invalido/i.test(m)) return 'Apelido inválido: 3 a 20 caracteres, sem espaço.';
+  if (/rate limit|for security purposes|too many/i.test(m)) return 'Muitas tentativas. Espera um minutinho.';
+  if (/failed to fetch|network|load failed|fetch/i.test(m)) return 'Sem internet. Conecta e tenta de novo.';
+  if (/email not confirmed/i.test(m)) return 'E-mail ainda não confirmado.';
+  return 'Deu ruim: ' + m;
+}
+async function rpc(fn, args) { var r = await sb.rpc(fn, args || {}); if (r.error) throw r.error; return r.data; }
+
+/* ---------- tela de login/cadastro ---------- */
+var authMode = 'in';
+function setAuthMode(m) {
+  authMode = m; $('tabIn').classList.toggle('on', m === 'in'); $('tabUp').classList.toggle('on', m === 'up');
+  document.querySelectorAll('.upOnly').forEach(function (e) { e.style.display = m === 'up' ? '' : 'none'; });
+  $('btnAuth').textContent = m === 'up' ? 'Criar conta' : 'Entrar';
+  $('fPass').autocomplete = m === 'up' ? 'new-password' : 'current-password';
+  $('authErr').textContent = '';
+  $('authSay').textContent = m === 'up' ? 'Cria tua conta pra eu poder te xingar no ranking também.' : 'Sem cadastro, sem xingamento. Bora, seu mula.';
+}
+$('tabIn').onclick = function () { setAuthMode('in'); };
+$('tabUp').onclick = function () { setAuthMode('up'); };
+function showAuthForm() { $('authLoading').style.display = 'none'; $('authBox').style.display = 'flex'; show('auth'); setAuthMode(authMode); }
+$('btnAuth').onclick = async function () {
+  var email = $('fEmail').value.trim().toLowerCase(), pass = $('fPass').value, nick = $('fNick').value.trim(), fname = $('fName').value.trim().replace(/\s+/g, ' '), err = $('authErr');
+  err.textContent = '';
+  if (!sb) { err.textContent = 'Não consegui carregar o sistema de contas.'; return; }
+  if (!/^\S+@\S+\.\S+$/.test(email)) { err.textContent = 'E-mail inválido. Confere aí.'; return; }
+  if (pass.length < 6) { err.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
+  if (authMode === 'up' && !/^[A-Za-zÀ-ÿ' -]{2,30}$/.test(fname)) { err.textContent = 'Põe teu primeiro nome (só letras), pro robô te xingar pelo nome.'; return; }
+  if (authMode === 'up' && !/^[A-Za-zÀ-ÿ0-9_.-]{3,20}$/.test(nick)) { err.textContent = 'Apelido: 3 a 20 caracteres, sem espaço (letras, números, . - _).'; return; }
+  var b = $('btnAuth'); b.disabled = true; b.textContent = 'Aguenta aí…';
+  try {
+    var r;
+    if (authMode === 'up') {
+      var free = await rpc('apelido_disponivel', { nome: nick });
+      if (!free) throw { message: 'apelido_em_uso' };
+      r = await sb.auth.signUp({ email: email, password: pass, options: { data: { apelido: nick, first_name: fname.split(' ')[0] } } });
+      if (r.error) throw r.error;
+      if (!r.data.session) { r = await sb.auth.signInWithPassword({ email: email, password: pass }); if (r.error) throw r.error; }
+    } else {
+      r = await sb.auth.signInWithPassword({ email: email, password: pass });
+      if (r.error) throw r.error;
+    }
+    $('fPass').value = '';
+    await onLogin(r.data.session.user, true);
+  } catch (e) { err.textContent = errMsg(e); mood('authRobot', 'angry'); }
+  b.disabled = false; b.textContent = authMode === 'up' ? 'Criar conta' : 'Entrar';
+};
+$('fPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('btnAuth').click(); } });
+
+/* exclusão da conta pelo próprio aluno (exigência do Google Play). Apaga login, progresso, ligas, pontos, vidas e assinatura. */
+function deleteMyAccount() {
+  ask('Excluir tua conta DE VEZ? Some login, progresso, XP, troféus, pontos e assinatura. Não dá pra desfazer.', function () {
+    setTimeout(function () { ask('Certeza mesmo? Última chance.', async function () {
+      try { await rpc('delete_my_account', { p_confirm: 'EXCLUIR' }); } catch (e) { toast('Não deu pra excluir agora (precisa de internet). Tenta de novo.'); return; }
+      try { localStorage.removeItem(KEY); localStorage.removeItem('inm_store'); } catch (e) {}
+      toast('Conta excluída. Valeu por ter estudado.'); logout();
+    }); }, 300);
+  });
+}
+async function logout() {
+  stopRobot(); try { await sb.auth.signOut(); } catch (e) {}
+  try { localStorage.removeItem('inm_last_uid'); } catch (e) {}
+  ME = null; UID = null; S = fresh(); KEY = 'inm_v1_x';
+  showAuthForm(); setAuthMode('in');
+}
+
+/* ---------- login / sincronização ---------- */
+function dayNum(s) { if (!s) return 0; var p = String(s).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).getTime(); }
+function mergeProg(dst, src) {
+  if (!src) return;
+  Object.keys(src.done || {}).forEach(function (k) { dst.done[k] = true; });
+  if (src.mistakes && !Object.keys(dst.mistakes).length) dst.mistakes = src.mistakes;
+  dst.fases = dst.fases || {}; dst.badges = dst.badges || {}; dst.faseCk = dst.faseCk || {};
+  Object.keys(src.fases || {}).forEach(function (k) { dst.fases[k] = true; });
+  Object.keys(src.badges || {}).forEach(function (k) { var a = dst.badges[k], b = src.badges[k]; if (!a || (b && b.p && !a.p)) dst.badges[k] = b; });
+  Object.keys(src.faseCk || {}).forEach(function (k) { if (dst.faseCk[k] == null && !dst.fases[k]) dst.faseCk[k] = src.faseCk[k]; });
+  if (dayNum(src.lastDay) > dayNum(dst.lastDay) || (src.lastDay === dst.lastDay && (src.streak || 0) > dst.streak)) { dst.lastDay = src.lastDay; dst.streak = src.streak || 0; }
+  if (src.daily && src.daily.day === today() && (!dst.daily || dst.daily.day !== today() || src.daily.xp > dst.daily.xp)) dst.daily = src.daily;
+}
+async function onLogin(user, interactive) {
+  UID = user.id; EMAIL = user.email || '';
+  try { localStorage.setItem('inm_last_uid', UID); } catch (e) {}
+  loadState(UID);
+  try { ME = JSON.parse(localStorage.getItem('inm_me_' + UID)); } catch (e) { ME = null; }
+  try {
+    var me = await rpc('get_me');
+    if (!me) throw { message: 'sem perfil' };
+    ME = me; ONLINE_OK = true; cacheMe(); if (me.lives) applyLives(me.lives);
+    mergeProg(S, me.progress);
+    // primeira entrada: traz o progresso da v1 (localStorage) pra conta
+    var v1 = null; try { v1 = JSON.parse(localStorage.getItem(V1KEY)); } catch (e) {}
+    if (v1 && !localStorage.getItem('inm_v1_migrated')) {
+      mergeProg(S, v1);
+      if (!me.v1_claimed && v1.xp > 0) { try { var got = await rpc('claim_v1_xp', { amount: v1.xp }); ME.xp_total += got; } catch (e) {} }
+      if (v1.set) S.set.xing = v1.set.xing !== false;
+      localStorage.setItem('inm_v1_migrated', UID);
+    }
+    S.xp = ME.xp_total + (S.pendXp || 0);
+    save(); syncProgress(); flushXp(); flushLives(); loadStore();
+  } catch (e) {
+    if (!ME) { if (interactive) throw e; showAuthForm(); $('authErr').textContent = errMsg(e); return; }
+    toast('Sem internet: usando o progresso salvo no aparelho.');
+  }
+  enterApp(interactive);
+}
+var syncT = null;
+function syncProgress() {
+  if (!sb || !UID) return;
+  clearTimeout(syncT);
+  syncT = setTimeout(function () {
+    var prog = { done: S.done, mistakes: S.mistakes, lastDay: S.lastDay, streak: S.streak, daily: S.daily, fases: S.fases || {}, badges: S.badges || {}, faseCk: S.faseCk || {} };
+    sb.from('profiles').update({ progress: prog, streak: streakAlive() ? S.streak : 0 }).eq('id', UID).then(function () {}, function () {});
+  }, 400);
+}
+var flushing = false;
+async function flushXp() {
+  if (flushing || !sb || !UID || !(S.pendXp > 0)) return;
+  flushing = true;
+  try {
+    while (S.pendXp > 0) {
+      var chunk = Math.min(60, S.pendXp);
+      var r = await rpc('add_xp', { amount: chunk });
+      S.pendXp -= chunk; // o que passou do teto diário é descartado
+      if (ME) { ME.xp_total = r.xp_total; cacheMe(); }
+      S.xp = r.xp_total + S.pendXp; save();
+      if (r.added < chunk && r.cap_left === 0) { S.pendXp = 0; S.xp = r.xp_total; save(); break; }
+    }
+  } catch (e) { /* offline: tenta depois */ }
+  flushing = false;
+  if ($('home').classList.contains('on')) $('hXp').textContent = S.xp;
+}
+window.addEventListener('online', function () { flushXp(); flushLives(); syncProgress(); });
+
+function enterApp(interactive) {
+  $('authLoading').style.display = 'none';
+  show('home'); renderHome(); scrollToCurrent();
+  if (interactive) { mood('homeRobot', 'smug'); $('homeSay').textContent = playClip('welcome', 'homeRobot'); }
+  setTimeout(postLoginModals, interactive ? 2600 : 400);
+}
+function postLoginModals() {
+  if (!ME) return;
+  if (ME.last_result) { openWeek(ME.last_result); return; }
+  checkExpiry(true);
+}
+
+/* ---------- assinatura ---------- */
+function trialDaysLeft() { if (!subActive() || ME.sub.plan !== 'teste') return 0; return Math.max(1, Math.ceil((new Date(ME.sub.expires_at).getTime() - Date.now()) / 864e5)); }
+function subActive() {
+  if (!ME || !ME.sub) return false;
+  return !!ME.sub.active && (!ME.sub.expires_at || new Date(ME.sub.expires_at).getTime() > Date.now());
+}
+var payShown = false;
+function checkExpiry(onOpen) {
+  if (!ME || !ME.sub) return;
+  var wasActive = !!ME.sub.active, nowActive = subActive();
+  if (wasActive && !nowActive) { ME.sub.active = false; cacheMe(); if ($('home').classList.contains('on')) renderHome(); }
+  var seenK = 'inm_paygone_' + UID;
+  if (nowActive) { try { localStorage.removeItem(seenK); } catch (e) {} return; }
+  if (ME.sub.had && (onOpen ? !payShown && !localStorage.getItem(seenK) : wasActive)) { try { localStorage.setItem(seenK, '1'); } catch (e) {} openPay(); }
+}
+function openPay() {
+  payShown = true; $('mPay').classList.add('on'); mood('mpRobot', 'angry');
+  var trial = ME && ME.sub && ME.sub.last_plan === 'teste';
+  $('mpTitle').textContent = trial ? 'Teu teste acabou!' : 'Tua assinatura venceu!';
+  $('mpSay').textContent = playClip(trial ? 'trialend' : 'pay', 'mpRobot');
+  $('mpInfo').textContent = 'Tu continua estudando de graça, agora com ' + MAXH + ' vidas (cada erro gasta 1) e anúncio pra recarregar. Assinando: vidas infinitas e sem anúncios.';
+  $('btnMpPay').textContent = trial ? '💎 Assinar agora' : '💎 Renovar agora';
+  $('btnMpPay').style.display = PLAY ? 'none' : '';
+  if (PLAY) $('mpInfo').textContent = 'Tu continua estudando de graça, com ' + MAXH + ' vidas (cada erro gasta 1) e anúncio pra recarregar.';
+  if (!S.set.xing) $('mpSay').textContent = 'Seu plano expirou. Você voltou para o modo grátis com vidas.';
+}
+$('btnMpPay').onclick = function () { $('mPay').classList.remove('on'); stopRobot(); openPaywall(false); };
+$('btnMpLater').onclick = function () { $('mPay').classList.remove('on'); stopRobot(); };
+async function loadStore() { try { STORE = await rpc('get_store'); localStorage.setItem('inm_store', JSON.stringify(STORE)); } catch (e) { try { STORE = JSON.parse(localStorage.getItem('inm_store')); } catch (x) {} } return STORE; }
+async function refreshMe() {
+  var was = subActive();
+  try { var me = await rpc('get_me'); if (me) { ME = me; cacheMe(); } } catch (e) {}
+  if (ME && ME.lives) applyLives(ME.lives);
+  if (was && !subActive()) { if ($('home').classList.contains('on')) renderHome(); if (!$('lesson').classList.contains('on')) openPay(); }
+}
+var selPlan = null;
+async function openPaywall(insult) {
+  if (PLAY) { toast(S.set.xing ? 'Sem vida? Espera o relógio ou vê um anúncio, apressado.' : 'Espere as vidas voltarem ou assista a um anúncio.'); return; }
+  show('assinar'); $('pixBox').classList.remove('on');
+  mood('payRobot', insult ? 'angry' : null);
+  $('paySay').textContent = insult ? playClip('paywall', 'payRobot') : (S.set.xing ? 'Cansou de perder vida? Abre a carteira, pão-duro: vidas infinitas e zero anúncio.' : 'Premium: vidas infinitas e sem anúncios. Pague via Pix.');
+  if (!S.set.xing && insult) $('paySay').textContent = 'Premium: vidas infinitas e sem anúncios.';
+  renderPlans();
+  await Promise.all([loadStore(), refreshMe()]);
+  renderPlans();
+}
+function renderPlans() {
+  var st = $('subStatus');
+  st.innerHTML = trialDaysLeft() ? '<div class="subok">🎁 Teste: ' + trialDaysLeft() + ' dia(s) de vidas infinitas, até <b>' + fmtDate(ME.sub.expires_at) + '</b>. Assinando agora, o plano começa quando o teste acabar.</div>' : subActive() ? '<div class="subok">✅ Premium' + (ME.sub.plan ? ' (' + esc(ME.sub.plan) + ')' : '') + ' até <b>' + fmtDate(ME.sub.expires_at) + '</b>: vidas infinitas, sem anúncios. Pode renovar antes: o tempo soma.</div>' : '<div class="subok" style="background:#fff4dc;border-color:#f6d58b;color:#8a5a00">❤️ Tu tá no modo grátis: ' + MAXH + ' vidas, cada erro gasta 1. Zerou: espera ou vê um anúncio. <b>Premium = vidas infinitas e sem anúncios.</b></div>';
+  if (!STORE) { $('plans').innerHTML = '<div class="muted">Carregando planos… (precisa de internet)</div>'; return; }
+  $('plans').innerHTML = STORE.plans.map(function (p) {
+    var pm = p.price > 0 && p.months > 1 ? '<small>' + money(p.price / p.months) + '/mês</small>' : '';
+    return '<button class="plan' + (selPlan === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><div><b>' + esc(p.name) + '</b><small>' + p.months + (p.months > 1 ? ' meses' : ' mês') + ' · vidas ∞ · sem anúncios</small></div><div class="pr">' + (p.price > 0 ? money(p.price) : 'a definir') + '<br>' + pm + '</div></button>';
+  }).join('');
+  $('plans').querySelectorAll('.plan').forEach(function (b) { b.onclick = function () { selPlan = b.dataset.id; renderPlans(); renderPix(); setTimeout(function () { $('pixBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); }; });
+  if (selPlan) renderPix();
+}
+/* Pix estático (BR Code EMV) */
+function emv(id, v) { v = String(v); return id + (v.length < 10 ? '0' : '') + v.length + v; }
+function crc16(s) { var c = 0xFFFF; for (var i = 0; i < s.length; i++) { c ^= s.charCodeAt(i) << 8; for (var j = 0; j < 8; j++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return ('000' + c.toString(16).toUpperCase()).slice(-4); }
+function pixAscii(s, n) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, n); }
+function pixPayload(key, name, city, amount, txid) {
+  var p = emv('00', '01') + emv('01', '11') + emv('26', emv('00', 'br.gov.bcb.pix') + emv('01', key.trim())) + emv('52', '0000') + emv('53', '986') +
+    (amount > 0 ? emv('54', Number(amount).toFixed(2)) : '') + emv('58', 'BR') + emv('59', pixAscii(name, 25) || 'RECEBEDOR') + emv('60', pixAscii(city, 15) || 'MANAUS') +
+    emv('62', emv('05', (txid || '***').replace(/[^A-Za-z0-9]/g, '').slice(0, 25) || '***')) + '6304';
+  return p + crc16(p);
+}
+function renderPix() {
+  var box = $('pixBox'), p = STORE && STORE.plans.filter(function (x) { return x.id === selPlan; })[0];
+  if (!p) return;
+  box.classList.add('on');
+  if (!STORE.pix_key) { box.innerHTML = '<b>Pagamento ainda não configurado.</b><p class="muted">O dono do app ainda não cadastrou a chave Pix. Tenta mais tarde.</p>'; return; }
+  var nick = ME ? ME.apelido : '';
+  var code = pixPayload(STORE.pix_key, STORE.pix_name, STORE.pix_city, p.price, 'INM' + p.id.slice(0, 3).toUpperCase());
+  var qr = qrcode(0, 'M'); qr.addData(code); qr.make();
+  var msg = 'Oi! Paguei o plano ' + p.name + (p.price > 0 ? ' (' + money(p.price) + ')' : '') + ' do Inglês na Marra. Meu apelido: ' + nick + '. Segue o comprovante.';
+  var wa = STORE.whatsapp ? 'https://wa.me/' + STORE.whatsapp.replace(/\D/g, '') + '?text=' + encodeURIComponent(msg) : '';
+  box.innerHTML = '<div class="kind">Pague com Pix · ' + esc(p.name) + (p.price > 0 ? ' · ' + money(p.price) : '') + '</div>' +
+    '<div class="qr">' + qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) + '</div>' +
+    '<div class="muted">Chave Pix' + (STORE.pix_name ? ' · ' + esc(STORE.pix_name) : '') + '</div>' +
+    '<div class="copyrow"><code id="pixKey">' + esc(STORE.pix_key) + '</code><button class="btn sec" data-copy="pixKey">Copiar</button></div>' +
+    '<div class="muted">Pix copia e cola</div>' +
+    '<div class="copyrow"><code id="pixCode">' + esc(code) + '</code><button class="btn sec" data-copy="pixCode">Copiar</button></div>' +
+    (p.price > 0 ? '' : '<p class="muted">Preço ainda não definido: combine o valor pelo WhatsApp.</p>') +
+    '<ol class="muted" style="padding-left:18px;line-height:1.5"><li>Pague o Pix no app do teu banco.</li><li>Mande o comprovante' + (wa ? ' no WhatsApp' : '') + ' com teu apelido (<b>' + esc(nick) + '</b>).</li><li>Assim que confirmarem, as vidas infinitas liberam sozinhas (sem anúncios).</li></ol>' +
+    (wa ? '<a class="btn wa" style="display:block;text-align:center;text-decoration:none;margin-top:8px" href="' + esc(wa) + '" target="_blank" rel="noopener" id="btnWa">📲 Enviar comprovante no WhatsApp</a>' : '') +
+    '<button class="btn sec" id="btnCheckSub" style="width:100%;margin-top:12px">🔄 Já paguei, verificar</button>';
+  box.querySelectorAll('[data-copy]').forEach(function (b) { b.onclick = function () { copyText($(b.dataset.copy).textContent); }; });
+  $('btnCheckSub').onclick = async function () { await refreshMe(); if (subActive()) { toast('Assinatura ativa! Bora estudar.'); renderPlans(); } else toast(S.set.xing ? 'Ainda não caiu, seu apressado. Espera confirmarem.' : 'Ainda não confirmado.'); };
+}
+function copyText(t) {
+  var done = function () { toast('Copiado!'); };
+  if (window.AndroidSpeech && window.AndroidSpeech.copy) { window.AndroidSpeech.copy(t); done(); return; }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { fallback(); }); else fallback();
+  function fallback() { var ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); }
+}
+$('btnAssBack').onclick = function () { goTab('home'); };
+
+/* ---------- navegação ---------- */
+function goTab(t) {
+  stopRobot();
+  if (t === 'home') { show('home'); renderHome(); return; }
+  if (t === 'liga') { show('liga'); renderLiga(); return; }
+  if (t === 'perfil') { show('perfil'); renderPerfil(); return; }
+}
+document.querySelectorAll('#nav button').forEach(function (b) { b.onclick = function () { goTab(b.dataset.go); }; });
+
+/* ---------- liga ---------- */
+var LG = null, cdTimer = null, clockSkew = 0;
+async function renderLiga() {
+  var body = $('ligaBody');
+  if (!LG) body.innerHTML = '<div class="loading">Carregando…</div>';
+  try { await flushXp(); LG = await rpc('get_league'); clockSkew = new Date(LG.now).getTime() - Date.now(); localStorage.setItem('inm_lg_' + UID, JSON.stringify(LG)); }
+  catch (e) { try { LG = JSON.parse(localStorage.getItem('inm_lg_' + UID)); } catch (x) {} if (!LG) { body.innerHTML = '<div class="card2">Sem internet. A liga precisa de conexão.</div>'; return; } }
+  var lg = LG.league || 0, rows = LG.rows || [], n = rows.length;
+  var h = '<div class="card2"><div class="lgbar">' + LEAGUES.map(function (L, i) { return '<div class="lgi' + (i === lg ? ' on' : '') + '">' + shield(i, i === lg ? 34 : 26) + L[0] + '</div>'; }).join('') + '</div>' +
+    '<div class="lghead">' + shield(lg, 52) + '<div><b>Liga ' + lgName(lg) + '</b><span class="cd" id="ligaCd2"></span></div></div>' +
+    '<p class="muted" style="margin:10px 0 0">Top 3 ganham troféu e sobem de liga. Os 3 últimos ' + (lg > 0 ? 'caem pra ' + lgName(lg - 1) : 'levam esculacho (no Bronze não dá pra cair)') + '. Semana vai de segunda a domingo (horário de Manaus).</p></div>' + pontosCard();
+  if (!n) {
+    h += '<div class="card2" style="text-align:center"><div class="rb" id="lgRobot" style="width:120px;margin:0 auto"></div><b>Tu ainda não tá na liga desta semana.</b><p class="muted">Faz uma lição pra entrar num grupo e começar a disputa.</p><button class="btn" id="btnLgGo" style="width:100%">Fazer uma lição</button></div>';
+  } else {
+    h += '<div>';
+    rows.forEach(function (r, i) {
+      var up = r.pos <= 3, down = n >= 7 && r.pos > n - 3;
+      if (i === 0) h += '<div class="zone up">⬆ Zona de promoção' + (lg === 5 ? ' (troféu)' : '') + '</div>';
+      if (down && rows[i - 1] && !(rows[i - 1].pos > n - 3)) h += '<div class="zone down">⬇ Zona de rebaixamento</div>';
+      var medal = r.pos === 1 ? '🥇' : r.pos === 2 ? '🥈' : r.pos === 3 ? '🥉' : r.pos;
+      h += '<div class="rk' + (up ? ' up' : down ? ' down' : '') + (r.me ? ' me' : '') + (r.bot ? ' bot' : '') + '"><span class="ps">' + medal + '</span><span class="nm">' + esc(r.name) + (r.me ? ' (tu)' : '') + '</span><span class="xp">' + r.xp + ' XP</span></div>';
+      if (up && r.pos === 3 && n > 6) h += '<div style="border-top:2px dashed var(--line);margin:8px 0"></div>';
+    });
+    h += '</div><p class="muted" style="text-align:center">🤖 = robô rival (completa o grupo quando tem pouca gente). Robôs não ganham troféu.</p>';
+  }
+  body.innerHTML = h;
+  if ($('lgRobot')) { $('lgRobot').innerHTML = ROBOT_SVG; $('btnLgGo').onclick = function () { goTab('home'); $('btnGo').click(); }; }
+  tickCd(); clearInterval(cdTimer); cdTimer = setInterval(tickCd, 1000);
+}
+function tickCd() {
+  if (!LG || !$('liga').classList.contains('on')) { clearInterval(cdTimer); return; }
+  var ms = new Date(LG.ends_at).getTime() - (Date.now() + clockSkew);
+  if (ms <= 0) { $('ligaCd').textContent = 'encerrando…'; if ($('ligaCd2')) $('ligaCd2').textContent = ' · semana encerrada'; return; }
+  var d = Math.floor(ms / 864e5), hh = Math.floor(ms % 864e5 / 36e5), mm = Math.floor(ms % 36e5 / 6e4), ss = Math.floor(ms % 6e4 / 1e3);
+  var t = (d ? d + 'd ' : '') + hh + 'h ' + ('0' + mm).slice(-2) + 'm ' + ('0' + ss).slice(-2) + 's';
+  $('ligaCd').textContent = '⏳ ' + t; if ($('ligaCd2')) $('ligaCd2').textContent = ' · termina em ' + t;
+}
+
+/* ---------- perfil ---------- */
+function renderPerfil() {
+  var m = ME || { apelido: '?', league: 0, trophies: [] }, tr = (m.trophies || []).slice().reverse();
+  var sub = trialDaysLeft() ? '🎁 Teste (vidas ∞) até ' + fmtDate(m.sub.expires_at) + ' (' + trialDaysLeft() + ' dia(s))' : subActive() ? '💎 Premium até ' + fmtDate(m.sub.expires_at) + ' · vidas ∞' : '❤️ Grátis com ' + MAXH + ' vidas';
+  var h = '<div class="card2"><div class="prof"><div class="ava">' + esc((m.first_name || m.apelido || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b style="font-size:21px">' + esc(m.apelido) + '</b>' + (m.first_name ? '<div>' + esc(m.first_name) + '</div>' : '') + '<div class="muted">' + esc(EMAIL) + '</div><div style="margin-top:4px">' + shield(m.league, 22) + ' Liga ' + lgName(m.league) + '</div></div></div>' +
+    '<div class="stats3"><div><b>⚡' + S.xp + '</b>XP total</div><div><b>🔥' + (streakAlive() ? S.streak : 0) + '</b>Sequência</div><div><b>🏆' + tr.length + '</b>Troféus</div></div></div>';
+  h += pontosCard() + renderBadges();
+  h += '<div class="card2"><div style="display:flex;align-items:center;gap:10px"><span style="flex:1">' + sub + '</span><button class="btn' + (subActive() ? ' sec' : ' ok') + '" id="btnPfSub"' + (PLAY ? ' hidden' : '') + ' style="flex:none;padding:9px 14px;font-size:13px">' + (subActive() && !trialDaysLeft() ? 'Renovar' : 'Assinar') + '</button></div></div>';
+  h += '<div class="card2"><div class="kind" style="margin-bottom:10px">🏆 Troféus</div>' + (tr.length ? '<div class="tcase">' + tr.map(function (t) {
+    var w = String(t.w).split('-'); return '<div class="tro ' + esc(t.m) + '"><i>' + (t.m === 'ouro' ? '🏆' : t.m === 'prata' ? '🥈' : '🥉') + '</i><b>' + t.p + 'º lugar</b><br>' + lgName(t.l) + '<br>sem. ' + w[2] + '/' + w[1] + '</div>';
+  }).join('') + '</div>' : '<p class="muted">Nenhum troféu ainda. Tá esperando o quê, seu mula? Termina a semana no top 3.</p>') + '</div>';
+  if (m.is_admin && /^https?:/.test(location.protocol)) h += '<a class="btn sec" href="admin.html" style="display:block;text-align:center;text-decoration:none;margin-bottom:12px">🛠️ Painel admin</a>';
+  h += '<button class="btn bad" id="btnPfOut" style="width:100%">Sair da conta</button>';
+  if (!m.is_admin) h += '<button class="btn sec" id="btnPfDel" style="width:100%;margin-top:10px;font-size:13px">🗑️ Excluir minha conta</button>';
+  $('perfilBody').innerHTML = h;
+  $('btnPfSub').onclick = function () { openPaywall(false); };
+  $('btnPfOut').onclick = function () { $('btnLogout').onclick(); };
+  if ($('btnPfDel')) $('btnPfDel').onclick = deleteMyAccount;
+  refreshMe().then(function () { if ($('perfil').classList.contains('on') && ME && (ME.trophies || []).length !== tr.length) renderPerfil(); });
+}
+
+/* ---------- resultado da semana ---------- */
+function openWeek(r) {
+  var promo = r.kind === 'promo', demote = r.kind === 'demote', medal = r.medal;
+  $('wkIcon').textContent = medal ? (medal === 'ouro' ? '🏆' : medal === 'prata' ? '🥈' : '🥉') : demote ? '📉' : r.kind === 'bottom' ? '💩' : '😐';
+  $('wkTitle').textContent = promo ? 'Subiu pra liga ' + lgName(r.to) + '!' : demote ? 'Rebaixado pra liga ' + lgName(r.to) + '!' : medal ? 'Troféu na liga ' + lgName(r.from) + '!' : 'Ficou na liga ' + lgName(r.to);
+  $('wkTxt').textContent = 'Semana passada: ' + r.pos + 'º de ' + r.n + ' com ' + r.xp + ' XP' + (medal ? ' · troféu de ' + MEDAL[medal][1] : '') + '.';
+  var cat = medal || promo ? 'trophy' : demote ? 'demote' : r.kind === 'bottom' ? 'bottom' : 'stay';
+  var wp = $('wkPts');
+  if (r.pontos > 0) { cat = 'pontos'; wp.style.display = ''; wp.innerHTML = '<span class="coin spin">🪙</span><b>+' + r.pontos + ' pontos da liga!</b><small>Saldo: ' + (r.saldo != null ? r.saldo : '') + '/' + (r.meta || 100) + ' → 1 mês grátis</small>'; }
+  else wp.style.display = 'none';
+  WK_LAST = r;
+  mood('wkRobot', cat === 'trophy' || cat === 'pontos' ? 'smug' : cat === 'stay' ? null : 'angry');
+  $('mWeek').classList.add('on');
+  $('wkSay').textContent = playClip(cat, 'wkRobot');
+}
+var WK_LAST = null;
+function openGift(r) {
+  $('mGift').classList.add('on'); mood('gfRobot', 'smug');
+  var m = r.meses || 1;
+  $('gfTitle').textContent = m > 1 ? m + ' meses grátis!' : '1 mês grátis!';
+  $('gfTxt').textContent = 'Tu juntou ' + (r.meta || 100) * m + ' pontos da liga. Acesso liberado até ' + (r.free_until ? fmtDate(r.free_until) : '—') + '. Sobraram ' + (r.saldo || 0) + ' pontos.';
+  $('gfSay').textContent = playClip('mesgratis', 'gfRobot');
+  var cf = $('gfConf'); cf.innerHTML = ''; for (var i = 0; i < 24; i++) { var s = document.createElement('i'); s.textContent = pick(['🎁', '🪙', '✨', '🎉']); s.style.left = rnd(100) + '%'; s.style.animationDelay = (Math.random()).toFixed(2) + 's'; cf.appendChild(s); }
+}
+$('btnGfOk').onclick = function () { $('mGift').classList.remove('on'); stopRobot(); renderHome(); setTimeout(function () { checkExpiry(true); }, 300); };
+$('btnWkOk').onclick = function () {
+  $('mWeek').classList.remove('on'); stopRobot();
+  if (ME) { ME.last_result = null; cacheMe(); }
+  if (sb) rpc('ack_result').catch(function () {});
+  if (WK_LAST && WK_LAST.meses > 0) { var g = WK_LAST; WK_LAST = null; refreshMe().then(function () { openGift(g); }); return; }
+  renderHome(); setTimeout(function () { checkExpiry(true); }, 300);
+};
+
+/* ---------- fala (Web Speech API no navegador; ponte Android no APK) ---------- */
+var SR = (function () {
+  var rec = null, cb = null, listening = false;
+  window.__sr = {
+    partial: function (t) { if (cb && cb.partial) cb.partial(t); },
+    final: function (arr) { listening = false; var c = cb; cb = null; if (c) c.final(typeof arr === 'string' ? JSON.parse(arr) : arr); },
+    error: function (code) { listening = false; var c = cb; cb = null; if (c) c.error(String(code)); },
+    state: function (s) { if (cb && cb.state) cb.state(s); }
+  };
+  function native() { return window.AndroidSpeech && window.AndroidSpeech.available && window.AndroidSpeech.available(); }
+  function webSR() { return window.SpeechRecognition || window.webkitSpeechRecognition; }
+  return {
+    supported: function () { return !!(native() || webSR()); },
+    listening: function () { return listening; },
+    start: function (c) {
+      cb = c; listening = true;
+      if (native()) { window.AndroidSpeech.start('en-US'); return; }
+      var R = webSR(); rec = new R(); rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 5; rec.continuous = false;
+      var got = null;
+      rec.onresult = function (ev) {
+        var res = ev.results[ev.results.length - 1];
+        if (res.isFinal) { got = []; for (var i = 0; i < res.length; i++) got.push(res[i].transcript); }
+        else window.__sr.partial(res[0].transcript);
+      };
+      rec.onerror = function (ev) { window.__sr.error(ev.error || 'erro'); };
+      rec.onend = function () { if (got) window.__sr.final(got); else if (listening) window.__sr.error('no-speech'); };
+      try { rec.start(); } catch (e) { window.__sr.error('start'); }
+    },
+    stop: function () { if (native()) { try { window.AndroidSpeech.stop(); } catch (e) {} } else if (rec) { try { rec.stop(); } catch (e) {} } },
+    abort: function () { cb = null; listening = false; if (native()) { try { window.AndroidSpeech.cancel(); } catch (e) {} } else if (rec) { try { rec.abort(); } catch (e) {} } }
+  };
+})();
+function speakOn() { return SR.supported() && S.set.speak !== false && Date.now() > (S.noSpeak || 0); }
+function stopListening() { if (SR.listening()) SR.abort(); }
+var NUMW = { 0: 'zero', 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 11: 'eleven', 12: 'twelve', 20: 'twenty', 30: 'thirty', 100: 'one hundred' };
+var SOUND = [['two', 'to', 'too'], ['four', 'for'], ['one', 'won'], ['eight', 'ate'], ['hi', 'high', 'hey'], ['bye', 'by', 'buy'], ['son', 'sun'], ['right', 'write'], ['night', 'knight'], ['i', 'eye'], ['okay', 'ok'], ['grey', 'gray'], ['mom', 'mum'], ['color', 'colour'], ['whats', 'what is'], ['red', 'read'], ['meat', 'meet'], ['week', 'weak'], ['beer', 'bear'], ['their', 'there']];
+function spWords(s) {
+  s = String(s).replace(/\b\d+\b/g, function (d) { return NUMW[+d] || d; });
+  return norm(s, 'en').split(' ').filter(Boolean);
+}
+function sameW(a, b) {
+  if (a === b) return true;
+  for (var i = 0; i < SOUND.length; i++) if (SOUND[i].indexOf(a) >= 0 && SOUND[i].indexOf(b) >= 0) return true;
+  return a.length >= 5 && b.length >= 5 && lev(a, b) <= 1;
+}
+/* alinha palavras ouvidas x alvo; retorna erros e marcação */
+function alignW(heard, target) {
+  var m = heard.length, n = target.length, d = [], i, j;
+  for (i = 0; i <= m; i++) { d[i] = []; for (j = 0; j <= n; j++) d[i][j] = i === 0 ? j : j === 0 ? i : 0; }
+  for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (sameW(heard[i - 1], target[j - 1]) ? 0 : 1));
+  var marks = []; i = m; j = n;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] + (sameW(heard[i - 1], target[j - 1]) ? 0 : 1)) { marks.unshift([heard[i - 1], sameW(heard[i - 1], target[j - 1]) ? 'ok' : 'no']); i--; j--; }
+    else if (i > 0 && d[i][j] === d[i - 1][j] + 1) { marks.unshift([heard[i - 1], 'no']); i--; }
+    else { marks.unshift([target[j - 1], 'miss']); j--; }
+  }
+  return { err: d[m][n], marks: marks };
+}
+function speakJudge(alts, targets) {
+  var best = null;
+  alts.forEach(function (a, ai) {
+    var hw = spWords(a);
+    targets.forEach(function (t) {
+      var tw = spWords(t), r = alignW(hw, tw); r.tol = Math.floor(tw.length / 4); r.heard = a; r.ai = ai;
+      if (!best || r.err - r.tol < best.err - best.tol || (r.err - r.tol === best.err - best.tol && ai < best.ai)) best = r;
+    });
+  });
+  best.ok = best.err <= best.tol;
+  best.html = best.marks.map(function (x) { return '<span class="hw ' + x[1] + '">' + esc(x[0]) + '</span>'; }).join(' ');
+  return best;
+}
+function setupSpeak(box, e) {
+  $('btnCheck').style.display = 'none';
+  var btn = $('micBtn'), lbl = $('micLbl'), heard = $('heard'); LS.heardHtml = null;
+  var idle = function () { btn.classList.remove('rec'); lbl.textContent = 'Toque e fale'; };
+  btn.onclick = function () {
+    if (answered) return;
+    if (SR.listening()) { SR.stop(); lbl.textContent = 'Processando…'; return; }
+    stopRobot(); if (cur) { try { cur.pause(); } catch (x) {} }
+    btn.classList.add('rec'); lbl.textContent = 'Ouvindo… fala agora (toque pra parar)'; heard.textContent = '';
+    SR.start({
+      partial: function (t) { if (LS && LS.q[LS.pos] === e) heard.textContent = t + '…'; },
+      final: function (alts) {
+        if (!LS || LS.q[LS.pos] !== e || answered) return; idle();
+        alts = (alts || []).filter(function (x) { return x && String(x).trim(); });
+        if (!alts.length) { heard.textContent = ''; toast(S.set.xing ? 'Não ouvi nada. Fala mais alto, seu mudo.' : 'Não ouvi nada. Tente de novo.'); return; }
+        var r = speakJudge(alts, e.it.en); LS.heardHtml = r.html; heard.innerHTML = r.html;
+        answered = true;
+        if (r.ok) onCorrect(null, 'speak'); else onWrong(e, r.html);
+      },
+      error: function (code) {
+        if (!LS || LS.q[LS.pos] !== e) return; idle(); heard.textContent = '';
+        if (/not-allowed|permission|denied|service-not-allowed/i.test(code)) toast('Sem permissão do microfone. Libera nas configurações ou toca em “Não posso falar agora”.');
+        else if (/no-speech|no-match|speech-timeout|aborted/.test(code)) toast(S.set.xing ? 'Não ouvi nada. Fala mais alto, seu mudo.' : 'Não ouvi nada. Tente de novo.');
+        else if (/network/.test(code)) toast('O reconhecimento de voz precisa de internet.');
+        else toast('Microfone deu erro (' + code + '). Tenta de novo.');
+      },
+      state: function (s) { if (s === 'ready') lbl.textContent = 'Ouvindo… fala agora'; }
+    });
+  };
+  $('skipSp').onclick = function () {
+    stopListening(); S.noSpeak = Date.now() + 15 * 60 * 1000; save();
+    var before = LS.q.length;
+    LS.q = LS.q.filter(function (x, k) { return k < LS.pos || x.type !== 'speak'; });
+    LS.total = Math.max(1, LS.total - (before - LS.q.length));
+    mood('lessonRobot', 'smug'); $('lessonSay').textContent = playClip('snooze', 'lessonRobot');
+    toast('Exercícios de fala pausados por 15 minutos.');
+    if (LS.pos >= LS.q.length) finish(); else renderEx();
+  };
+}
+
+/* ================= v2.1: FASES ESPECIAIS (história + mini-jogos + mistério) ================= */
+var FZ = window.FASES || [], FS = null;
+function faseOf(u) { for (var i = 0; i < FZ.length; i++) if (FZ[i].u === u) return FZ[i]; return null; }
+function faseDone(u) { return !!(S.fases && S.fases[u]); }
+function faseUnlocked(u) { return !payLocked(u) && isDone(u, C[u].lessons.length - 1); }
+function anyDoneIn(u) { for (var l = 0; l < C[u].lessons.length; l++) if (isDone(u, l)) return true; return false; }
+var FASE_XP = 50, FASE_PERFECT = 10, FASE_REPLAY = 10;
+
+function startFase(u) {
+  var F = faseOf(u); if (!F) return;
+  if (!faseUnlocked(u)) { toast(S.set.xing ? 'Termina as 5 lições primeiro, apressadinho.' : 'Fase bloqueada.'); return; }
+  if (noLives()) { openHearts(false); return; }
+  var ck = (!faseDone(u) && S.faseCk && S.faseCk[u] != null) ? S.faseCk[u] : 0;
+  if (ck >= F.scenes.length) ck = 0;
+  FS = { u: u, F: F, i: ck, ck: ck, wrong: 0, done: false, replay: faseDone(u) };
+  show('fase'); paintHearts();
+  $('fStage').style.setProperty('--b1', F.bg[0]); $('fStage').style.setProperty('--b2', F.bg[1]);
+  $('fTitle').textContent = F.ic + ' ' + F.t;
+  mood('faseRobot', 'smug');
+  $('faseSay').textContent = ck > 0 ? (S.set.xing ? 'Voltando do checkpoint, seu mula. Não estraga de novo.' : 'Continuando do checkpoint.') : playClip('fintro', 'faseRobot');
+  if (ck > 0) toast('📍 Voltando do último checkpoint');
+  renderScene(ck > 0 ? 0 : 1400);
+}
+function fBtn(label, cls, fn) { var b = $('fBtn'); b.style.display = ''; b.textContent = label; b.className = 'btn ' + (cls || ''); b.disabled = false; b.onclick = fn; }
+function fBtnHide() { $('fBtn').style.display = 'none'; }
+function fProgress() { $('fProg').style.width = Math.round(FS.i / FS.F.scenes.length * 100) + '%'; }
+function charOf(sc) { return sc.who ? FS.F.chars[sc.who] : null; }
+var fTimers = [];
+function fClear() { fTimers.forEach(function (t) { clearTimeout(t); clearInterval(t); }); fTimers = []; stopListening(); }
+function fLater(fn, ms) { var t = setTimeout(fn, ms); fTimers.push(t); return t; }
+function playFaseLine(sc, slow) { if (sc && sc.a) playEn(sc.a, slow); }
+
+function stageHtml(sc, opts) {
+  opts = opts || {};
+  var ch = charOf(sc), F = FS.F;
+  var h = '<div class="fhead"><div class="fplace">📍 ' + esc(F.place) + '</div><div class="fdeco">' + F.deco + '</div></div>';
+  if (ch && (sc.en || opts.hideText)) {
+    h += '<div class="fchar"><div class="fe">' + ch.e + '</div><div class="fn">' + esc(ch.n) + '</div></div>' +
+      '<div class="fsay"><button class="say fsp" aria-label="Ouvir">🔊</button>' + (opts.hideText ? '<span class="fhid" id="fLine">🎧 Escuta a pista…</span>' : '<b id="fLine">' + esc(sc.en) + '</b>') +
+      '<div class="fpt' + (opts.hidePt ? '' : ' on') + '" id="fPt">' + esc(sc.pt || '') + '</div></div>';
+  } else {
+    h += '<div class="fbig">' + (opts.big || F.ic) + '</div>';
+  }
+  return h;
+}
+function renderScene(delay) {
+  fClear(); fBtnHide(); $('fSheet').className = 'fsheet';
+  var sc = FS.F.scenes[FS.i]; FS.sc = sc; fProgress();
+  if (sc.ck) { FS.ck = FS.i; S.faseCk = S.faseCk || {}; S.faseCk[FS.u] = FS.i; save(); syncProgress(); }
+  $('fbody').scrollTop = 0;
+  var hideText = sc.k === 'listen', hidePt = (sc.k === 'story' && sc.q && sc.q.type === 'mean') || sc.k === 'listen';
+  var stage = $('fStage'), box = $('fx');
+  var big = { scramble: '🔒', memory: '🧠', build: '🧩', rush: '⏱️', solve: '🕵️' }[sc.k];
+  var noLine = sc.k === 'solve' || sc.k === 'speak' || sc.k === 'build' || !sc.en;
+  if (noLine && charOf(sc) && sc.k !== 'solve') big = charOf(sc).e + ' ' + (big || '🎤');
+  stage.innerHTML = stageHtml(noLine ? { who: null } : sc, { hideText: hideText, hidePt: hidePt, big: big });
+  stage.querySelectorAll('.fsp').forEach(function (b) { b.onclick = function () { playFaseLine(sc); }; });
+  $('fNar').innerHTML = (sc.ck ? '<span class="ckp">📍 Checkpoint</span> ' : '') + esc(sc.nar || '');
+  box.innerHTML = '';
+  ({ story: sStory, listen: sListen, scramble: sScramble, memory: sMemory, build: sBuild, rush: sRush, speak: sSpeak, solve: sSolve })[sc.k](sc, box);
+  if (sc.a && (sc.k === 'story' || sc.k === 'listen')) fLater(function () { playFaseLine(sc); }, delay != null ? delay : 350);
+}
+function nextScene() {
+  fClear(); mood('faseRobot', null);
+  FS.i++;
+  if (FS.i >= FS.F.scenes.length) { finishFase(); return; }
+  renderScene();
+}
+function fRight(say) {
+  mood('faseRobot', 'smug');
+  if (say) { $('faseSay').textContent = say; return; }
+  if (Math.random() < 0.4) $('faseSay').textContent = playClip('praise', 'faseRobot');
+  else { beep([[784, .07, 'triangle'], [1175, .12, 'triangle']]); $('faseSay').textContent = S.set.xing ? pick(['Hm. Passou.', 'Tá, acertou.', 'Sorte.', 'Ok, detetive.']) : 'Correto.'; }
+}
+/* erro numa escolha/frase: perde 1 coração, robô xinga (nome ≈50%), tenta de novo */
+function fWrong(cat) {
+  FS.wrong++;
+  spendLife();
+  mood('faseRobot', 'angry');
+  $('faseSay').textContent = insultClip('faseRobot', cat || 'insult');
+  if (noLives()) { fLater(faseGameOver, 1300); return false; }
+  return true;
+}
+/* falha de mini-jogo: perde 1 coração e volta pro último checkpoint */
+function fFail(why) {
+  fClear(); FS.wrong++;
+  spendLife();
+  mood('faseRobot', 'angry');
+  var t = insultClip('faseRobot', 'ffail'); $('faseSay').textContent = t;
+  var sh = $('fSheet'); sh.className = 'fsheet on bad';
+  sh.innerHTML = '<h3>💥 ' + esc(why || 'Missão fracassada!') + '</h3><div class="sub">“' + esc(t) + '”</div><div>' + (!noLives() ? 'Voltando pro 📍 checkpoint.' : 'Acabaram as vidas.') + '</div>';
+  if (noLives()) { fLater(faseGameOver, 1300); return; }
+  fBtn('Tentar de novo', 'bad', function () { FS.i = FS.ck; mood('faseRobot', null); renderScene(); });
+}
+function faseGameOver() {
+  fClear(); stopRobot();
+  openHearts('fase');
+}
+function optsHtml(opts) { return '<div class="opts">' + opts.map(function (o) { return '<button class="opt" data-v="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + '</div>'; }
+/* pergunta de múltipla escolha: toca e já confere */
+function askChoice(box, ask, opts, ok, onOk, kindLbl) {
+  var good = opts[ok], sh = shuffle(opts);
+  box.insertAdjacentHTML('beforeend', '<div class="kind">' + (kindLbl || 'Escolha') + '</div><div class="q fq">' + esc(ask) + '</div>' + optsHtml(sh));
+  var done = false;
+  box.querySelectorAll('.opt').forEach(function (b) {
+    b.onclick = function () {
+      if (done || b.disabled) return;
+      if (b.dataset.v === good) { done = true; b.classList.add('good'); box.querySelectorAll('.opt').forEach(function (x) { if (x !== b) x.disabled = true; }); onOk(); }
+      else { b.classList.add('wrong'); b.disabled = true; fWrong(); }
+    };
+  });
+}
+function revealLine(sc) { var l = $('fLine'), p = $('fPt'); if (l && sc.en) { l.outerHTML = '<b id="fLine">' + esc(sc.en) + '</b>'; } if (p) p.classList.add('on'); }
+
+/* ---- cenas ---- */
+function sStory(sc, box) {
+  if (!sc.q) { fBtn('Continuar', '', nextScene); return; }
+  askChoice(box, sc.q.ask, sc.q.opts, sc.q.ok, function () { revealLine(sc); fRight(); fBtn('Continuar', 'ok', nextScene); }, sc.q.type === 'say' ? '💬 O que tu diz?' : '🤔 O que significa?');
+}
+function sListen(sc, box) {
+  box.innerHTML = '<div class="speak"><button class="play" id="fPlay">🔊</button><button class="play slow" id="fSlow">🐢</button></div>';
+  $('fPlay').onclick = function () { playFaseLine(sc); }; $('fSlow').onclick = function () { playFaseLine(sc, true); };
+  askChoice(box, sc.ask, sc.opts, sc.ok, function () { revealLine(sc); fRight(); fBtn('Continuar', 'ok', nextScene); }, '🎧 Escuta a pista');
+}
+function sScramble(sc, box) {
+  var w = sc.word.toUpperCase(), letters = w.split(''), mix;
+  do { mix = shuffle(letters); } while (mix.join('') === w && w.length > 1);
+  var picked = [], tries = sc.tries || 3;
+  box.innerHTML = '<div class="kind">🔐 Desembaralha a palavra pra abrir o cadeado</div><div class="q fq">Dica: “' + esc(sc.hint) + '”</div>' +
+    '<div class="lock" id="sLock">🔒</div><div class="slots" id="sSlots"></div><div class="bank" id="sBank"></div>' +
+    '<div class="fmeta"><button class="tile" id="sDel">⌫ Apagar</button><span id="sTries"></span></div>';
+  var draw = function () {
+    $('sSlots').innerHTML = letters.map(function (_, k) { return '<span class="slot">' + (picked[k] != null ? mix[picked[k]] : '') + '</span>'; }).join('');
+    $('sBank').innerHTML = mix.map(function (c, k) { return '<button class="tile let' + (picked.indexOf(k) >= 0 ? ' ghost' : '') + '" data-k="' + k + '">' + c + '</button>'; }).join('');
+    $('sTries').textContent = 'Tentativas: ' + tries;
+  };
+  draw();
+  $('sBank').onclick = function (ev) {
+    var b = ev.target.closest('.tile'); if (!b || FS.sc !== sc || picked.length >= letters.length) return;
+    picked.push(+b.dataset.k); draw();
+    if (picked.length === letters.length) {
+      var got = picked.map(function (k) { return mix[k]; }).join('');
+      if (got === w) {
+        $('sLock').textContent = '🔓'; $('sLock').classList.add('open'); $('sSlots').classList.add('ok');
+        var it = findItemByEn(sc.word.toLowerCase()); if (it) playEn(it.a);
+        fRight(); fBtn('Abrir! Continuar', 'ok', nextScene);
+      } else {
+        tries--; $('sSlots').classList.add('no'); mood('faseRobot', 'angry'); beep([[520, .14], [330, .22]]);
+        if (tries <= 0) { fLater(function () { fFail('O cadeado travou!'); }, 600); return; }
+        $('faseSay').textContent = S.set.xing ? pick(['Errou a palavra, seu mula. Mais ' + tries + '!', 'Isso nem é palavra, jumento!', 'Tenta de novo, cabeça de bagre.']) : 'Incorreto. Tente de novo.';
+        fLater(function () { picked = []; $('sSlots').classList.remove('no'); draw(); }, 700);
+      }
+    }
+  };
+  $('sDel').onclick = function () { if (picked.length < letters.length) { picked.pop(); draw(); } };
+}
+function sMemory(sc, box) {
+  var cards = [];
+  sc.pairs.forEach(function (p, i) { cards.push({ id: i, side: 'en', t: p[0], a: p[2] }); cards.push({ id: i, side: 'pt', t: p[1] }); });
+  cards = shuffle(cards);
+  var open = [], left = sc.pairs.length, miss = 0, max = sc.maxMiss || 7, lock = false;
+  box.innerHTML = '<div class="kind">🧠 Jogo da memória: inglês ↔ português</div><div class="fmeta"><span id="mMiss"></span></div><div class="mem" id="mGrid">' +
+    cards.map(function (c, k) { return '<button class="mc" data-k="' + k + '"><span class="back">?</span><span class="front ' + c.side + '">' + esc(c.t) + '</span></button>'; }).join('') + '</div>';
+  var upd = function () { $('mMiss').textContent = 'Erros: ' + miss + ' / ' + max; };
+  upd();
+  $('mGrid').onclick = function (ev) {
+    var b = ev.target.closest('.mc'); if (!b || lock || b.classList.contains('up') || FS.sc !== sc) return;
+    var c = cards[+b.dataset.k]; b.classList.add('up'); open.push([b, c]);
+    if (c.a) playEn(c.a);
+    if (open.length < 2) return;
+    var A = open[0], B = open[1]; open = [];
+    if (A[1].id === B[1].id && A[1].side !== B[1].side) {
+      A[0].classList.add('ok'); B[0].classList.add('ok'); left--;
+      if (left === 0) { fRight(); fBtn('Destrancado! Continuar', 'ok', nextScene); }
+    } else {
+      miss++; upd(); lock = true; A[0].classList.add('no'); B[0].classList.add('no');
+      if (miss > max) { fLater(function () { fFail('Errou demais na memória!'); }, 700); return; }
+      if (miss === max) $('faseSay').textContent = S.set.xing ? 'Mais um erro e tu volta pro checkpoint, seu mula!' : 'Último erro permitido.';
+      fLater(function () { A[0].classList.remove('up', 'no'); B[0].classList.remove('up', 'no'); lock = false; }, 800);
+    }
+  };
+}
+function sBuild(sc, box) {
+  var ans = sc.en.replace(/[?!.,]/g, '').split(' '), tiles = shuffle(ans.concat(sc.extra || [])), picked = [];
+  box.innerHTML = '<div class="kind">🧩 Monta a frase-código em inglês</div><div class="q fq">“' + esc(sc.pt) + '”</div><div class="answer" id="bRow"></div><div class="bank" id="bBank"></div>';
+  var draw = function () {
+    $('bRow').innerHTML = picked.map(function (i, k) { return '<button class="tile" data-k="' + k + '">' + esc(tiles[i]) + '</button>'; }).join('');
+    $('bBank').innerHTML = tiles.map(function (t, i) { return '<button class="tile' + (picked.indexOf(i) >= 0 ? ' ghost' : '') + '" data-i="' + i + '">' + esc(t) + '</button>'; }).join('');
+    if (!FS.bdone) fBtn('Verificar', '', check); $('fBtn').disabled = !picked.length;
+  };
+  var check = function () {
+    var got = picked.map(function (i) { return tiles[i]; }).join(' ');
+    if (judge(got, [sc.en], 'en') === 'ok') {
+      FS.bdone = true; $('bRow').classList.add('ok'); playFaseLine(sc); fRight(); fBtn('Código aceito! Continuar', 'ok', function () { FS.bdone = false; nextScene(); });
+    } else {
+      $('bRow').classList.add('no');
+      if (fWrong()) fLater(function () { picked = []; $('bRow').classList.remove('no'); draw(); }, 900);
+    }
+  };
+  FS.bdone = false; draw();
+  $('bBank').onclick = function (ev) { var b = ev.target.closest('.tile'); if (!b || FS.bdone) return; picked.push(+b.dataset.i); draw(); };
+  $('bRow').onclick = function (ev) { var b = ev.target.closest('.tile'); if (!b || FS.bdone) return; picked.splice(+b.dataset.k, 1); draw(); };
+}
+function sRush(sc, box) {
+  var need = sc.need || 7, secs = sc.secs || 30, hits = 0, end = 0, cur = null, last = -1, started = false;
+  box.innerHTML = '<div class="kind">⚡ Corrida contra o relógio</div><div class="q fq">Acerta ' + need + ' antes do tempo acabar! Erro tira 3 segundos.</div>' +
+    '<div class="rush"><div class="rbar"><i id="rBar"></i></div><div class="rinfo"><span id="rHits">0/' + need + '</span><span id="rTime">' + secs + 's</span></div>' +
+    '<div class="rword" id="rWord">Pronto?</div><div class="ropts" id="rOpts"></div></div>';
+  var nextQ = function () {
+    var k; do { k = rnd(sc.pairs.length); } while (k === last && sc.pairs.length > 1); last = k; cur = sc.pairs[k];
+    var others = shuffle(sc.pairs.filter(function (p) { return p !== cur; })).slice(0, 3).map(function (p) { return p[1]; });
+    $('rWord').textContent = cur[0];
+    $('rOpts').innerHTML = shuffle(others.concat([cur[1]])).map(function (o) { return '<button class="opt ro" data-v="' + esc(o) + '">' + esc(o) + '</button>'; }).join('');
+  };
+  var tick = function () {
+    var ms = end - Date.now(), left = Math.max(0, ms);
+    $('rBar').style.width = (left / (secs * 1000) * 100) + '%'; $('rTime').textContent = Math.ceil(left / 1000) + 's';
+    if (left <= 0 && FS && FS.sc === sc) { fClear(); fFail('O tempo acabou!'); }
+  };
+  var go = function () {
+    started = true; end = Date.now() + secs * 1000; nextQ();
+    var t = setInterval(tick, 100); fTimers.push(t);
+  };
+  fBtn('▶ Começar', '', function () { fBtnHide(); go(); });
+  FS.rush = { start: function () { if (!started) { fBtnHide(); go(); } }, cur: function () { return cur; }, hits: function () { return hits; }, end: function (v) { if (v != null) end = v; return end; } };
+  $('rOpts').onclick = function (ev) {
+    var b = ev.target.closest('.ro'); if (!b || !started || !cur || hits >= need) return;
+    if (b.dataset.v === cur[1]) {
+      hits++; $('rHits').textContent = hits + '/' + need; beep([[880, .05, 'triangle']]);
+      if (hits >= need) { fClear(); $('rWord').textContent = '🏁'; $('rOpts').innerHTML = ''; fRight(); fBtn('Chegou a tempo! Continuar', 'ok', nextScene); return; }
+      nextQ();
+    } else {
+      end -= 3000; b.classList.add('wrong'); $('rWord').classList.remove('shk'); void $('rWord').offsetWidth; $('rWord').classList.add('shk'); beep([[300, .12]]);
+      mood('faseRobot', 'angry'); $('faseSay').textContent = S.set.xing ? pick(['Menos 3 segundos, lerdo!', 'Errou correndo, seu jumento!', 'Mais rápido e mais certo, mula!']) : 'Incorreto: −3 s.';
+    }
+  };
+}
+function sSpeak(sc, box) {
+  var ch = charOf(sc);
+  box.innerHTML = '<div class="kind">🎤 Fala em inglês pra convencer ' + esc(ch ? ch.n : 'o personagem') + '</div><div class="q">' + (sc.a ? sayBtn(sc.a) : '') + '“' + esc(sc.en) + '”</div><div class="muted" style="margin:-8px 0 10px">' + esc(sc.pt) + '</div>';
+  box.querySelectorAll('.say').forEach(function (b) { b.onclick = function () { playEn(b.dataset.src); }; });
+  var pass = function (why) { fRight(why); fBtn('Continuar', 'ok', nextScene); };
+  if (!speakOn()) {
+    box.insertAdjacentHTML('beforeend', '<div class="subok" style="margin-top:6px">🔇 ' + (SR.supported() ? 'Fala pausada agora.' : 'Microfone indisponível aqui.') + ' Repete a frase em voz baixa e segue.</div>');
+    pass(S.set.xing ? 'Sem microfone, né? Vou fingir que tu falou. Segue.' : 'Exercício de fala pulado.');
+    return;
+  }
+  box.insertAdjacentHTML('beforeend', '<div class="mic"><button class="mb" id="fMic" aria-label="Toque e fale">🎤</button><div class="ml" id="fMicLbl">Toque e fale</div></div><div class="heard" id="fHeard"></div><button class="skipsp" id="fSkip">Não posso falar agora</button>');
+  var btn = $('fMic'), lbl = $('fMicLbl'), heard = $('fHeard'), done = false;
+  var idle = function () { btn.classList.remove('rec'); lbl.textContent = 'Toque e fale'; };
+  btn.onclick = function () {
+    if (done) return;
+    if (SR.listening()) { SR.stop(); lbl.textContent = 'Processando…'; return; }
+    stopRobot(); if (cur) { try { cur.pause(); } catch (x) {} }
+    btn.classList.add('rec'); lbl.textContent = 'Ouvindo… fala agora'; heard.textContent = '';
+    SR.start({
+      partial: function (t) { if (FS && FS.sc === sc) heard.textContent = t + '…'; },
+      final: function (alts) {
+        if (!FS || FS.sc !== sc || done) return; idle();
+        alts = (alts || []).filter(function (x) { return x && String(x).trim(); });
+        if (!alts.length) { toast(S.set.xing ? 'Não ouvi nada. Fala mais alto, seu mudo.' : 'Não ouvi nada.'); return; }
+        var r = speakJudge(alts, [sc.en]); heard.innerHTML = r.html;
+        if (r.ok) { done = true; $('fSkip').style.display = 'none'; pass(); }
+        else fWrong(Math.random() < 0.6 ? 'speakbad' : 'insult');
+      },
+      error: function (code) {
+        if (!FS || FS.sc !== sc) return; idle();
+        toast(/not-allowed|permission|denied/i.test(code) ? 'Sem permissão do microfone. Toca em “Não posso falar agora”.' : (S.set.xing ? 'Não ouvi nada. Fala mais alto, seu mudo.' : 'Não ouvi nada.'));
+      }
+    });
+  };
+  $('fSkip').onclick = function () {
+    stopListening(); S.noSpeak = Date.now() + 15 * 60 * 1000; save(); done = true;
+    mood('faseRobot', 'smug'); $('faseSay').textContent = playClip('snooze', 'faseRobot');
+    toast('Exercícios de fala pausados por 15 minutos.');
+    $('fSkip').style.display = 'none'; $('fMic').disabled = true;
+    fBtn('Continuar', 'ok', nextScene);
+  };
+}
+function sSolve(sc, box) {
+  askChoice(box, sc.ask, sc.opts, sc.ok, function () {
+    var ch = charOf(sc);
+    $('fStage').innerHTML = stageHtml(sc, {}); $('fStage').querySelectorAll('.fsp').forEach(function (b) { b.onclick = function () { playFaseLine(sc); }; });
+    playFaseLine(sc); fRight(S.set.xing ? 'Hm. Acertou o culpado. Vai lá pegar tua medalha.' : 'Mistério resolvido.');
+    fBtn('🏅 Pegar a medalha', 'ok', function () { FS.i = FS.F.scenes.length; finishFase(); });
+  }, '🕵️ Mistério: ' + esc(FS.F.mist));
+}
+
+function finishFase() {
+  fClear(); stopRobot();
+  var u = FS.u, first = !faseDone(u), perfect = FS.wrong === 0;
+  var xp = first ? FASE_XP + (perfect ? FASE_PERFECT : 0) : FASE_REPLAY;
+  S.fases = S.fases || {}; S.badges = S.badges || {};
+  S.fases[u] = true;
+  if (!S.badges[u] || (perfect && !S.badges[u].p)) S.badges[u] = { d: today(), p: perfect || !!(S.badges[u] && S.badges[u].p) };
+  if (S.faseCk) delete S.faseCk[u];
+  addXp(xp); markDay(); save(); syncProgress();
+  FS.done = true; $('fProg').style.width = '100%';
+  show('faseEnd'); mood('feRobot', 'smug');
+  $('feMedal').textContent = FS.F.ic; $('feName').textContent = '🏅 ' + FS.F.medal + (perfect ? ' ⭐' : '');
+  $('feTitle').textContent = 'Mistério resolvido!';
+  $('feSay').textContent = playClip('fsolved', 'feRobot');
+  $('feXp').textContent = '+' + xp; $('feAcc').textContent = perfect ? 'Perfeita' : FS.wrong + (FS.wrong > 1 ? ' erros' : ' erro');
+  var nu = u + 1 < C.length ? C[u + 1] : null;
+  $('feNext').innerHTML = first ? (nu ? '🔓 Unidade ' + (u + 2) + ' liberada: <b>' + esc(nu.i + ' ' + nu.t) + '</b>' : '🏆 Tu terminou o curso todo!') : 'Fase refeita (+' + FASE_REPLAY + ' XP).';
+  var cf = $('confetti'); cf.innerHTML = '';
+  for (var i = 0; i < 36; i++) { var s = document.createElement('i'); s.textContent = pick(['🎉', '⭐', '✨', '🎊', FS.F.ic]); s.style.left = rnd(100) + '%'; s.style.animationDelay = (Math.random() * 1.2).toFixed(2) + 's'; s.style.animationDuration = (2.2 + Math.random() * 1.6).toFixed(2) + 's'; cf.appendChild(s); }
+  beep([[523, .1], [659, .1], [784, .1], [1046, .25]]);
+}
+$('btnFeOk').onclick = function () { stopRobot(); FS = null; show('home'); renderHome(); scrollToCurrent(); };
+$('btnFQuit').onclick = function () {
+  ask(S.set.xing ? 'Vai fugir do mistério, arregão? Tu volta do último checkpoint.' : 'Sair da fase? Tu volta do último checkpoint.', function () {
+    fClear(); stopRobot(); FS = null; show('home'); renderHome(); scrollToCurrent();
+  });
+};
+function renderBadges() {
+  var n = 0, h = FZ.map(function (F) {
+    var b = S.badges && S.badges[F.u]; if (b) n++;
+    return '<div class="bdg' + (b ? ' on' : '') + '"><i>' + (b ? F.ic : '🔒') + '</i><b>' + esc(F.medal) + (b && b.p ? ' ⭐' : '') + '</b><small>Unid. ' + (F.u + 1) + '</small></div>';
+  }).join('');
+  return '<div class="card2"><div class="kind" style="margin-bottom:10px">🏅 Medalhas das fases especiais · ' + n + '/' + FZ.length + '</div><div class="bcase">' + h + '</div></div>';
+}
+
+/* ---------- Pontos da Liga (automático: pódio semanal dá pontos; a cada meta, 1 mês grátis) ---------- */
+function pontosOf() {
+  var c = (ME && ME.pontos_cfg) || (STORE && STORE.pontos_cfg) || {};
+  return { p: (ME && ME.pontos) || 0, p1: c.p1 != null ? c.p1 : 25, p2: c.p2 != null ? c.p2 : 15, p3: c.p3 != null ? c.p3 : 5, meta: c.meta || 100 };
+}
+function pontosCard() {
+  var P = pontosOf(), cur = Math.min(P.p, P.meta), pct = Math.min(100, Math.round(cur / P.meta * 100));
+  return '<div class="card2 pts"><div class="ptsh"><span class="coin">🪙</span><div><b id="ptsVal">' + P.p + '</b> pontos da liga<small>Pódio da semana: 1º +' + P.p1 + ' · 2º +' + P.p2 + ' · 3º +' + P.p3 + '</small></div></div>' +
+    '<div class="ptsbar"><div class="bar"><i style="width:' + pct + '%"></i></div><span id="ptsProg">' + cur + '/' + P.meta + ' pontos → 1 mês grátis</span></div>' +
+    '<div class="muted" style="margin-top:6px">Chegou em ' + P.meta + ', o mês grátis entra sozinho na virada da semana. Os pontos nunca vencem.</div></div>';
+}
+
+/* ---------- inicialização ---------- */
+(async function boot() {
+  setAuthMode('in');
+  if (!sb) { showAuthForm(); $('authErr').textContent = 'Não consegui carregar o sistema de contas.'; return; }
+  var sess = null;
+  try { var r = await sb.auth.getSession(); sess = r.data && r.data.session; } catch (e) {}
+  if (!sess) {
+    // offline com sessão salva: entra com o cache local
+    var raw = null; try { raw = JSON.parse(localStorage.getItem('inm-auth')); } catch (e) {}
+    if (raw && raw.user && !navigator.onLine) { await onLogin(raw.user, false); return; }
+    showAuthForm(); return;
+  }
+  await onLogin(sess.user, false);
+})();
+sb && sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && UID) { ME = null; UID = null; showAuthForm(); } });
+setInterval(function () {
+  if (!UID) return;
+  if (S.pendLoss > 0) flushLives();
+  if ($('home').classList.contains('on')) { regen(); save(); renderHome(); }
+  checkExpiry(false);
+}, 30000);
+setInterval(function () { // contador de espera ao vivo no mapa (sem redesenhar o mapa)
+  if (!UID || unlimited() || !(S.hearts <= 0) || !$('home').classList.contains('on')) return;
+  if (S.refillAt && srvNow() >= S.refillAt) { regen(); save(); renderHome(); return; }
+  var w = fmtWait(waitLeftMs()); $('hHearts').textContent = '0 ⏳' + w; var bb = $('trialBadge').querySelector('b'); if (bb) bb.textContent = w;
+}, 1000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && ONLINE_OK) refreshMe().then(function () { checkExpiry(false); if ($('home').classList.contains('on')) renderHome(); }); });
+if ($('btnUpd')) $('btnUpd').onclick = function () { try { window.AndroidUpdate.check(); toast('Procurando atualização…'); } catch (e) {} };
+if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
+window.__INM = { insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
+
+})();

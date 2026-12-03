@@ -64,7 +64,8 @@ public class Main extends Activity {
         s.setAllowFileAccessFromFileURLs(true); s.setAllowUniversalAccessFromFileURLs(true);
         s.setTextZoom(100);
         upd = new Updater(this, "app");
-        w.addJavascriptInterface(upd.bridge(), "AndroidUpdate");
+        if (!Flavor.PLAY) w.addJavascriptInterface(upd.bridge(), "AndroidUpdate"); // Play: sem auto-atualização
+        else w.addJavascriptInterface(new PlayFlag(), "InmPlay");                   // Play: JS esconde compra por Pix
         w.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, String url) { return upd.intercept(url); }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return upd.intercept(r.getUrl().toString()); }
@@ -98,10 +99,36 @@ public class Main extends Activity {
                 });
             }
         });
-        setContentView(w);
+        if (Flavor.PLAY) setContentView(edgeToEdge()); else setContentView(w);
         if (b != null) w.restoreState(b); else w.loadUrl("file:///android_asset/index.html");
         upd.onCreate();
     }
+
+    /* targetSdk 35+ força edge-to-edge: a WebView ficaria debaixo da barra de status/navegação e do teclado.
+       Aqui: faixa laranja no lugar da barra de status + padding pras barras do sistema e o teclado (adjustResize não vale mais). */
+    android.view.View edgeToEdge() {
+        final android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setBackgroundColor(Color.parseColor("#fff8ec"));
+        final android.view.View bar = new android.view.View(this);
+        bar.setBackgroundColor(Color.parseColor("#d9600a"));
+        box.addView(bar, new android.widget.LinearLayout.LayoutParams(-1, 0));
+        box.addView(w, new android.widget.LinearLayout.LayoutParams(-1, 0, 1f));
+        if (Build.VERSION.SDK_INT < 30) return box; // até Android 10 a janela não é edge-to-edge: o sistema já desconta as barras
+        box.setOnApplyWindowInsetsListener(new android.view.View.OnApplyWindowInsetsListener() {
+            @SuppressWarnings("deprecation")
+            public android.view.WindowInsets onApplyWindowInsets(android.view.View v, android.view.WindowInsets in) {
+                android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) bar.getLayoutParams();
+                lp.height = in.getSystemWindowInsetTop(); bar.setLayoutParams(lp);
+                box.setPadding(in.getSystemWindowInsetLeft(), 0, in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
+                return in;
+            }
+        });
+        getWindow().setDecorFitsSystemWindows(false);
+        return box;
+    }
+
+    class PlayFlag { @JavascriptInterface public String store() { return "play"; } }
 
     void js(final String code) { ui.post(new Runnable() { public void run() { w.evaluateJavascript(code, null); } }); }
     static String q(String s) {
