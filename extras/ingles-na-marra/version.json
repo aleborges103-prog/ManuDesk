@@ -1,11 +1,11 @@
 {
  "app": {
-  "versionCode": 5,
-  "versionName": "2.3",
+  "versionCode": 7,
+  "versionName": "2.4",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarra.apk",
-  "size": 16127788,
-  "sha256": "00d5781f66cc9d39e23c9722252be822b0db8b135bde7dd9685a2c27f858f843",
-  "notes": "Agora o app se atualiza sozinho: avisa quando tem versão nova e baixa pra ti (tu só toca em Instalar). Lições e correções novas chegam sem precisar instalar nada."
+  "size": 16131884,
+  "sha256": "ce9350bbfe42e98fe238b91bb3748b373c123b1d2b592582d7b9017a7c1c3620",
+  "notes": "Versão 2.4: botão de excluir minha conta no Perfil e novidade da casa na tela de lição concluída. O app continua se atualizando sozinho."
  },
  "admin": {
   "versionCode": 7,
@@ -17,12 +17,12 @@
  },
  "web": {
   "app": {
-   "v": 29938401,
+   "v": 29938497,
    "minCode": 5,
    "index": "web-app.json"
   },
   "admin": {
-   "v": 29938401,
+   "v": 29938499,
    "minCode": 7,
    "index": "web-admin.json"
   }

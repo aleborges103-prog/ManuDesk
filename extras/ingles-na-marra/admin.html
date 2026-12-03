@@ -155,6 +155,23 @@ a.btn{text-decoration:none;display:inline-block}
       <div class="row" style="margin-top:10px"><button class="btn" id="btnVidas">Salvar vidas e anúncios</button></div>
     </div>
 
+    <div class="card" id="cardPromo">
+      <h2>🎤 Banner TudoOkê TV</h2>
+      <p style="margin:0 0 10px;color:var(--muted);font-size:14px">Cartão pequeno na tela de "Lição concluída" (o aluno pode esconder no dia com ✕). O app da Google Play usa o texto e o link próprios (página da TV smart, sem APK — o Play não gosta de app que manda baixar APK).</p>
+      <div class="row">
+        <div><label for="pmOn">Banner (APK e web)</label><select id="pmOn"><option value="1">Ligado</option><option value="0">Desligado</option></select></div>
+        <div><label for="pmBtn">Texto do botão</label><input id="pmBtn" maxlength="20"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><div><label for="pmText">Texto</label><input id="pmText" maxlength="200"></div></div>
+      <div class="row" style="margin-top:10px"><div><label for="pmUrl">Link (https://)</label><input id="pmUrl" maxlength="300" autocomplete="off" spellcheck="false"></div></div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="pmPlayOn">Banner no app da Google Play</label><select id="pmPlayOn"><option value="1">Ligado</option><option value="0">Desligado</option></select></div>
+      </div>
+      <div class="row" style="margin-top:10px"><div><label for="pmTextPlay">Texto (Google Play)</label><input id="pmTextPlay" maxlength="200"></div></div>
+      <div class="row" style="margin-top:10px"><div><label for="pmUrlPlay">Link (Google Play) — sem página que mande baixar APK</label><input id="pmUrlPlay" maxlength="300" autocomplete="off" spellcheck="false"></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="btnPromo">Salvar banner</button></div>
+    </div>
+
     <div class="card">
       <h2>🔑 Pix e contato</h2>
       <div class="row">
@@ -233,6 +250,8 @@ async function loadStore() {
     var pc = STORE.pontos_cfg || {}; $('pt1').value = pc.p1 != null ? pc.p1 : 25; $('pt2').value = pc.p2 != null ? pc.p2 : 15; $('pt3').value = pc.p3 != null ? pc.p3 : 5; $('ptMeta').value = pc.meta || 100;
     var lc = STORE.lives_cfg || {}; $('lvMax').value = lc.max || 5; $('lvBase').value = lc.base_min || 30; $('lvStep').value = lc.step_min != null ? lc.step_min : 5;
     $('lvReset').value = lc.reset || 'daily'; $('adOn').value = lc.ads_enabled === false ? '0' : '1'; $('adMax').value = lc.ads_daily_max || 0; $('adUnit').value = lc.ad_unit || ''; adHint();
+    var pm = STORE.promo || {}; $('pmOn').value = pm.on === false ? '0' : '1'; $('pmBtn').value = pm.btn || 'Ver'; $('pmText').value = pm.text || ''; $('pmUrl').value = pm.url || '';
+    $('pmPlayOn').value = pm.play_on === false ? '0' : '1'; $('pmTextPlay').value = pm.text_play || ''; $('pmUrlPlay').value = pm.url_play || '';
     $('sKey').value = STORE.pix_key; $('sName').value = STORE.pix_name; $('sCity').value = STORE.pix_city; $('sWa').value = STORE.whatsapp;
   } catch (e) { fail(e); }
 }
@@ -260,6 +279,15 @@ $('btnVidas').onclick = async function () {
   try {
     await rpc('admin_save_lives', { p_max: n('lvMax'), p_base: n('lvBase'), p_step: n('lvStep'), p_reset: $('lvReset').value, p_ads: $('adOn').value === '1', p_ads_max: Math.max(0, n('adMax') || 0), p_ad_unit: u });
     toast('Vidas e anúncios salvos.'); loadStore();
+  } catch (e) { fail(e); }
+};
+$('btnPromo').onclick = async function () {
+  var v = function (id) { return $(id).value.trim(); }, re = /^https:\/\/[^\s<>"]{3,300}$/;
+  if (!v('pmText') || !v('pmBtn') || !v('pmTextPlay')) { toast('Preenche os textos.'); return; }
+  if (!re.test(v('pmUrl')) || !re.test(v('pmUrlPlay'))) { toast('Link tem que começar com https://'); return; }
+  try {
+    await rpc('admin_save_promo', { p_on: $('pmOn').value === '1', p_text: v('pmText'), p_btn: v('pmBtn'), p_url: v('pmUrl'), p_play_on: $('pmPlayOn').value === '1', p_text_play: v('pmTextPlay'), p_url_play: v('pmUrlPlay') });
+    toast('Banner salvo.'); loadStore();
   } catch (e) { fail(e); }
 };
 $('btnSettings').onclick = async function () {

@@ -3,6 +3,8 @@
 'use strict';
 var C = window.COURSE, CL = window.CLIPS;
 var $ = function (id) { return document.getElementById(id); };
+/* Google Play: sem compra por fora (Pix) dentro do app — política de Pagamentos do Play. Assinatura feita fora continua valendo. */
+var PLAY = !!window.InmPlay;
 var KEY = 'inm_v1', V1KEY = 'inm_v1', MAXH = 5, GOAL = 30;
 var UNIT_COLORS = [['#ff7a1a', '#d9600a'], ['#3a8dde', '#2667a8'], ['#e0559b', '#b13a78'], ['#3dbb5b', '#2b9446'], ['#8e5cf0', '#6a3fc4'], ['#f2a516', '#c47f00'], ['#16b3b3', '#0e8585'], ['#e5484d', '#b8323a']];
 
@@ -249,7 +251,8 @@ function renderHome() {
   $('goalBar').style.width = Math.min(100, dx / GOAL * 100) + '%'; $('goalTxt').textContent = Math.min(dx, 999) + '/' + GOAL + ' XP';
   $('homeSay').textContent = S.set.xing ? pick(HOME_SAYS) : 'Bip-bop. Pronto para estudar?';
   var tb = $('trialBadge'), tl = trialDaysLeft();
-  if (tl > 0) { tb.style.display = ''; tb.innerHTML = '🎁 Teste: <b>' + tl + (tl > 1 ? ' dias' : ' dia') + '</b> de vidas infinitas<button class="btn ok" id="btnTbSub">Assinar</button>'; $('btnTbSub').onclick = function () { openPaywall(false); }; }
+  if (PLAY && (tl > 0 || unlimited() || S.hearts > 0)) tb.style.display = 'none';
+  else if (tl > 0) { tb.style.display = ''; tb.innerHTML = '🎁 Teste: <b>' + tl + (tl > 1 ? ' dias' : ' dia') + '</b> de vidas infinitas<button class="btn ok" id="btnTbSub">Assinar</button>'; $('btnTbSub').onclick = function () { openPaywall(false); }; }
   else if (!unlimited()) { tb.style.display = ''; tb.innerHTML = (S.hearts <= 0 ? '💔 Sem vidas: voltam em <b>' + fmtWait(waitLeftMs()) + '</b>' : '💎 Premium: vidas infinitas e sem anúncios') + '<button class="btn ok" id="btnTbSub">' + (S.hearts <= 0 ? 'Recarregar' : 'Assinar') + '</button>'; $('btnTbSub').onclick = function () { if (noLives()) openHearts(false); else openPaywall(false); }; }
   else tb.style.display = 'none';
   var nx = nextLesson(), off = [0, 56, 80, 56, 0, -56, -80, -56], h = '';
@@ -558,6 +561,7 @@ function paintGh() {
   else b.style.display = 'none';
   $('ghWebNote').style.display = (!window.AndroidAds && LV && LV.ads) ? '' : 'none';
   $('btnGhWait').textContent = '⏳ Esperar ' + fmtWait(left);
+  $('btnGhSub').style.display = PLAY ? 'none' : '';
 }
 function refilled(byAd) {
   clearInterval(ghTimer); paintHearts(); mood('ghRobot', 'smug');
@@ -598,6 +602,21 @@ function finish() {
   $('resXp').textContent = '+' + xp;
   var tot = LS.right + LS.wrong; $('resAcc').textContent = (tot ? Math.round(LS.right / tot * 100) : 100) + '%';
   $('resStreak').textContent = '🔥 ' + S.streak;
+  renderPromo();
+}
+/* ---------- banner da casa (TudoOkê TV) — texto/link/liga-desliga no painel admin (app_settings.promo_*) ---------- */
+var PROMO_DEF = { on: true, text: '🎤 Canta na TV? Conheça o TudoOkê TV — karaokê com nota na TV Box. Teste 3 dias grátis!', btn: 'Ver', url: 'https://v.gd/tudooke',
+  play_on: true, text_play: '🎤 Canta na TV? Conheça o TudoOkê TV — karaokê com nota direto no navegador da sua TV smart.', url_play: 'https://is.gd/tudooke' };
+function renderPromo() {
+  var e = $('promo'); if (!e) return;
+  var st = STORE; if (!st) { try { st = JSON.parse(localStorage.getItem('inm_store')); } catch (x) {} }
+  var P = Object.assign({}, PROMO_DEF, (st && st.promo) || {});
+  var on = PLAY ? (P.on && P.play_on) : P.on, url = PLAY ? P.url_play : P.url, txt = PLAY ? P.text_play : P.text;
+  if (!on || !/^https:\/\//.test(url || '') || localStorage.getItem('inm_promo_hide') === today()) { e.style.display = 'none'; return; }
+  e.innerHTML = '<span>' + esc(txt) + '</span><a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(P.btn || 'Ver') + '</a>' +
+    '<button class="px" aria-label="Esconder hoje">✕</button>';
+  e.querySelector('.px').onclick = function () { localStorage.setItem('inm_promo_hide', today()); e.style.display = 'none'; };
+  e.style.display = '';
 }
 $('btnResOk').onclick = function () { stopRobot(); LS = null; show('home'); renderHome(); scrollToCurrent(); };
 
@@ -719,6 +738,16 @@ $('btnAuth').onclick = async function () {
 };
 $('fPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('btnAuth').click(); } });
 
+/* exclusão da conta pelo próprio aluno (exigência do Google Play). Apaga login, progresso, ligas, pontos, vidas e assinatura. */
+function deleteMyAccount() {
+  ask('Excluir tua conta DE VEZ? Some login, progresso, XP, troféus, pontos e assinatura. Não dá pra desfazer.', function () {
+    setTimeout(function () { ask('Certeza mesmo? Última chance.', async function () {
+      try { await rpc('delete_my_account', { p_confirm: 'EXCLUIR' }); } catch (e) { toast('Não deu pra excluir agora (precisa de internet). Tenta de novo.'); return; }
+      try { localStorage.removeItem(KEY); localStorage.removeItem('inm_store'); } catch (e) {}
+      toast('Conta excluída. Valeu por ter estudado.'); logout();
+    }); }, 300);
+  });
+}
 async function logout() {
   stopRobot(); try { await sb.auth.signOut(); } catch (e) {}
   try { localStorage.removeItem('inm_last_uid'); } catch (e) {}
@@ -827,6 +856,8 @@ function openPay() {
   $('mpSay').textContent = playClip(trial ? 'trialend' : 'pay', 'mpRobot');
   $('mpInfo').textContent = 'Tu continua estudando de graça, agora com ' + MAXH + ' vidas (cada erro gasta 1) e anúncio pra recarregar. Assinando: vidas infinitas e sem anúncios.';
   $('btnMpPay').textContent = trial ? '💎 Assinar agora' : '💎 Renovar agora';
+  $('btnMpPay').style.display = PLAY ? 'none' : '';
+  if (PLAY) $('mpInfo').textContent = 'Tu continua estudando de graça, com ' + MAXH + ' vidas (cada erro gasta 1) e anúncio pra recarregar.';
   if (!S.set.xing) $('mpSay').textContent = 'Seu plano expirou. Você voltou para o modo grátis com vidas.';
 }
 $('btnMpPay').onclick = function () { $('mPay').classList.remove('on'); stopRobot(); openPaywall(false); };
@@ -840,6 +871,7 @@ async function refreshMe() {
 }
 var selPlan = null;
 async function openPaywall(insult) {
+  if (PLAY) { toast(S.set.xing ? 'Sem vida? Espera o relógio ou vê um anúncio, apressado.' : 'Espere as vidas voltarem ou assista a um anúncio.'); return; }
   show('assinar'); $('pixBox').classList.remove('on');
   mood('payRobot', insult ? 'angry' : null);
   $('paySay').textContent = insult ? playClip('paywall', 'payRobot') : (S.set.xing ? 'Cansou de perder vida? Abre a carteira, pão-duro: vidas infinitas e zero anúncio.' : 'Premium: vidas infinitas e sem anúncios. Pague via Pix.');
@@ -954,15 +986,17 @@ function renderPerfil() {
   var h = '<div class="card2"><div class="prof"><div class="ava">' + esc((m.first_name || m.apelido || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b style="font-size:21px">' + esc(m.apelido) + '</b>' + (m.first_name ? '<div>' + esc(m.first_name) + '</div>' : '') + '<div class="muted">' + esc(EMAIL) + '</div><div style="margin-top:4px">' + shield(m.league, 22) + ' Liga ' + lgName(m.league) + '</div></div></div>' +
     '<div class="stats3"><div><b>⚡' + S.xp + '</b>XP total</div><div><b>🔥' + (streakAlive() ? S.streak : 0) + '</b>Sequência</div><div><b>🏆' + tr.length + '</b>Troféus</div></div></div>';
   h += pontosCard() + renderBadges();
-  h += '<div class="card2"><div style="display:flex;align-items:center;gap:10px"><span style="flex:1">' + sub + '</span><button class="btn' + (subActive() ? ' sec' : ' ok') + '" id="btnPfSub" style="flex:none;padding:9px 14px;font-size:13px">' + (subActive() && !trialDaysLeft() ? 'Renovar' : 'Assinar') + '</button></div></div>';
+  h += '<div class="card2"><div style="display:flex;align-items:center;gap:10px"><span style="flex:1">' + sub + '</span><button class="btn' + (subActive() ? ' sec' : ' ok') + '" id="btnPfSub"' + (PLAY ? ' hidden' : '') + ' style="flex:none;padding:9px 14px;font-size:13px">' + (subActive() && !trialDaysLeft() ? 'Renovar' : 'Assinar') + '</button></div></div>';
   h += '<div class="card2"><div class="kind" style="margin-bottom:10px">🏆 Troféus</div>' + (tr.length ? '<div class="tcase">' + tr.map(function (t) {
     var w = String(t.w).split('-'); return '<div class="tro ' + esc(t.m) + '"><i>' + (t.m === 'ouro' ? '🏆' : t.m === 'prata' ? '🥈' : '🥉') + '</i><b>' + t.p + 'º lugar</b><br>' + lgName(t.l) + '<br>sem. ' + w[2] + '/' + w[1] + '</div>';
   }).join('') + '</div>' : '<p class="muted">Nenhum troféu ainda. Tá esperando o quê, seu mula? Termina a semana no top 3.</p>') + '</div>';
   if (m.is_admin && /^https?:/.test(location.protocol)) h += '<a class="btn sec" href="admin.html" style="display:block;text-align:center;text-decoration:none;margin-bottom:12px">🛠️ Painel admin</a>';
   h += '<button class="btn bad" id="btnPfOut" style="width:100%">Sair da conta</button>';
+  if (!m.is_admin) h += '<button class="btn sec" id="btnPfDel" style="width:100%;margin-top:10px;font-size:13px">🗑️ Excluir minha conta</button>';
   $('perfilBody').innerHTML = h;
   $('btnPfSub').onclick = function () { openPaywall(false); };
   $('btnPfOut').onclick = function () { $('btnLogout').onclick(); };
+  if ($('btnPfDel')) $('btnPfDel').onclick = deleteMyAccount;
   refreshMe().then(function () { if ($('perfil').classList.contains('on') && ME && (ME.trophies || []).length !== tr.length) renderPerfil(); });
 }
 
@@ -1474,6 +1508,6 @@ setInterval(function () { // contador de espera ao vivo no mapa (sem redesenhar 
 document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && ONLINE_OK) refreshMe().then(function () { checkExpiry(false); if ($('home').classList.contains('on')) renderHome(); }); });
 if ($('btnUpd')) $('btnUpd').onclick = function () { try { window.AndroidUpdate.check(); toast('Procurando atualização…'); } catch (e) {} };
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__INM = { insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
+window.__INM = { renderPromo: renderPromo, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
 
 })();

@@ -602,6 +602,21 @@ function finish() {
   $('resXp').textContent = '+' + xp;
   var tot = LS.right + LS.wrong; $('resAcc').textContent = (tot ? Math.round(LS.right / tot * 100) : 100) + '%';
   $('resStreak').textContent = '🔥 ' + S.streak;
+  renderPromo();
+}
+/* ---------- banner da casa (TudoOkê TV) — texto/link/liga-desliga no painel admin (app_settings.promo_*) ---------- */
+var PROMO_DEF = { on: true, text: '🎤 Canta na TV? Conheça o TudoOkê TV — karaokê com nota na TV Box. Teste 3 dias grátis!', btn: 'Ver', url: 'https://v.gd/tudooke',
+  play_on: true, text_play: '🎤 Canta na TV? Conheça o TudoOkê TV — karaokê com nota direto no navegador da sua TV smart.', url_play: 'https://is.gd/tudooke' };
+function renderPromo() {
+  var e = $('promo'); if (!e) return;
+  var st = STORE; if (!st) { try { st = JSON.parse(localStorage.getItem('inm_store')); } catch (x) {} }
+  var P = Object.assign({}, PROMO_DEF, (st && st.promo) || {});
+  var on = PLAY ? (P.on && P.play_on) : P.on, url = PLAY ? P.url_play : P.url, txt = PLAY ? P.text_play : P.text;
+  if (!on || !/^https:\/\//.test(url || '') || localStorage.getItem('inm_promo_hide') === today()) { e.style.display = 'none'; return; }
+  e.innerHTML = '<span>' + esc(txt) + '</span><a class="btn" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(P.btn || 'Ver') + '</a>' +
+    '<button class="px" aria-label="Esconder hoje">✕</button>';
+  e.querySelector('.px').onclick = function () { localStorage.setItem('inm_promo_hide', today()); e.style.display = 'none'; };
+  e.style.display = '';
 }
 $('btnResOk').onclick = function () { stopRobot(); LS = null; show('home'); renderHome(); scrollToCurrent(); };
 
@@ -1493,6 +1508,6 @@ setInterval(function () { // contador de espera ao vivo no mapa (sem redesenhar 
 document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && ONLINE_OK) refreshMe().then(function () { checkExpiry(false); if ($('home').classList.contains('on')) renderHome(); }); });
 if ($('btnUpd')) $('btnUpd').onclick = function () { try { window.AndroidUpdate.check(); toast('Procurando atualização…'); } catch (e) {} };
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__INM = { insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
+window.__INM = { renderPromo: renderPromo, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
 
 })();
