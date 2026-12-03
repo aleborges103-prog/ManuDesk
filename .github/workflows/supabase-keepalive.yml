@@ -1,0 +1,61 @@
+# Keeps the free-tier Supabase project for "Ingles na Marra" active
+# (free projects are paused after ~7 days without activity).
+# Runs a real, read-only database query through PostgREST with the PUBLIC anon key.
+# Key source: repo secret SUPABASE_ANON_KEY if it exists; otherwise the anon key
+# already published in extras/ingles-na-marra/config.js (public by design, RLS protects data).
+name: Supabase keepalive (Ingles na Marra)
+
+on:
+  schedule:
+    - cron: '17 12 * * 1,4'   # Mon and Thu 12:17 UTC (09:17 Brasilia)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write   # only to re-enable this workflow (resets GitHub's 60-day inactivity timer)
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: https://eieuwzacnpjddmcgstzz.supabase.co
+      SECRET_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: extras/ingles-na-marra/config.js
+          sparse-checkout-cone-mode: false
+
+      - name: Query the database via PostgREST
+        run: |
+          set -euo pipefail
+          KEY="${SECRET_ANON_KEY:-}"
+          if [ -z "$KEY" ]; then
+            KEY=$(grep -oE "eyJ[A-Za-z0-9_.-]+" extras/ingles-na-marra/config.js | head -n1)
+          fi
+          [ -n "$KEY" ] || { echo "::error::anon key not found"; exit 1; }
+          echo "::add-mask::$KEY"
+          for attempt in 1 2 3; do
+            CODE=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 \
+              -X POST "$SUPABASE_URL/rest/v1/rpc/apelido_disponivel" \
+              -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
+              -H 'Content-Type: application/json' \
+              -d '{"nome":"keepalive_probe_gha"}' || echo 000)
+            echo "attempt $attempt -> HTTP $CODE, body: $(head -c 200 body.txt 2>/dev/null)"
+            if [ "${CODE:0:1}" = "2" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::Supabase did not answer 2xx (last HTTP $CODE). The project may be paused: restore it at https://supabase.com/dashboard/project/eieuwzacnpjddmcgstzz"
+          exit 1
+
+      - name: Keep this scheduled workflow from being auto-disabled
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/supabase-keepalive.yml/enable"
