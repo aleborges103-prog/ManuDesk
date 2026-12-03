@@ -3,13 +3,13 @@
 'use strict';
 var C = window.COURSE, CL = window.CLIPS;
 var $ = function (id) { return document.getElementById(id); };
-var KEY = 'inm_v1', V1KEY = 'inm_v1', MAXH = 5, REGEN_MS = 20 * 60 * 1000, GOAL = 30;
+var KEY = 'inm_v1', V1KEY = 'inm_v1', MAXH = 5, GOAL = 30;
 var UNIT_COLORS = [['#ff7a1a', '#d9600a'], ['#3a8dde', '#2667a8'], ['#e0559b', '#b13a78'], ['#3dbb5b', '#2b9446'], ['#8e5cf0', '#6a3fc4'], ['#f2a516', '#c47f00'], ['#16b3b3', '#0e8585'], ['#e5484d', '#b8323a']];
 
 /* ---------- estado ---------- */
 function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 function yesterday() { var d = new Date(Date.now() - 864e5); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
-function fresh() { return { done: {}, xp: 0, streak: 0, lastDay: '', hearts: MAXH, heartTs: Date.now(), mistakes: {}, daily: { day: today(), xp: 0 }, set: { xing: true, vol: 90, speak: true }, pendXp: 0, noSpeak: 0, fases: {}, badges: {}, faseCk: {} }; }
+function fresh() { return { done: {}, xp: 0, streak: 0, lastDay: '', hearts: MAXH, refillAt: 0, pendLoss: 0, mistakes: {}, daily: { day: today(), xp: 0 }, set: { xing: true, vol: 90, speak: true }, pendXp: 0, noSpeak: 0, fases: {}, badges: {}, faseCk: {} }; }
 var S = fresh();
 function loadState(uid) {
   KEY = 'inm_v2_' + uid;
@@ -18,10 +18,55 @@ function loadState(uid) {
   if (S.set.speak === undefined) S.set.speak = true;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+/* ---------- VIDAS (2.2): o servidor manda (get_me.lives / get_lives / lose_life / ad_refill) ----------
+   grátis: MAXH vidas, cada erro -1; com 0: espera (30 min, +5 a cada nova vez no dia) OU anúncio premiado (APK) OU assinar.
+   assinante: vidas infinitas, sem anúncio. Aqui é só o espelho local (funciona offline e manda os erros depois). */
+var LV = null, lvSkew = 0, lvBusy = false;
+function unlimited() { return subActive(); } // assinante (qualquer plano ativo) = vidas infinitas, sem anúncio
+function srvNow() { return Date.now() + lvSkew; }
+function applyLives(st) {
+  if (!st) return;
+  LV = st; if (st.now) lvSkew = new Date(st.now).getTime() - Date.now();
+  if (st.max) MAXH = st.max;
+  var pend = S.pendLoss || 0;
+  if (st.unlimited) { S.hearts = MAXH; S.refillAt = 0; S.pendLoss = 0; }
+  else { S.hearts = Math.max(0, st.lives - pend); S.refillAt = st.refill_at ? new Date(st.refill_at).getTime() : 0; }
+  if (S.hearts <= 0 && !S.refillAt && LV && !st.unlimited) S.refillAt = srvNow() + (LV.next_wait_min || 30) * 60000;
+  save(); paintHearts();
+}
+function heartsTxt() { return unlimited() ? '∞' : String(S.hearts); }
+function paintHearts() { ['hHearts', 'lHearts', 'fHearts'].forEach(function (id) { var e = $(id); if (e) e.textContent = heartsTxt(); }); }
 function regen() {
-  if (S.hearts >= MAXH) { S.heartTs = Date.now(); return; }
-  var n = Math.floor((Date.now() - S.heartTs) / REGEN_MS);
-  if (n > 0) { S.hearts = Math.min(MAXH, S.hearts + n); S.heartTs += n * REGEN_MS; if (S.hearts >= MAXH) S.heartTs = Date.now(); }
+  if (unlimited()) { S.hearts = MAXH; S.refillAt = 0; return; }
+  if (S.hearts <= 0 && S.refillAt && srvNow() >= S.refillAt) { S.hearts = MAXH; S.refillAt = 0; S.pendLoss = 0; refreshLives(); }
+}
+function noLives() { regen(); return !unlimited() && S.hearts <= 0; }
+function waitLeftMs() { return Math.max(0, (S.refillAt || 0) - srvNow()); }
+function fmtWait(ms) { var t = Math.ceil(ms / 1000), m = Math.floor(t / 60), x = t % 60; return m >= 60 ? Math.floor(m / 60) + 'h' + ('0' + (m % 60)).slice(-2) : m + ':' + ('0' + x).slice(-2); }
+/* um erro: -1 vida (assinante não perde). Devolve true se ainda tem vida. */
+function spendLife() {
+  if (unlimited()) return true;
+  S.hearts = Math.max(0, S.hearts - 1);
+  if (S.hearts <= 0 && !S.refillAt) S.refillAt = srvNow() + ((LV && LV.next_wait_min) || 30) * 60000;
+  S.pendLoss = (S.pendLoss || 0) + 1; save(); paintHearts(); flushLives();
+  return S.hearts > 0;
+}
+async function flushLives() {
+  if (lvBusy || !sb || !UID || !(S.pendLoss > 0)) return;
+  lvBusy = true;
+  try {
+    while (S.pendLoss > 0) {
+      var n = Math.min(5, S.pendLoss);
+      var st = await rpc('lose_life', { p_n: n });
+      S.pendLoss -= n; applyLives(st);
+    }
+  } catch (e) { /* offline: manda depois */ }
+  lvBusy = false;
+}
+async function refreshLives() {
+  if (!sb || !UID) return LV;
+  try { if (S.pendLoss > 0) await flushLives(); var st = await rpc('get_lives'); if (!(S.pendLoss > 0)) applyLives(st); } catch (e) {}
+  return LV;
 }
 function streakAlive() { return S.lastDay === today() || S.lastDay === yesterday(); }
 function addXp(n) { if (S.daily.day !== today()) S.daily = { day: today(), xp: 0 }; S.daily.xp += n; S.xp += n; S.pendXp = (S.pendXp || 0) + n; save(); flushXp(); }
@@ -182,7 +227,7 @@ function playEn(src, slow) {
 var HOME_SAYS = ['E aí, vai estudar ou vai ficar me olhando?', 'Toca na lição que tá piscando, gênio.', 'Cada erro, um xingamento. Bora?', 'Inglês na marra: do jeito que tu merece.', 'Hoje eu tô com o xingamento afiado.'];
 function gIndex(u, l) { var g = 0; for (var i = 0; i < u; i++) g += C[i].lessons.length; return g + l; }
 function isDone(u, l) { return !!S.done[u + '.' + l]; }
-function payLocked(u) { return !subActive(); }
+function payLocked(u) { return false; } // 2.2: grátis com vidas; assinatura = vidas infinitas + sem anúncios
 function unlocked(u, l) {
   if (payLocked(u)) return false;
   if (u === 0 && l === 0) return true;
@@ -199,13 +244,13 @@ function nextLesson() {
 function renderHome() {
   regen(); save();
   $('hStreak').textContent = streakAlive() ? S.streak : 0;
-  $('hXp').textContent = S.xp; $('hHearts').textContent = S.hearts;
+  $('hXp').textContent = S.xp; $('hHearts').textContent = heartsTxt() + (!unlimited() && S.hearts <= 0 && S.refillAt ? ' ⏳' + fmtWait(waitLeftMs()) : '');
   var dx = S.daily.day === today() ? S.daily.xp : 0;
   $('goalBar').style.width = Math.min(100, dx / GOAL * 100) + '%'; $('goalTxt').textContent = Math.min(dx, 999) + '/' + GOAL + ' XP';
   $('homeSay').textContent = S.set.xing ? pick(HOME_SAYS) : 'Bip-bop. Pronto para estudar?';
   var tb = $('trialBadge'), tl = trialDaysLeft();
-  if (tl > 0) { tb.style.display = ''; tb.innerHTML = '🎁 Teste grátis: <b>' + tl + (tl > 1 ? ' dias' : ' dia') + '</b><button class="btn ok" id="btnTbSub">Assinar</button>'; $('btnTbSub').onclick = function () { openPaywall(false); }; }
-  else if (!subActive()) { tb.style.display = ''; tb.innerHTML = '🔒 Lições bloqueadas: ' + (ME && ME.sub && ME.sub.last_plan === 'teste' ? 'teu teste grátis acabou.' : 'assinatura vencida.') + '<button class="btn ok" id="btnTbSub">Assinar</button>'; $('btnTbSub').onclick = function () { openPaywall(true); }; }
+  if (tl > 0) { tb.style.display = ''; tb.innerHTML = '🎁 Teste: <b>' + tl + (tl > 1 ? ' dias' : ' dia') + '</b> de vidas infinitas<button class="btn ok" id="btnTbSub">Assinar</button>'; $('btnTbSub').onclick = function () { openPaywall(false); }; }
+  else if (!unlimited()) { tb.style.display = ''; tb.innerHTML = (S.hearts <= 0 ? '💔 Sem vidas: voltam em <b>' + fmtWait(waitLeftMs()) + '</b>' : '💎 Premium: vidas infinitas e sem anúncios') + '<button class="btn ok" id="btnTbSub">' + (S.hearts <= 0 ? 'Recarregar' : 'Assinar') + '</button>'; $('btnTbSub').onclick = function () { if (noLives()) openHearts(false); else openPaywall(false); }; }
   else tb.style.display = 'none';
   var nx = nextLesson(), off = [0, 56, 80, 56, 0, -56, -80, -56], h = '';
   C.forEach(function (U, u) {
@@ -308,19 +353,19 @@ function genReview() {
 /* ---------- lição ---------- */
 var LS = null; // estado da lição em andamento
 function startLesson(u, l) {
-  regen();
-  if (S.hearts <= 0) { openHearts(false); return; }
-  if (payLocked(u)) { openPaywall(true); return; }
+  if (noLives()) { openHearts(false); return; }
   if (C[u].lessons[l].sp && !SR.supported() && !window.__spNote) { window.__spNote = 1; toast('Exercícios de fala indisponíveis neste navegador (use o Chrome ou o app Android).'); }
   LS = { u: u, l: l, review: false, q: genLesson(itemsOf(u, l), poolFor(u), C[u].lessons[l].sp), pos: 0, right: 0, wrong: 0, xp: 0 };
   LS.total = LS.q.length; beginLesson(C[u].lessons[l].t);
 }
 function startReview() {
+  if (noLives()) { openHearts(false); return; }
   var q = genReview(); if (!q.length) { toast('Sem erros pra revisar. Milagre.'); return; }
   LS = { review: true, q: q, pos: 0, right: 0, wrong: 0, xp: 0, total: q.length }; beginLesson('Revisão de erros');
 }
 function beginLesson(title) {
-  show('lesson'); $('lHearts').textContent = S.hearts; mood('lessonRobot', null);
+  show('lesson'); paintHearts(); mood('lessonRobot', null);
+  if (!unlimited()) refreshLives().then(function () { if (LS && noLives() && !$('sheet').classList.contains('on')) gameOver(); });
   var ft = LS.q[0].type, auto = ft === 'speak' || ft === 'listen_pick' || ft === 'listen_type' || ft === 'mc_en2pt';
   var g = (!auto && Math.random() < 0.6) ? playClip('greet', 'lessonRobot') : (S.set.xing ? 'Lição: ' + title + '. Não me decepciona.' : 'Lição: ' + title + '.');
   $('lessonSay').textContent = g;
@@ -413,7 +458,7 @@ function setupMatch(box, e) {
         setTimeout(function () { a.classList.remove('no'); p.classList.remove('no'); }, 450);
         mood('lessonRobot', 'angry');
         var t = insultClip('lessonRobot', 'insult'); $('lessonSay').textContent = t;
-        if (!penalized) { penalized = true; loseHeart(a.dataset.id); if (S.hearts <= 0) { answered = true; setTimeout(gameOver, 900); } }
+        if (!penalized) { penalized = true; loseHeart(a.dataset.id); if (noLives()) { answered = true; setTimeout(gameOver, 900); } }
       }
     }
   };
@@ -436,9 +481,8 @@ function check() {
   if (res) onCorrect(res === 'typo' ? correctText(e) : null, e.type); else onWrong(e);
 }
 function loseHeart(id) {
-  S.hearts = Math.max(0, S.hearts - 1); if (S.hearts < MAXH && S.heartTs > Date.now() - 1000) S.heartTs = Date.now();
   if (id) S.mistakes[id] = (S.mistakes[id] || 0) + 1;
-  $('lHearts').textContent = S.hearts; LS.wrong++; save();
+  LS.wrong++; spendLife();
 }
 function onCorrect(typoFix, type) {
   LS.right++; LS.xp += 2; progress();
@@ -458,7 +502,7 @@ function onCorrect(typoFix, type) {
 }
 function onWrong(e, heardHtml) {
   loseHeart(e.it.id);
-  if (S.hearts > 0) LS.q.push(Object.assign({}, e)); // volta no fim da lição
+  if (unlimited() || S.hearts > 0) LS.q.push(Object.assign({}, e)); // volta no fim da lição
   mood('lessonRobot', 'angry');
   var t = insultClip('lessonRobot', e.type === 'speak' && Math.random() < 0.6 ? 'speakbad' : 'insult');
   $('lessonSay').textContent = t;
@@ -471,8 +515,7 @@ function onWrong(e, heardHtml) {
   $('btnNext').className = 'btn bad'; $('btnCheck').style.display = 'none';
 }
 $('btnNext').onclick = function () {
-  if (S.hearts <= 0 && !LS.review) { gameOver(); return; }
-  if (S.hearts <= 0 && LS.review) { gameOver(); return; }
+  if (noLives()) { gameOver(); return; }
   mood('lessonRobot', null);
   LS.pos++;
   if (LS.pos >= LS.q.length) finish(); else renderEx();
@@ -485,28 +528,65 @@ $('btnQuit').onclick = function () {
 };
 function gameOver() {
   stopRobot();
-  $('ghTitle').textContent = 'Acabaram os corações!';
   openHearts(true);
 }
-function openHearts(fromLesson) {
-  $('mHearts').classList.add('on'); mood('ghRobot', 'angry');
+/* ---- sem vidas: esperar / anúncio premiado (só no APK) / assinar ---- */
+var ghTimer = null, adState = '', adEarned = false;
+function adsOk() { return !!(window.AndroidAds && window.AndroidAds.available && LV && LV.ads && LV.ads_left !== 0); }
+function openHearts(from) {
+  var m = $('mHearts'); m.classList.add('on'); mood('ghRobot', 'angry');
+  if (from !== undefined) m.dataset.from = from === 'fase' ? 'fase' : from ? '1' : '';
+  $('ghTitle').textContent = S.set.xing ? 'Acabaram tuas vidas, ô vacilão!' : 'Acabaram as vidas!';
   var t = playClip('gameover', 'ghRobot');
-  $('ghTxt').textContent = '“' + t + '” — Os corações voltam sozinhos, 1 a cada 20 minutos.';
-  $('btnGhReview').style.display = Object.keys(S.mistakes).length ? '' : 'none';
-  $('mHearts').dataset.from = fromLesson ? '1' : '';
+  $('ghSay').textContent = '“' + t + '”';
+  paintGh(); clearInterval(ghTimer); ghTimer = setInterval(paintGh, 1000);
+  if (adsOk() && adState !== 'loading') { try { window.AndroidAds.preload(LV.ad_unit || ''); } catch (e) {} }
+  refreshLives().then(paintGh);
 }
-$('btnBeg').onclick = function () {
-  S.hearts = MAXH; S.heartTs = Date.now(); save(); mood('ghRobot', 'smug');
-  var t = playClip('refill', 'ghRobot'); $('ghTxt').textContent = '“' + t + '”';
-  setTimeout(function () { $('mHearts').classList.remove('on'); if (FS && $('mHearts').dataset.from === 'fase') { $('fHearts').textContent = S.hearts; FS.i = FS.ck; show('fase'); mood('faseRobot', null); renderScene(); return; } if (LS && $('mHearts').dataset.from) { $('lHearts').textContent = S.hearts; LS.pos++; if (LS.pos >= LS.q.length) finish(); else { mood('lessonRobot', null); renderEx(); } } else { renderHome(); } }, 1600);
-};
-$('btnGhReview').onclick = function () { $('mHearts').classList.remove('on'); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } startReviewForHeart(); };
-$('btnGhHome').onclick = function () { $('mHearts').classList.remove('on'); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } show('home'); renderHome(); scrollToCurrent(); };
-function startReviewForHeart() { var q = genReview(); if (!q.length) { show('home'); renderHome(); return; } LS = { review: true, heartBonus: true, q: q, pos: 0, right: 0, wrong: 0, xp: 0, total: q.length }; if (S.hearts <= 0) S.hearts = 1; beginLesson('Revisão de erros'); }
+function paintGh() {
+  if (!$('mHearts').classList.contains('on')) { clearInterval(ghTimer); return; }
+  regen();
+  if (!noLives()) { refilled(false); return; }
+  var left = waitLeftMs(), fase = $('mHearts').dataset.from === 'fase';
+  $('ghTxt').innerHTML = 'Tuas ' + MAXH + ' vidas voltam em <b class="ghclock">' + fmtWait(left) + '</b>' + (fase ? '<br>A fase volta do 📍 último checkpoint.' : '') +
+    (LV && LV.next_wait_min && LV.outs_today ? '<br><small>Cada vez que zerar hoje, a espera aumenta ' + (LV.step_min || 5) + ' min (próxima: ' + LV.next_wait_min + ' min).</small>' : '');
+  var b = $('btnGhAd');
+  if (adsOk()) { b.style.display = ''; b.disabled = adState === 'loading' || adState === 'showing'; b.textContent = adState === 'loading' ? '⏳ Carregando anúncio…' : adState === 'showing' ? '🎬 Assistindo…' : '🎬 Ver anúncio e ganhar ' + MAXH + ' ❤️ agora'; }
+  else b.style.display = 'none';
+  $('ghWebNote').style.display = (!window.AndroidAds && LV && LV.ads) ? '' : 'none';
+  $('btnGhWait').textContent = '⏳ Esperar ' + fmtWait(left);
+}
+function refilled(byAd) {
+  clearInterval(ghTimer); paintHearts(); mood('ghRobot', 'smug');
+  var t = playClip('refill', 'ghRobot'); $('ghSay').textContent = '“' + t + '”';
+  $('ghTxt').innerHTML = byAd ? '❤️ +' + MAXH + ' vidas! Bora.' : '❤️ Vidas recarregadas!';
+  setTimeout(function () {
+    var m = $('mHearts'); if (!m.classList.contains('on')) return; m.classList.remove('on');
+    if (FS && m.dataset.from === 'fase') { paintHearts(); FS.i = FS.ck; show('fase'); mood('faseRobot', null); renderScene(); return; }
+    if (LS && m.dataset.from) { paintHearts(); if ($('sheet').classList.contains('on')) { LS.pos++; if (LS.pos >= LS.q.length) finish(); else { mood('lessonRobot', null); renderEx(); } } else { mood('lessonRobot', null); renderEx(); } }
+    else { renderHome(); }
+  }, 1500);
+}
+window.__ads = { ev: function (t, info) {
+  if (t === 'loading') adState = 'loading';
+  else if (t === 'loaded') adState = adState === 'showing' ? 'showing' : 'ready';
+  else if (t === 'shown') adState = 'showing';
+  else if (t === 'reward') adEarned = true;
+  else if (t === 'failed') { var pre = /:preload$/.test(info || ''); adState = ''; if (!pre) toast(S.set.xing ? 'O anúncio não veio. Tenta de novo daqui a pouco ou espera, ué.' : 'Anúncio indisponível agora. Tente de novo ou espere.'); }
+  else if (t === 'closed') {
+    adState = ''; var ok = adEarned || info === '1'; adEarned = false;
+    if (ok) rpc('ad_refill').then(function (st) { applyLives(st); refilled(true); }, function (e) { toast('Não consegui confirmar o anúncio: ' + errMsg(e)); refreshLives().then(paintGh); });
+    else toast(S.set.xing ? 'Fechou antes do fim, espertinho. Sem vidas.' : 'Assista até o fim para ganhar as vidas.');
+  }
+  paintGh();
+} };
+$('btnGhAd').onclick = function () { if (!adsOk()) return; stopRobot(); adEarned = false; adState = 'loading'; paintGh(); try { window.AndroidAds.show(LV.ad_unit || ''); } catch (e) { adState = ''; paintGh(); } };
+$('btnGhSub').onclick = function () { $('mHearts').classList.remove('on'); clearInterval(ghTimer); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } openPaywall(false); };
+$('btnGhWait').onclick = $('btnGhHome').onclick = function () { $('mHearts').classList.remove('on'); clearInterval(ghTimer); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } show('home'); renderHome(); scrollToCurrent(); };
 function finish() {
   var perfect = LS.wrong === 0, xp = LS.xp + (LS.review ? 0 : 10) + (perfect && !LS.review ? 5 : 0);
   addXp(xp); markDay();
-  if (!LS.review) S.done[LS.u + '.' + LS.l] = true; else if (S.hearts < MAXH) S.hearts++;
+  if (!LS.review) S.done[LS.u + '.' + LS.l] = true;
   save(); syncProgress();
   show('result'); mood('resRobot', 'smug');
   var t = playClip(perfect && !LS.review ? 'perfect' : 'end', 'resRobot');
@@ -663,7 +743,7 @@ async function onLogin(user, interactive) {
   try {
     var me = await rpc('get_me');
     if (!me) throw { message: 'sem perfil' };
-    ME = me; ONLINE_OK = true; cacheMe();
+    ME = me; ONLINE_OK = true; cacheMe(); if (me.lives) applyLives(me.lives);
     mergeProg(S, me.progress);
     // primeira entrada: traz o progresso da v1 (localStorage) pra conta
     var v1 = null; try { v1 = JSON.parse(localStorage.getItem(V1KEY)); } catch (e) {}
@@ -674,7 +754,7 @@ async function onLogin(user, interactive) {
       localStorage.setItem('inm_v1_migrated', UID);
     }
     S.xp = ME.xp_total + (S.pendXp || 0);
-    save(); syncProgress(); flushXp(); loadStore();
+    save(); syncProgress(); flushXp(); flushLives(); loadStore();
   } catch (e) {
     if (!ME) { if (interactive) throw e; showAuthForm(); $('authErr').textContent = errMsg(e); return; }
     toast('Sem internet: usando o progresso salvo no aparelho.');
@@ -707,7 +787,7 @@ async function flushXp() {
   flushing = false;
   if ($('home').classList.contains('on')) $('hXp').textContent = S.xp;
 }
-window.addEventListener('online', function () { flushXp(); syncProgress(); });
+window.addEventListener('online', function () { flushXp(); flushLives(); syncProgress(); });
 
 function enterApp(interactive) {
   $('authLoading').style.display = 'none';
@@ -732,15 +812,18 @@ function checkExpiry(onOpen) {
   if (!ME || !ME.sub) return;
   var wasActive = !!ME.sub.active, nowActive = subActive();
   if (wasActive && !nowActive) { ME.sub.active = false; cacheMe(); if ($('home').classList.contains('on')) renderHome(); }
-  if (ME.sub.had && !nowActive && (onOpen ? !payShown : wasActive)) openPay();
+  var seenK = 'inm_paygone_' + UID;
+  if (nowActive) { try { localStorage.removeItem(seenK); } catch (e) {} return; }
+  if (ME.sub.had && (onOpen ? !payShown && !localStorage.getItem(seenK) : wasActive)) { try { localStorage.setItem(seenK, '1'); } catch (e) {} openPay(); }
 }
 function openPay() {
   payShown = true; $('mPay').classList.add('on'); mood('mpRobot', 'angry');
   var trial = ME && ME.sub && ME.sub.last_plan === 'teste';
-  $('mpTitle').textContent = trial ? 'Teu teste grátis acabou!' : 'Tua assinatura venceu!';
+  $('mpTitle').textContent = trial ? 'Teu teste acabou!' : 'Tua assinatura venceu!';
   $('mpSay').textContent = playClip(trial ? 'trialend' : 'pay', 'mpRobot');
-  $('btnMpPay').textContent = trial ? '💳 Assinar agora' : '💳 Renovar agora';
-  if (!S.set.xing) $('mpSay').textContent = 'Seu acesso expirou. Assine para liberar as lições.';
+  $('mpInfo').textContent = 'Tu continua estudando de graça, agora com ' + MAXH + ' vidas (cada erro gasta 1) e anúncio pra recarregar. Assinando: vidas infinitas e sem anúncios.';
+  $('btnMpPay').textContent = trial ? '💎 Assinar agora' : '💎 Renovar agora';
+  if (!S.set.xing) $('mpSay').textContent = 'Seu plano expirou. Você voltou para o modo grátis com vidas.';
 }
 $('btnMpPay').onclick = function () { $('mPay').classList.remove('on'); stopRobot(); openPaywall(false); };
 $('btnMpLater').onclick = function () { $('mPay').classList.remove('on'); stopRobot(); };
@@ -748,25 +831,26 @@ async function loadStore() { try { STORE = await rpc('get_store'); localStorage.
 async function refreshMe() {
   var was = subActive();
   try { var me = await rpc('get_me'); if (me) { ME = me; cacheMe(); } } catch (e) {}
+  if (ME && ME.lives) applyLives(ME.lives);
   if (was && !subActive()) { if ($('home').classList.contains('on')) renderHome(); if (!$('lesson').classList.contains('on')) openPay(); }
 }
 var selPlan = null;
 async function openPaywall(insult) {
   show('assinar'); $('pixBox').classList.remove('on');
   mood('payRobot', insult ? 'angry' : null);
-  $('paySay').textContent = insult ? playClip('paywall', 'payRobot') : (S.set.xing ? 'Abre a carteira, seu pão-duro. Paga no Pix e manda o comprovante.' : 'Escolha um plano e pague via Pix.');
-  if (!S.set.xing && insult) $('paySay').textContent = 'Conteúdo para assinantes. Escolha um plano.';
+  $('paySay').textContent = insult ? playClip('paywall', 'payRobot') : (S.set.xing ? 'Cansou de perder vida? Abre a carteira, pão-duro: vidas infinitas e zero anúncio.' : 'Premium: vidas infinitas e sem anúncios. Pague via Pix.');
+  if (!S.set.xing && insult) $('paySay').textContent = 'Premium: vidas infinitas e sem anúncios.';
   renderPlans();
   await Promise.all([loadStore(), refreshMe()]);
   renderPlans();
 }
 function renderPlans() {
   var st = $('subStatus');
-  st.innerHTML = trialDaysLeft() ? '<div class="subok">🎁 Teste grátis: ' + trialDaysLeft() + ' dia(s) restante(s), até <b>' + fmtDate(ME.sub.expires_at) + '</b>. Assinando agora, o plano começa quando o teste acabar.</div>' : subActive() ? '<div class="subok">✅ Assinante' + (ME.sub.plan ? ' (' + esc(ME.sub.plan) + ')' : '') + ' até <b>' + fmtDate(ME.sub.expires_at) + '</b>. Pode renovar antes: o tempo soma.</div>' : (ME && ME.sub && ME.sub.had ? '<div class="subok" style="background:#fdecec;border-color:#f3b9bc;color:var(--bad2)">⛔ ' + (ME.sub.last_plan === 'teste' ? 'Teu teste grátis acabou' : 'Tua assinatura venceu') + '. As lições ficam bloqueadas até tu assinar (a liga continua aberta).</div>' : '');
+  st.innerHTML = trialDaysLeft() ? '<div class="subok">🎁 Teste: ' + trialDaysLeft() + ' dia(s) de vidas infinitas, até <b>' + fmtDate(ME.sub.expires_at) + '</b>. Assinando agora, o plano começa quando o teste acabar.</div>' : subActive() ? '<div class="subok">✅ Premium' + (ME.sub.plan ? ' (' + esc(ME.sub.plan) + ')' : '') + ' até <b>' + fmtDate(ME.sub.expires_at) + '</b>: vidas infinitas, sem anúncios. Pode renovar antes: o tempo soma.</div>' : '<div class="subok" style="background:#fff4dc;border-color:#f6d58b;color:#8a5a00">❤️ Tu tá no modo grátis: ' + MAXH + ' vidas, cada erro gasta 1. Zerou: espera ou vê um anúncio. <b>Premium = vidas infinitas e sem anúncios.</b></div>';
   if (!STORE) { $('plans').innerHTML = '<div class="muted">Carregando planos… (precisa de internet)</div>'; return; }
   $('plans').innerHTML = STORE.plans.map(function (p) {
     var pm = p.price > 0 && p.months > 1 ? '<small>' + money(p.price / p.months) + '/mês</small>' : '';
-    return '<button class="plan' + (selPlan === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><div><b>' + esc(p.name) + '</b><small>' + p.months + (p.months > 1 ? ' meses' : ' mês') + ' de acesso total</small></div><div class="pr">' + (p.price > 0 ? money(p.price) : 'a definir') + '<br>' + pm + '</div></button>';
+    return '<button class="plan' + (selPlan === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><div><b>' + esc(p.name) + '</b><small>' + p.months + (p.months > 1 ? ' meses' : ' mês') + ' · vidas ∞ · sem anúncios</small></div><div class="pr">' + (p.price > 0 ? money(p.price) : 'a definir') + '<br>' + pm + '</div></button>';
   }).join('');
   $('plans').querySelectorAll('.plan').forEach(function (b) { b.onclick = function () { selPlan = b.dataset.id; renderPlans(); renderPix(); setTimeout(function () { $('pixBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); }; });
   if (selPlan) renderPix();
@@ -798,7 +882,7 @@ function renderPix() {
     '<div class="muted">Pix copia e cola</div>' +
     '<div class="copyrow"><code id="pixCode">' + esc(code) + '</code><button class="btn sec" data-copy="pixCode">Copiar</button></div>' +
     (p.price > 0 ? '' : '<p class="muted">Preço ainda não definido: combine o valor pelo WhatsApp.</p>') +
-    '<ol class="muted" style="padding-left:18px;line-height:1.5"><li>Pague o Pix no app do teu banco.</li><li>Mande o comprovante' + (wa ? ' no WhatsApp' : '') + ' com teu apelido (<b>' + esc(nick) + '</b>).</li><li>Assim que confirmarem, as lições liberam sozinhas.</li></ol>' +
+    '<ol class="muted" style="padding-left:18px;line-height:1.5"><li>Pague o Pix no app do teu banco.</li><li>Mande o comprovante' + (wa ? ' no WhatsApp' : '') + ' com teu apelido (<b>' + esc(nick) + '</b>).</li><li>Assim que confirmarem, as vidas infinitas liberam sozinhas (sem anúncios).</li></ol>' +
     (wa ? '<a class="btn wa" style="display:block;text-align:center;text-decoration:none;margin-top:8px" href="' + esc(wa) + '" target="_blank" rel="noopener" id="btnWa">📲 Enviar comprovante no WhatsApp</a>' : '') +
     '<button class="btn sec" id="btnCheckSub" style="width:100%;margin-top:12px">🔄 Já paguei, verificar</button>';
   box.querySelectorAll('[data-copy]').forEach(function (b) { b.onclick = function () { copyText($(b.dataset.copy).textContent); }; });
@@ -862,7 +946,7 @@ function tickCd() {
 /* ---------- perfil ---------- */
 function renderPerfil() {
   var m = ME || { apelido: '?', league: 0, trophies: [] }, tr = (m.trophies || []).slice().reverse();
-  var sub = trialDaysLeft() ? '🎁 Teste grátis até ' + fmtDate(m.sub.expires_at) + ' (' + trialDaysLeft() + ' dia(s))' : subActive() ? '✅ Assinante até ' + fmtDate(m.sub.expires_at) : (m.sub && m.sub.last_plan === 'teste' ? '⛔ Teste grátis acabou' : '⛔ Assinatura vencida');
+  var sub = trialDaysLeft() ? '🎁 Teste (vidas ∞) até ' + fmtDate(m.sub.expires_at) + ' (' + trialDaysLeft() + ' dia(s))' : subActive() ? '💎 Premium até ' + fmtDate(m.sub.expires_at) + ' · vidas ∞' : '❤️ Grátis com ' + MAXH + ' vidas';
   var h = '<div class="card2"><div class="prof"><div class="ava">' + esc((m.first_name || m.apelido || '?').charAt(0).toUpperCase()) + '</div><div style="min-width:0"><b style="font-size:21px">' + esc(m.apelido) + '</b>' + (m.first_name ? '<div>' + esc(m.first_name) + '</div>' : '') + '<div class="muted">' + esc(EMAIL) + '</div><div style="margin-top:4px">' + shield(m.league, 22) + ' Liga ' + lgName(m.league) + '</div></div></div>' +
     '<div class="stats3"><div><b>⚡' + S.xp + '</b>XP total</div><div><b>🔥' + (streakAlive() ? S.streak : 0) + '</b>Sequência</div><div><b>🏆' + tr.length + '</b>Troféus</div></div></div>';
   h += pontosCard() + renderBadges();
@@ -1032,14 +1116,12 @@ var FASE_XP = 50, FASE_PERFECT = 10, FASE_REPLAY = 10;
 
 function startFase(u) {
   var F = faseOf(u); if (!F) return;
-  regen();
-  if (payLocked(u)) { openPaywall(true); return; }
   if (!faseUnlocked(u)) { toast(S.set.xing ? 'Termina as 5 lições primeiro, apressadinho.' : 'Fase bloqueada.'); return; }
-  if (S.hearts <= 0) { openHearts(false); return; }
+  if (noLives()) { openHearts(false); return; }
   var ck = (!faseDone(u) && S.faseCk && S.faseCk[u] != null) ? S.faseCk[u] : 0;
   if (ck >= F.scenes.length) ck = 0;
   FS = { u: u, F: F, i: ck, ck: ck, wrong: 0, done: false, replay: faseDone(u) };
-  show('fase'); $('fHearts').textContent = S.hearts;
+  show('fase'); paintHearts();
   $('fStage').style.setProperty('--b1', F.bg[0]); $('fStage').style.setProperty('--b2', F.bg[1]);
   $('fTitle').textContent = F.ic + ' ' + F.t;
   mood('faseRobot', 'smug');
@@ -1101,33 +1183,26 @@ function fRight(say) {
 /* erro numa escolha/frase: perde 1 coração, robô xinga (nome ≈50%), tenta de novo */
 function fWrong(cat) {
   FS.wrong++;
-  S.hearts = Math.max(0, S.hearts - 1); if (S.hearts < MAXH && S.heartTs > Date.now() - 1000) S.heartTs = Date.now();
-  save(); $('fHearts').textContent = S.hearts;
+  spendLife();
   mood('faseRobot', 'angry');
   $('faseSay').textContent = insultClip('faseRobot', cat || 'insult');
-  if (S.hearts <= 0) { fLater(faseGameOver, 1300); return false; }
+  if (noLives()) { fLater(faseGameOver, 1300); return false; }
   return true;
 }
 /* falha de mini-jogo: perde 1 coração e volta pro último checkpoint */
 function fFail(why) {
   fClear(); FS.wrong++;
-  S.hearts = Math.max(0, S.hearts - 1); if (S.hearts < MAXH && S.heartTs > Date.now() - 1000) S.heartTs = Date.now();
-  save(); $('fHearts').textContent = S.hearts;
+  spendLife();
   mood('faseRobot', 'angry');
   var t = insultClip('faseRobot', 'ffail'); $('faseSay').textContent = t;
   var sh = $('fSheet'); sh.className = 'fsheet on bad';
-  sh.innerHTML = '<h3>💥 ' + esc(why || 'Missão fracassada!') + '</h3><div class="sub">“' + esc(t) + '”</div><div>' + (S.hearts > 0 ? 'Voltando pro 📍 checkpoint.' : 'Acabaram os corações.') + '</div>';
-  if (S.hearts <= 0) { fLater(faseGameOver, 1300); return; }
+  sh.innerHTML = '<h3>💥 ' + esc(why || 'Missão fracassada!') + '</h3><div class="sub">“' + esc(t) + '”</div><div>' + (!noLives() ? 'Voltando pro 📍 checkpoint.' : 'Acabaram as vidas.') + '</div>';
+  if (noLives()) { fLater(faseGameOver, 1300); return; }
   fBtn('Tentar de novo', 'bad', function () { FS.i = FS.ck; mood('faseRobot', null); renderScene(); });
 }
 function faseGameOver() {
   fClear(); stopRobot();
-  $('ghTitle').textContent = 'Acabaram os corações!';
-  $('mHearts').classList.add('on'); mood('ghRobot', 'angry');
-  var t = playClip('gameover', 'ghRobot');
-  $('ghTxt').textContent = '“' + t + '” — A fase volta do 📍 último checkpoint. Os corações voltam sozinhos, 1 a cada 20 minutos.';
-  $('btnGhReview').style.display = Object.keys(S.mistakes).length ? '' : 'none';
-  $('mHearts').dataset.from = 'fase';
+  openHearts('fase');
 }
 function optsHtml(opts) { return '<div class="opts">' + opts.map(function (o) { return '<button class="opt" data-v="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + '</div>'; }
 /* pergunta de múltipla escolha: toca e já confere */
@@ -1383,11 +1458,17 @@ function pontosCard() {
 sb && sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && UID) { ME = null; UID = null; showAuthForm(); } });
 setInterval(function () {
   if (!UID) return;
-  if ($('home').classList.contains('on')) { var h = S.hearts; regen(); if (h !== S.hearts) { save(); $('hHearts').textContent = S.hearts; } }
+  if (S.pendLoss > 0) flushLives();
+  if ($('home').classList.contains('on')) { regen(); save(); renderHome(); }
   checkExpiry(false);
 }, 30000);
+setInterval(function () { // contador de espera ao vivo no mapa (sem redesenhar o mapa)
+  if (!UID || unlimited() || !(S.hearts <= 0) || !$('home').classList.contains('on')) return;
+  if (S.refillAt && srvNow() >= S.refillAt) { regen(); save(); renderHome(); return; }
+  var w = fmtWait(waitLeftMs()); $('hHearts').textContent = '0 ⏳' + w; var bb = $('trialBadge').querySelector('b'); if (bb) bb.textContent = w;
+}, 1000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && ONLINE_OK) refreshMe().then(function () { checkExpiry(false); if ($('home').classList.contains('on')) renderHome(); }); });
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__INM = { insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
+window.__INM = { insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
 
 })();

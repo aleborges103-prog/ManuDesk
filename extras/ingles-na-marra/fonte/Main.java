@@ -25,6 +25,18 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.util.ArrayList;
+import android.content.pm.ApplicationInfo;
+import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.LoadAdError;
+import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.OnUserEarnedRewardListener;
+import com.google.android.gms.ads.initialization.InitializationStatus;
+import com.google.android.gms.ads.initialization.OnInitializationCompleteListener;
+import com.google.android.gms.ads.rewarded.RewardItem;
+import com.google.android.gms.ads.rewarded.RewardedAd;
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 
 public class Main extends Activity {
     WebView w;
@@ -33,6 +45,9 @@ public class Main extends Activity {
     Handler ui = new Handler(Looper.getMainLooper());
     String pendingLang = null;
     static final int REQ_MIC = 42;
+    /* ---- AdMob: anúncio premiado (rewarded). IDs: App ID no manifesto (admob.properties), bloco vem do painel ---- */
+    static final String TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917"; // ID de TESTE oficial do Google
+    RewardedAd rewarded; String rewardedUnit = null; boolean adLoading = false, adShowWhenReady = false, adEarned = false, adsInit = false;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -53,6 +68,14 @@ public class Main extends Activity {
         });
         w.setWebChromeClient(new WebChromeClient());
         w.addJavascriptInterface(new Bridge(), "AndroidSpeech");
+        w.addJavascriptInterface(new Ads(), "AndroidAds");
+        try {
+            new Thread(new Runnable() { public void run() {
+                MobileAds.initialize(Main.this, new OnInitializationCompleteListener() {
+                    public void onInitializationComplete(InitializationStatus st) { adsInit = true; }
+                });
+            } }).start();
+        } catch (Throwable t) { }
         // voz pt-BR nativa, grave e rápida (robótica), pra falar nomes que não estão gravados
         tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
             public void onInit(int st) {
@@ -101,6 +124,57 @@ public class Main extends Activity {
                 if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("pix", txt));
             } });
         }
+    }
+
+    /* ponte JS -> anúncio premiado. JS recebe window.__ads.ev(tipo, info): loading|loaded|failed|shown|reward|closed */
+    String defaultUnit() {
+        try {
+            ApplicationInfo ai = getPackageManager().getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA);
+            String u = ai.metaData != null ? ai.metaData.getString("inm.admob.rewarded_default") : null;
+            if (u != null && u.startsWith("ca-app-pub-")) return u;
+        } catch (Exception e) { }
+        return TEST_REWARDED;
+    }
+    String unitOr(String u) { return (u != null && u.trim().startsWith("ca-app-pub-")) ? u.trim() : defaultUnit(); }
+    void adEv(String t, String info) { js("window.__ads&&__ads.ev(" + q(t) + "," + q(info == null ? "" : info) + ")"); }
+    void loadAd(String unit) {
+        String u = unitOr(unit);
+        if (rewarded != null && u.equals(rewardedUnit)) { adEv("loaded", ""); if (adShowWhenReady) showAd(); return; }
+        if (adLoading) return;
+        adLoading = true; rewardedUnit = u; adEv("loading", u.equals(TEST_REWARDED) ? "test" : "real");
+        RewardedAd.load(this, u, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+            @Override public void onAdLoaded(RewardedAd ad) {
+                adLoading = false; rewarded = ad; adEv("loaded", "");
+                if (adShowWhenReady) showAd();
+            }
+            @Override public void onAdFailedToLoad(LoadAdError e) {
+                adLoading = false; rewarded = null; boolean was = adShowWhenReady; adShowWhenReady = false;
+                adEv("failed", e.getCode() + ":" + e.getMessage() + (was ? "" : ":preload"));
+            }
+        });
+    }
+    void showAd() {
+        if (rewarded == null) { adShowWhenReady = true; loadAd(rewardedUnit); return; }
+        adShowWhenReady = false; adEarned = false;
+        final RewardedAd ad = rewarded; rewarded = null;
+        ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+            @Override public void onAdShowedFullScreenContent() { adEv("shown", ""); }
+            @Override public void onAdFailedToShowFullScreenContent(AdError e) { adEv("failed", e.getCode() + ":" + e.getMessage()); }
+            @Override public void onAdDismissedFullScreenContent() { adEv("closed", adEarned ? "1" : "0"); }
+        });
+        ad.show(this, new OnUserEarnedRewardListener() {
+            @Override public void onUserEarnedReward(RewardItem r) { adEarned = true; adEv("reward", r.getAmount() + " " + r.getType()); }
+        });
+    }
+    class Ads {
+        @JavascriptInterface public boolean available() { return true; }
+        @JavascriptInterface public boolean isTestUnit(String unit) { return unitOr(unit).equals(TEST_REWARDED); }
+        @JavascriptInterface public void preload(final String unit) { ui.post(new Runnable() { public void run() { adShowWhenReady = false; loadAd(unit); } }); }
+        @JavascriptInterface public void show(final String unit) { ui.post(new Runnable() { public void run() {
+            String u = unitOr(unit);
+            if (rewarded != null && u.equals(rewardedUnit)) showAd();
+            else { rewarded = null; adShowWhenReady = true; rewardedUnit = u; loadAd(u); }
+        } }); }
     }
 
     void startListening(String lang) {

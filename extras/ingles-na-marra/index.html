@@ -237,6 +237,7 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 @keyframes recp{0%,100%{box-shadow:0 7px 0 var(--bad2),0 0 0 0 rgba(229,72,77,.5)}50%{box-shadow:0 7px 0 var(--bad2),0 0 0 18px rgba(229,72,77,0)}}
 .big{font-size:64px;line-height:1}
 .trial{margin:8px 16px 0;background:#fff4dc;border:2px solid #f6d58b;border-radius:16px;padding:8px 10px 8px 12px;font-size:14px;display:flex;align-items:center;gap:10px;color:#8a5a00}
+.ghclock{font-size:22px;color:var(--bad2,#c0392b)}
 .trial .btn{flex:none;margin-left:auto;padding:7px 12px;font-size:12px}
 .loading{flex:1;display:grid;place-items:center;color:var(--muted)}
 
@@ -363,7 +364,7 @@ input[type=range]{width:150px;accent-color:var(--pri)}
       <div class="brand"><img src="icon-192.png" alt="" style="width:30px;height:30px;border-radius:9px"><span class="bt">Inglês na Marra</span></div>
       <div class="stat fire" title="Sequência de dias">🔥<span id="hStreak">0</span></div>
       <div class="stat xp" title="XP">⚡<span id="hXp">0</span></div>
-      <div class="stat hp" title="Corações">❤️<span id="hHearts">5</span></div>
+      <div class="stat hp" title="Vidas">❤️<span id="hHearts">5</span></div>
       <button class="iconbtn" id="btnSettings" aria-label="Configurações">⚙️</button>
     </div>
     <div class="scroll" id="homeScroll">
@@ -491,15 +492,18 @@ input[type=range]{width:150px;accent-color:var(--pri)}
   <button class="btn" id="btnCloseSet" style="width:100%">Fechar</button>
 </div></div>
 
-<!-- SEM CORAÇÕES -->
+<!-- SEM VIDAS (2.2): esperar / anúncio premiado (APK) / assinar -->
 <div class="modal" id="mHearts"><div class="card" style="text-align:center">
-  <div class="rb" id="ghRobot" style="width:140px;margin:0 auto"></div>
-  <h3 id="ghTitle">Acabaram os corações!</h3>
-  <p class="muted" id="ghTxt">Os corações voltam sozinhos (1 a cada 20 minutos).</p>
-  <div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
-    <button class="btn ok" id="btnBeg">🙏 Implorar pro robô</button>
-    <button class="btn sec" id="btnGhReview">🔁 Revisar erros (+1 ❤️)</button>
-    <button class="btn sec" id="btnGhHome">Voltar pro mapa</button>
+  <div class="rb" id="ghRobot" style="width:130px;margin:0 auto"></div>
+  <h3 id="ghTitle">Acabaram as vidas!</h3>
+  <p class="muted" id="ghSay" style="margin:0 0 6px"></p>
+  <p id="ghTxt" style="margin:0 0 4px"></p>
+  <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+    <button class="btn ok" id="btnGhAd" style="display:none">🎬 Ver anúncio e ganhar 5 ❤️ agora</button>
+    <p class="muted" id="ghWebNote" style="display:none;margin:0;font-size:13px">📱 No app Android dá pra ver um anúncio e recarregar na hora.</p>
+    <button class="btn" id="btnGhSub" style="background:linear-gradient(180deg,#8e5cf0,#6a3fc4);color:#fff;box-shadow:0 5px 0 #4c2a93">💎 Assinar: vidas infinitas e sem anúncios</button>
+    <button class="btn sec" id="btnGhWait">⏳ Esperar</button>
+    <button class="btn sec" id="btnGhHome" style="display:none">Voltar pro mapa</button>
   </div>
 </div></div>
 
@@ -524,9 +528,10 @@ input[type=range]{width:150px;accent-color:var(--pri)}
   <div class="rb" id="mpRobot" style="width:140px;margin:0 auto"></div>
   <h3 id="mpTitle">Tua assinatura venceu!</h3>
   <p class="bubble" id="mpSay" style="text-align:left"></p>
+  <p class="muted" id="mpInfo" style="font-size:14px"></p>
   <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
-    <button class="btn ok" id="btnMpPay">💳 Renovar agora</button>
-    <button class="btn sec" id="btnMpLater">Depois (a liga continua aberta)</button>
+    <button class="btn ok" id="btnMpPay">💎 Renovar agora</button>
+    <button class="btn sec" id="btnMpLater">Continuar grátis (com vidas)</button>
   </div>
 </div></div>
 <!-- MÊS GRÁTIS (pontos da liga) -->

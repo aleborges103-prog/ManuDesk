@@ -7,7 +7,7 @@
 var W0 = 1080, H0 = 1920;
 var OR = '#ff7a1a', OR2 = '#d9600a', INK = '#2b2f38', YEL = '#ffd640', WHITE = '#ffffff', GREEN = '#2b9446', RED = '#e5484d';
 var DOTS = [[257.002, 1044.92, 18.879, 0.442, 3.93], [70.771, 25.283, 30.099, 0.304, 1.472], [1075.296, 902.906, 30.075, 0.391, 4.013], [162.666, 1218.932, 30.833, 0.409, 4.655], [725.124, 122.94, 28.198, 0.436, 1.892], [33.493, 1661.812, 21.346, 0.488, 5.519], [771.26, 1768.509, 19.479, 0.52, 2.792], [1010.434, 1687.424, 12.339, 0.254, 1.363], [1042.719, 837.431, 25.04, 0.32, 3.185], [416.736, 673.748, 24.042, 0.434, 5.678], [736.541, 1783.576, 30.554, 0.596, 4.216], [176.148, 1652.424, 33.151, 0.562, 3.574], [770.922, 405.36, 29.959, 0.429, 1.79], [68.537, 1639.57, 33.755, 0.235, 5.028], [443.299, 289.47, 17.053, 0.508, 5.481], [47.725, 1179.902, 11.079, 0.487, 2.078]];
-var DEF_LINKS = { apk: 'is.gd/inglesnamarraapk', web: 'is.gd/inglesnamarrav3' };
+var DEF_LINKS = { apk: 'is.gd/inglesnamarraapk', web: 'is.gd/inglesnamarrav4' };
 var PLAN_CLIP = { mensal: 'p_mensal', semestral: 'p_semestral', anual: 'p_anual' };
 
 /* ---------------------------------------------------------------- utilidades */
@@ -215,7 +215,7 @@ function drawEnd(ctx, u, T, S, links) {
   background(ctx, T);
   if (u < S.cta) {
     var outK = easeIn(clamp((u - (S.cta - 0.25)) / 0.25)), dx = -W0 * 1.1 * outK;
-    linesPop(ctx, ['DEPOIS DO TESTE,', 'É SÓ *ASSINAR:*'], W0 / 2 + dx, 80, u, 0.1, null, 122);
+    linesPop(ctx, ['VIDAS INFINITAS', 'E *SEM ANÚNCIOS:*'], W0 / 2 + dx, 80, u, 0.1, null, 122);
     var gap = n >= 4 ? 232 : 262, y0 = n >= 4 ? 520 : 600;
     for (var i = 0; i < n; i++) {
       var st = S.cards[i] - 0.06, k = clamp((u - st) / 0.32); if (k <= 0) continue;
@@ -234,7 +234,7 @@ function drawEnd(ctx, u, T, S, links) {
   if (ic2) putCenter(ctx, ic2, W0 / 2, 330 + Math.sin(v * 3) * 10, back(clamp(v / 0.4)), 0);
   pop(ctx, captionImg('INGLÊS NA *MARRA*', 140), W0 / 2, 610, v, 0.15);
   pop(ctx, captionImg('o app de inglês que te xinga', 56, { font: 'mont', stroke: 6 }), W0 / 2, 730, v, 0.3);
-  pop(ctx, captionImg('[e:🎁] *7 DIAS GRÁTIS*', 80, { stroke: 9 }), W0 / 2, 840, v, 0.45, null, -3 + Math.sin(v * 5) * 1.5);
+  pop(ctx, captionImg('[e:🎁] *GRÁTIS COM VIDAS*', 80, { stroke: 9 }), W0 / 2, 840, v, 0.45, null, -3 + Math.sin(v * 5) * 1.5);
   pop(ctx, linkCard('ANDROID', links.apk), W0 / 2, 1060, v, 0.6);
   pop(ctx, linkCard('IPHONE / PC', links.web), W0 / 2, 1310, v, 0.75);
   pop(ctx, captionImg('BAIXA *AGORA!* [e:👆]', 96), W0 / 2, 1520, v, 0.95);

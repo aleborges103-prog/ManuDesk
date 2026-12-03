@@ -227,7 +227,7 @@ def s_cadastro(f, u, D, T):
     cx = PCX + out_x(u, D); place_phone(f, phone(c), cx, cy)
     tap(f, *scr2frame(412, 1290, cx, cy), (u - tp) / 0.35)
     if u > tp + 0.45: x, y = scr2frame(412, 537, cx, cy); highlight(f, x, y, 300, 40, u, tp + 0.45)
-    cap(f, ['BAIXA E CRIA A CONTA:', '*7 DIAS GRÁTIS!* [e:🎁]'], u, 0.1, D, size=124)
+    cap(f, ['BAIXA E CRIA A CONTA:', '*É DE GRAÇA!* [e:🎁]'], u, 0.1, D, size=124)
 def s_licoes(f, u, D, T):
     sc = SC['licoes']; a, b = sc['sw1'], sc['sw2']; cy = phone_in(u)
     c = content_swap('b-home', 'x-listen_pick', (u - a) / 0.3) if u < b else content_swap('x-listen_pick', 'x-match', (u - b) / 0.3)

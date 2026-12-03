@@ -5,7 +5,7 @@ import edge_tts
 VOICE = 'pt-BR-AntonioNeural'; RATE = '+20%'; PITCH = '+4Hz'
 NAR = [
  ('n1', 'Como funciona o Inglês na Marra? Olha só!'),
- ('n2', 'Baixa o app e cria tua conta: são sete dias grátis!'),
+ ('n2', 'Baixa o app e cria tua conta: é de graça!'),
  ('n3', 'Aí é fazer as lições, com áudio em inglês de verdade.'),
  ('n4', 'Mas se tu errar...'),
  ('n5', 'Isso: o robô te xinga pelo teu nome!'),
@@ -21,7 +21,7 @@ HE = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seisc
 def w(n):
     if n < 20: return U[n]
     t, u = divmod(n, 10); return T[t] + ('' if u == 0 else ' e ' + U[u])
-VOX = [('e_intro', 'Depois do teste, é só assinar:'), ('p_mensal', 'Mensal:'), ('p_semestral', 'Semestral:'), ('p_anual', 'Anual:'),
+VOX = [('e_intro', 'Quer vidas infinitas e sem anúncios? Assina:'), ('p_mensal', 'Mensal:'), ('p_semestral', 'Semestral:'), ('p_anual', 'Anual:'),
        ('e_pix', 'Tudo no Pix!'), ('e_cta', 'Baixa agora: o link tá na tela!'), ('gratis', 'grátis!'), ('e_tela', 'confere o preço na tela.')]
 for n in range(1, 100):
     VOX.append(('r%d' % n, 'um real' if n == 1 else w(n) + ' reais'))

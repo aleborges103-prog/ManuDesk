@@ -12,7 +12,9 @@ USER = {'id': UID, 'aud': 'authenticated', 'role': 'authenticated', 'email': 'jo
 SESSION = {'access_token': JWT, 'token_type': 'bearer', 'expires_in': 86400 * 30, 'expires_at': int(NOW) + 86400 * 30, 'refresh_token': 'rt', 'user': USER}
 ME = {'id': UID, 'apelido': 'joaozinho', 'first_name': 'João', 'xp_total': 240, 'v1_claimed': True, 'league': 0, 'trophies': [], 'last_result': None, 'is_admin': False,
       'progress': None, 'streak': 3, 'pontos': 75, 'pontos_cfg': {'p1': 25, 'p2': 15, 'p3': 5, 'meta': 100},
-      'sub': {'active': True, 'plan': 'teste', 'expires_at': iso(NOW + 7 * 86400 - 3600), 'had': True, 'last_plan': 'teste'}}
+      'sub': {'active': False, 'plan': None, 'expires_at': None, 'had': False, 'last_plan': None}}
+LIVES = {'unlimited': False, 'lives': 5, 'max': 5, 'refill_at': None, 'outs_today': 0, 'wait_min': None, 'next_wait_min': 30, 'base_min': 30, 'step_min': 5, 'reset': 'daily', 'ads': True, 'ad_unit': '', 'ads_left': None, 'now': iso(NOW)}
+ME['lives'] = LIVES  # 2.2: grátis com vidas (sem teste de 7 dias)
 STORE = {'plans': [{'id': 'mensal', 'name': 'Mensal', 'months': 1, 'price': 9.90}, {'id': 'semestral', 'name': 'Semestral', 'months': 6, 'price': 49.90}, {'id': 'anual', 'name': 'Anual', 'months': 12, 'price': 89.90}],
          'pix_key': '', 'pix_name': '', 'pix_city': 'Manaus', 'whatsapp': ''}
 LEAGUE = {'league': 0, 'now': iso(NOW), 'ends_at': iso(NOW + 2 * 86400 + 7 * 3600 + 1234), 'rows': [
@@ -30,6 +32,9 @@ async def sb_route(route):
         fn = m.group(1)
         if fn == 'get_me': return await js(ME)
         if fn == 'get_store': return await js(STORE)
+        if fn == 'get_lives': return await js(dict(LIVES, now=iso(time.time())))
+        if fn == 'lose_life':
+            LIVES['lives'] = max(1, LIVES['lives'] - 1); return await js(dict(LIVES, now=iso(time.time())))
         if fn == 'get_league': return await js(LEAGUE)
         if fn == 'add_xp':
             a = json.loads(rq.post_data or '{}').get('amount', 0); ME['xp_total'] += a

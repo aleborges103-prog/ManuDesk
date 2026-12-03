@@ -84,7 +84,7 @@ a.btn{text-decoration:none;display:inline-block}
   <div id="vPanel" style="display:none">
     <div class="card inv" id="cInvite">
       <h2>📣 Convidar alunos</h2>
-      <p style="color:var(--muted);font-size:13px;font-weight:600;margin:-4px 0 10px">Mande o link pra quem quer aprender: a pessoa baixa, cadastra e ganha 7 dias grátis.</p>
+      <p style="color:var(--muted);font-size:13px;font-weight:600;margin:-4px 0 10px">Mande o link pra quem quer aprender: a pessoa baixa, cadastra e já usa de graça (com vidas). Premium: vidas infinitas e sem anúncios.</p>
       <div class="lk"><span class="who">📱 Android (app)</span><input id="iApk" readonly><button class="btn sec sm" data-copy="iApk">Copiar</button></div>
       <div class="lk"><span class="who">🍎 iPhone / PC (site)</span><input id="iWeb" readonly><button class="btn sec sm" data-copy="iWeb">Copiar</button></div>
       <label for="iMsg" style="margin-top:6px">Mensagem pronta (pode editar antes de mandar)</label>
@@ -135,6 +135,26 @@ a.btn{text-decoration:none;display:inline-block}
       <div class="row" style="margin-top:10px"><button class="btn" id="btnPontos">Salvar pontos</button></div>
     </div>
 
+    <div class="card" id="cardVidas">
+      <h2>❤️ Vidas e anúncios</h2>
+      <p style="margin:0 0 10px;color:var(--muted);font-size:14px">Grátis: cada erro gasta 1 vida. Zerou: espera (base + aumento a cada nova vez no dia) ou vê um anúncio premiado no app Android (volta tudo na hora) ou assina. Assinantes: vidas infinitas e sem anúncios.</p>
+      <div class="row">
+        <div><label for="lvMax">❤️ Vidas</label><input id="lvMax" type="number" min="1" max="50" step="1" inputmode="numeric"></div>
+        <div><label for="lvBase">⏳ Espera base (min)</label><input id="lvBase" type="number" min="1" max="1440" step="1" inputmode="numeric"></div>
+        <div><label for="lvStep">➕ Aumento por vez (min)</label><input id="lvStep" type="number" min="0" max="1440" step="1" inputmode="numeric"></div>
+        <div><label for="lvReset">🔄 Aumento zera (meia-noite Manaus)</label><select id="lvReset"><option value="daily">Todo dia</option><option value="never">Nunca</option></select></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="adOn">🎬 Anúncio premiado</label><select id="adOn"><option value="1">Ligado</option><option value="0">Desligado</option></select></div>
+        <div><label for="adMax">Máx. anúncios por aluno/dia (0 = sem limite)</label><input id="adMax" type="number" min="0" max="1000" step="1" inputmode="numeric"></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="adUnit">ID do bloco de anúncio premiado (AdMob) — vazio = anúncio de TESTE do Google</label><input id="adUnit" placeholder="ca-app-pub-0000000000000000/0000000000" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <p id="adHint" style="margin:8px 0 0;font-size:13px;font-weight:700"></p>
+      <div class="row" style="margin-top:10px"><button class="btn" id="btnVidas">Salvar vidas e anúncios</button></div>
+    </div>
+
     <div class="card">
       <h2>🔑 Pix e contato</h2>
       <div class="row">
@@ -151,7 +171,7 @@ a.btn{text-decoration:none;display:inline-block}
     <div class="card">
       <h2>👥 Usuários</h2>
       <div class="row"><div><input id="q" placeholder="Buscar por apelido, nome ou e-mail…"></div>
-        <div style="flex:0 0 170px"><select id="flt"><option value="">Todos</option><option value="pago">Pagantes ativos</option><option value="teste">Em teste grátis</option><option value="pontos">Grátis por pontos</option><option value="vencido">Vencidos</option></select></div>
+        <div style="flex:0 0 170px"><select id="flt"><option value="">Todos</option><option value="gratis">Grátis (com vidas)</option><option value="assinante">Assinantes (vidas ∞)</option><option value="pago">Pagantes ativos</option><option value="pontos">Mês grátis por pontos</option><option value="teste">Teste antigo (até vencer)</option></select></div>
         <button class="btn sec" id="btnSearch">Buscar</button></div>
       <div class="users" id="users" style="margin-top:12px"></div>
     </div>
@@ -202,7 +222,7 @@ async function start() {
 async function loadStats() {
   try {
     var st = await rpc('admin_stats'), by = st.active_by_plan || {};
-    $('kpis').innerHTML = [['Usuários', st.users], ['Assinantes pagantes', st.active_total], ['Em teste grátis', st.trial_active || 0], ['Mensal', by.mensal || 0], ['Semestral', by.semestral || 0], ['Anual', by.anual || 0], ['Ativações no mês', st.activations_month], ['Receita do mês', money(st.revenue_month)], ['Grátis por pontos', st.pontos_active || 0], ['Pontos circulando', st.pontos_circulando || 0], ['Meses grátis no mês', st.meses_gratis_mes || 0]]
+    $('kpis').innerHTML = [['Usuários', st.users], ['Grátis (com vidas)', st.free_users != null ? st.free_users : '—'], ['Assinantes (vidas ∞)', st.unlimited_users != null ? st.unlimited_users : '—'], ['Assinantes pagantes', st.active_total]].concat(st.trial_active ? [['Teste antigo (até vencer)', st.trial_active]] : []).concat([['Anúncios vistos hoje', st.ads_today || 0], ['Anúncios vistos (total)', st.ads_total || 0], ['Mensal', by.mensal || 0], ['Semestral', by.semestral || 0], ['Anual', by.anual || 0], ['Ativações no mês', st.activations_month], ['Receita do mês', money(st.revenue_month)], ['Grátis por pontos', st.pontos_active || 0], ['Pontos circulando', st.pontos_circulando || 0], ['Meses grátis no mês', st.meses_gratis_mes || 0]])
       .map(function (k) { return '<div class="kpi"><b>' + esc(k[1]) + '</b>' + esc(k[0]) + '</div>'; }).join('');
   } catch (e) { fail(e); }
 }
@@ -211,6 +231,8 @@ async function loadStore() {
     STORE = await rpc('get_store'); comPrices(STORE.plans);
     $('prices').innerHTML = STORE.plans.map(function (p) { return '<div><label for="pr_' + p.id + '">' + esc(p.name) + ' (' + p.months + (p.months > 1 ? ' meses' : ' mês') + ') — R$</label><input id="pr_' + p.id + '" data-plan="' + p.id + '" type="number" min="0" step="0.01" inputmode="decimal" value="' + Number(p.price).toFixed(2) + '"></div>'; }).join('');
     var pc = STORE.pontos_cfg || {}; $('pt1').value = pc.p1 != null ? pc.p1 : 25; $('pt2').value = pc.p2 != null ? pc.p2 : 15; $('pt3').value = pc.p3 != null ? pc.p3 : 5; $('ptMeta').value = pc.meta || 100;
+    var lc = STORE.lives_cfg || {}; $('lvMax').value = lc.max || 5; $('lvBase').value = lc.base_min || 30; $('lvStep').value = lc.step_min != null ? lc.step_min : 5;
+    $('lvReset').value = lc.reset || 'daily'; $('adOn').value = lc.ads_enabled === false ? '0' : '1'; $('adMax').value = lc.ads_daily_max || 0; $('adUnit').value = lc.ad_unit || ''; adHint();
     $('sKey').value = STORE.pix_key; $('sName').value = STORE.pix_name; $('sCity').value = STORE.pix_city; $('sWa').value = STORE.whatsapp;
   } catch (e) { fail(e); }
 }
@@ -222,6 +244,24 @@ $('btnPontos').onclick = async function () {
   var v = function (id) { return Math.max(0, parseInt($(id).value, 10) || 0); };
   try { await rpc('admin_save_pontos', { p_1o: v('pt1'), p_2o: v('pt2'), p_3o: v('pt3'), p_meta: Math.max(1, v('ptMeta')) }); toast('Pontos salvos.'); loadStore(); } catch (e) { fail(e); }
 };
+var AD_RE = /^ca-app-pub-[0-9]{10,20}\/[0-9]{6,14}$/;
+function adHint() {
+  var u = $('adUnit').value.trim(), h = $('adHint');
+  if (!u) { h.style.color = '#8a5a00'; h.textContent = '⚠️ Usando o anúncio de TESTE do Google (não paga). Cole aqui o ID do bloco “Premiado” quando criar tua conta AdMob.'; }
+  else if (!AD_RE.test(u)) { h.style.color = 'var(--bad2)'; h.textContent = '❌ Formato inválido. É assim: ca-app-pub-1234567890123456/1234567890 (com barra “/”, não til “~”).'; }
+  else if (u.indexOf('ca-app-pub-3940256099942544/') === 0) { h.style.color = '#8a5a00'; h.textContent = '⚠️ Esse é um ID de TESTE do Google (não paga).'; }
+  else { h.style.color = 'var(--ok2)'; h.textContent = '✅ Bloco real. Lembra: o App ID (com “~”) vai dentro do APK — precisa gerar o APK de novo com ele.'; }
+}
+$('adUnit').addEventListener('input', adHint);
+$('btnVidas').onclick = async function () {
+  var n = function (id) { return parseInt($(id).value, 10); }, u = $('adUnit').value.trim();
+  if (u && !AD_RE.test(u)) { adHint(); toast('ID do bloco inválido.'); return; }
+  if (!(n('lvMax') >= 1 && n('lvMax') <= 50) || !(n('lvBase') >= 1) || !(n('lvStep') >= 0)) { toast('Confere os números.'); return; }
+  try {
+    await rpc('admin_save_lives', { p_max: n('lvMax'), p_base: n('lvBase'), p_step: n('lvStep'), p_reset: $('lvReset').value, p_ads: $('adOn').value === '1', p_ads_max: Math.max(0, n('adMax') || 0), p_ad_unit: u });
+    toast('Vidas e anúncios salvos.'); loadStore();
+  } catch (e) { fail(e); }
+};
 $('btnSettings').onclick = async function () {
   try { await rpc('admin_save_settings', { p_pix_key: $('sKey').value, p_pix_name: $('sName').value, p_pix_city: $('sCity').value, p_whatsapp: $('sWa').value }); toast('Pix salvo.'); loadStore(); } catch (e) { fail(e); }
 };
@@ -229,12 +269,14 @@ async function loadUsers() {
   var box = $('users'); box.innerHTML = '<div style="color:var(--muted)">Carregando…</div>';
   try {
     var list = await rpc('admin_list_users', { q: $('q').value.trim() }), f = $('flt').value;
-    list = list.filter(function (u) { var st = u.active ? (u.plan === 'teste' ? 'teste' : u.plan === 'pontos' ? 'pontos' : 'pago') : 'vencido'; return !f || f === st; });
+    list = list.filter(function (u) { if (!f) return true; if (f === 'gratis') return !u.active; if (f === 'assinante') return !!u.active; var st = u.active ? (u.plan === 'teste' ? 'teste' : u.plan === 'pontos' ? 'pontos' : 'pago') : 'gratis'; return f === st; });
     if (!list.length) { box.innerHTML = '<div style="color:var(--muted)">Nenhum usuário.</div>'; return; }
     var opts = (STORE ? STORE.plans : [{ id: 'mensal', name: 'Mensal' }, { id: 'semestral', name: 'Semestral' }, { id: 'anual', name: 'Anual' }]).map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + (p.price ? ' · ' + money(p.price) : '') + '</option>'; }).join('');
     box.innerHTML = list.map(function (u) {
-      var tag = u.active && u.plan === 'teste' ? '<span class="tag trial">Teste grátis até ' + fmt(u.expires_at) + '</span>' : u.active && u.plan === 'pontos' ? '<span class="tag trial">🪙 Grátis (pontos) até ' + fmt(u.expires_at) + '</span>' : u.active ? '<span class="tag on">Ativo · ' + esc(u.plan || '') + ' até ' + fmt(u.expires_at) + '</span>' : u.had ? '<span class="tag off">' + (u.last_plan === 'teste' ? 'Teste acabou' : 'Vencido') + (u.expires_at ? ' em ' + fmt(u.expires_at) : '') + '</span>' : '<span class="tag no">Sem plano</span>';
-      return '<div class="u" data-id="' + u.id + '"><div><div class="nm">' + esc(u.apelido) + (u.is_admin ? ' <span class="tag no">admin</span>' : '') + '</div><div class="em">' + (u.first_name ? esc(u.first_name) + ' · ' : '') + esc(u.email) + '</div><div class="meta">Liga ' + LEAGUES[u.league] + ' · ' + u.xp_total + ' XP · 🪙 ' + (u.pontos || 0) + ' pontos · desde ' + fmt(u.created_at) + '</div></div><div>' + tag + '</div>' +
+      var lv = u.lives == null ? 5 : u.lives, wait = !u.active && lv <= 0 && u.refill_at && new Date(u.refill_at) > new Date() ? ' · volta ' + new Date(u.refill_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+      var tag = u.active ? '<span class="tag on">💎 Assinante · ' + (u.plan === 'teste' ? 'teste antigo' : u.plan === 'pontos' ? '🪙 mês por pontos' : esc(u.plan || '')) + ' até ' + fmt(u.expires_at) + ' · vidas ∞</span>'
+        : '<span class="tag trial">❤️ Grátis · ' + lv + ' vida' + (lv === 1 ? '' : 's') + wait + '</span>' + (u.had ? ' <span class="tag no">' + (u.last_plan === 'teste' ? 'teste acabou' : 'plano vencido') + '</span>' : '');
+      return '<div class="u" data-id="' + u.id + '"><div><div class="nm">' + esc(u.apelido) + (u.is_admin ? ' <span class="tag no">admin</span>' : '') + '</div><div class="em">' + (u.first_name ? esc(u.first_name) + ' · ' : '') + esc(u.email) + '</div><div class="meta">Liga ' + LEAGUES[u.league] + ' · ' + u.xp_total + ' XP · 🪙 ' + (u.pontos || 0) + ' pontos' + (u.ads_total ? ' · 🎬 ' + u.ads_total + ' anúncio' + (u.ads_total > 1 ? 's' : '') : '') + ' · desde ' + fmt(u.created_at) + '</div></div><div>' + tag + '</div>' +
         '<div class="acts"><select data-k="plan">' + opts + '</select><button class="btn ok sm" data-a="activate">Ativar plano</button>' +
         '<button class="btn sec sm" data-a="ext" data-d="7">+7 dias</button><button class="btn sec sm" data-a="ext" data-d="30">+30 dias</button><button class="btn sec sm" data-a="ext" data-d="-7">−7 dias</button>' +
         (u.active ? '<button class="btn bad sm" data-a="cancel">Cancelar</button>' : '') +
@@ -271,8 +313,8 @@ $('users').onclick = async function (ev) {
 /* ---------- Convidar alunos ---------- */
 var INV = {
   apk: 'https://is.gd/inglesnamarraapk',
-  web: 'https://is.gd/inglesnamarrav3',
-  msg: function () { return 'Aprende inglês na marra! 💪 Baixa o app aqui: ' + INV.apk + ' — cadastra e ganha 7 dias grátis. iPhone/PC: ' + INV.web; }
+  web: 'https://is.gd/inglesnamarrav4',
+  msg: function () { return 'Aprende inglês na marra! 💪 Baixa o app aqui: ' + INV.apk + ' — é grátis (com vidas ❤️); no Premium as vidas são infinitas e sem anúncios. iPhone/PC: ' + INV.web; }
 };
 function copyText(t) {
   // 1) ponte nativa do APK admin (ClipboardManager)
