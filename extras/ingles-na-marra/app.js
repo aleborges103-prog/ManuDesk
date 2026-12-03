@@ -539,6 +539,61 @@ var ghTimer = null, adState = '', adEarned = false;
 var TEST_AD_UNIT = 'ca-app-pub-3940256099942544/5224354917';
 function adUnit() { return (ME && ME.is_admin) ? TEST_AD_UNIT : ((LV && LV.ad_unit) || ''); }
 function adsOk() { return !!(window.AndroidAds && window.AndroidAds.available && LV && LV.ads && LV.ads_left !== 0); }
+/* 2.5: vídeo da casa (TudoOkê TV) = anúncio premiado reserva (AdMob sem anúncio/falhou/web). Recompensa pelo mesmo ad_refill (mesmo limite diário). */
+var PVID_DEF = { on: true, url: 'https://aleborges103-prog.github.io/ManuDesk/promo/tudooke.mp4', link: 'https://v.gd/tudooke', min_sec: 20, play_on: true, link_play: 'https://is.gd/tudooke' };
+var adNoFill = false, adTo = null, PV = null;
+function pvidCfg() { var st = STORE; if (!st) { try { st = JSON.parse(localStorage.getItem('inm_store')); } catch (x) {} } return Object.assign({}, PVID_DEF, (st && st.pvid) || {}); }
+function vidOk() { var P = pvidCfg(); return !!(LV && LV.ads && LV.ads_left !== 0 && (PLAY ? (P.on && P.play_on) : P.on) && /^https:\/\//.test(P.url || '')); }
+function rewardOk() { return adsOk() || vidOk(); }
+function closePV() { if (!PV) return; try { PV.v.pause(); PV.v.removeAttribute('src'); PV.v.load(); } catch (e) {} document.removeEventListener('visibilitychange', PV.vis); PV.o.remove(); PV = null; if (adState === 'video') adState = ''; paintGh(); }
+function playPromoVideo() {
+  if (PV) return; stopRobot(); clearTimeout(adTo);
+  var P = pvidCfg(), minS = Math.max(5, Math.min(120, +P.min_sec || 20)), link = PLAY ? P.link_play : P.link;
+  var o = document.createElement('div'); o.id = 'pvid';
+  o.innerHTML = '<video playsinline webkit-playsinline preload="auto"></video>' +
+    '<div class="pvtop"><button class="pvx" aria-label="Desistir">✕</button><span>Anúncio da casa · TudoOkê TV</span><b class="pvcd"></b></div>' +
+    '<button class="pvbig pvplay" style="display:none">▶ Tocar vídeo</button><button class="pvsnd" style="display:none">🔇 Toque para ativar o som</button>' +
+    '<button class="btn ok pvskip" style="display:none">Continuar ›</button><div class="pvbar"><i></i></div>';
+  document.body.appendChild(o);
+  var v = o.querySelector('video'), q = function (c) { return o.querySelector(c); };
+  PV = { o: o, v: v, w: 0, last: null, done: false, card: false };
+  adState = 'video'; paintGh();
+  function need() { var d = v.duration; return (d && isFinite(d)) ? Math.min(minS, Math.max(1, d - 0.5)) : minS; }
+  function upd() {
+    if (!PV || PV.card) return; var left = Math.ceil(need() - PV.w);
+    PV.done = left <= 0; q('.pvcd').textContent = PV.done ? '✔ Vidas liberadas' : 'Vidas em ' + left + 's';
+    q('.pvskip').style.display = PV.done ? '' : 'none';
+    if (v.duration) q('.pvbar i').style.width = Math.min(100, v.currentTime / v.duration * 100) + '%';
+  }
+  v.ontimeupdate = function () { if (!PV) return; var t = v.currentTime; if (PV.last != null && t > PV.last && t - PV.last < 1.5) PV.w += t - PV.last; PV.last = t; upd(); };
+  v.onended = function () { if (PV) { PV.w = Math.max(PV.w, need()); upd(); card(); } };
+  v.onerror = function () { if (!PV || PV.card) return; closePV(); toast(S.set.xing ? 'Nem o vídeo quis carregar. Espera aí, então.' : 'Vídeo indisponível agora. Tente de novo ou espere.'); };
+  function go() {
+    v.muted = false; var p = v.play();
+    if (p && p.catch) p.catch(function () { if (!PV) return; v.muted = true; var p2 = v.play(); q('.pvsnd').style.display = '';
+      if (p2 && p2.catch) p2.catch(function () { if (!PV) return; q('.pvsnd').style.display = 'none'; q('.pvplay').style.display = ''; }); });
+  }
+  q('.pvsnd').onclick = function () { v.muted = false; q('.pvsnd').style.display = 'none'; if (v.paused) v.play(); };
+  q('.pvplay').onclick = function () { q('.pvplay').style.display = 'none'; v.muted = false; v.play().catch(function () { v.muted = true; v.play(); q('.pvsnd').style.display = ''; }); };
+  q('.pvx').onclick = function () { closePV(); toast(S.set.xing ? 'Desistiu, né? Sem vidas.' : 'Assista ao vídeo para ganhar as vidas.'); };
+  q('.pvskip').onclick = function () { card(); };
+  PV.vis = function () { if (!PV || PV.card) return; if (document.hidden) v.pause(); else v.play().catch(function () { q('.pvplay').style.display = ''; }); };
+  document.addEventListener('visibilitychange', PV.vis);
+  function card() {
+    if (!PV || PV.card || !PV.done) return; PV.card = true; v.pause(); q('.pvskip').style.display = 'none'; q('.pvsnd').style.display = 'none'; o.classList.add('done');
+    var c = document.createElement('div'); c.className = 'pvcard';
+    c.innerHTML = '<div style="font-size:40px">🎤</div><h3 style="margin:4px 0">TudoOkê TV</h3><p class="muted" style="margin:0 0 12px">Karaokê com nota na TV. Valeu por assistir!</p>' +
+      (/^https:\/\//.test(link || '') ? '<a class="btn pvlink" href="' + esc(link) + '" target="_blank" rel="noopener">📺 Conhecer o TudoOkê TV</a>' : '') +
+      '<button class="btn ok pvgo">❤️ Recuperar vidas</button>';
+    o.appendChild(c);
+    c.querySelector('.pvgo').onclick = function () {
+      var b = this; b.disabled = true; b.textContent = '⏳ Recuperando…';
+      rpc('ad_refill').then(function (st) { closePV(); applyLives(st); refilled(true); },
+        function (e) { closePV(); toast('Não consegui recuperar as vidas: ' + errMsg(e)); refreshLives().then(paintGh); });
+    };
+  }
+  v.src = P.url; go(); upd();
+}
 function openHearts(from) {
   var m = $('mHearts'); m.classList.add('on'); mood('ghRobot', 'angry');
   if (from !== undefined) m.dataset.from = from === 'fase' ? 'fase' : from ? '1' : '';
@@ -546,7 +601,7 @@ function openHearts(from) {
   var t = playClip('gameover', 'ghRobot');
   $('ghSay').textContent = '“' + t + '”';
   paintGh(); clearInterval(ghTimer); ghTimer = setInterval(paintGh, 1000);
-  if (adsOk() && adState !== 'loading') { try { window.AndroidAds.preload(adUnit()); } catch (e) {} }
+  adNoFill = false; if (adsOk() && adState !== 'loading') { try { window.AndroidAds.preload(adUnit()); } catch (e) {} }
   refreshLives().then(paintGh);
 }
 function paintGh() {
@@ -557,9 +612,9 @@ function paintGh() {
   $('ghTxt').innerHTML = 'Tuas ' + MAXH + ' vidas voltam em <b class="ghclock">' + fmtWait(left) + '</b>' + (fase ? '<br>A fase volta do 📍 último checkpoint.' : '') +
     (LV && LV.next_wait_min && LV.outs_today ? '<br><small>Cada vez que zerar hoje, a espera aumenta ' + (LV.step_min || 5) + ' min (próxima: ' + LV.next_wait_min + ' min).</small>' : '');
   var b = $('btnGhAd');
-  if (adsOk()) { b.style.display = ''; b.disabled = adState === 'loading' || adState === 'showing'; b.textContent = adState === 'loading' ? '⏳ Carregando anúncio…' : adState === 'showing' ? '🎬 Assistindo…' : '🎬 Ver anúncio e ganhar ' + MAXH + ' ❤️ agora'; }
+  if (rewardOk()) { b.style.display = ''; b.disabled = adState === 'loading' || adState === 'showing' || adState === 'video'; b.textContent = adState === 'loading' ? '⏳ Carregando anúncio…' : (adState === 'showing' || adState === 'video') ? '🎬 Assistindo…' : '🎬 Ver ' + (adsOk() && !adNoFill ? 'anúncio' : 'vídeo') + ' e ganhar ' + MAXH + ' ❤️ agora'; }
   else b.style.display = 'none';
-  $('ghWebNote').style.display = (!window.AndroidAds && LV && LV.ads) ? '' : 'none';
+  $('ghWebNote').style.display = (!window.AndroidAds && LV && LV.ads && LV.ads_left !== 0 && !vidOk()) ? '' : 'none';
   $('btnGhWait').textContent = '⏳ Esperar ' + fmtWait(left);
   $('btnGhSub').style.display = PLAY ? 'none' : '';
 }
@@ -575,11 +630,14 @@ function refilled(byAd) {
   }, 1500);
 }
 window.__ads = { ev: function (t, info) {
+  if (adState === 'video' && t !== 'shown') return;   /* desistiu do AdMob (demorou) e está no vídeo da casa */
   if (t === 'loading') adState = 'loading';
   else if (t === 'loaded') adState = adState === 'showing' ? 'showing' : 'ready';
-  else if (t === 'shown') adState = 'showing';
+  else if (t === 'shown') { clearTimeout(adTo); if (PV) { PV.card = true; closePV(); } adState = 'showing'; }
   else if (t === 'reward') adEarned = true;
-  else if (t === 'failed') { var pre = /:preload$/.test(info || ''); adState = ''; if (!pre) toast(S.set.xing ? 'O anúncio não veio. Tenta de novo daqui a pouco ou espera, ué.' : 'Anúncio indisponível agora. Tente de novo ou espere.'); }
+  else if (t === 'failed') { var pre = /:preload$/.test(info || ''); adState = ''; clearTimeout(adTo); if (pre) adNoFill = true;
+    if (!pre && vidOk()) { adNoFill = true; playPromoVideo(); return; }
+    if (!pre) toast(S.set.xing ? 'O anúncio não veio. Tenta de novo daqui a pouco ou espera, ué.' : 'Anúncio indisponível agora. Tente de novo ou espere.'); }
   else if (t === 'closed') {
     adState = ''; var ok = adEarned || info === '1'; adEarned = false;
     if (ok) rpc('ad_refill').then(function (st) { applyLives(st); refilled(true); }, function (e) { toast('Não consegui confirmar o anúncio: ' + errMsg(e)); refreshLives().then(paintGh); });
@@ -587,7 +645,14 @@ window.__ads = { ev: function (t, info) {
   }
   paintGh();
 } };
-$('btnGhAd').onclick = function () { if (!adsOk()) return; stopRobot(); adEarned = false; adState = 'loading'; paintGh(); try { window.AndroidAds.show(adUnit()); } catch (e) { adState = ''; paintGh(); } };
+$('btnGhAd').onclick = function () {
+  if (adsOk() && !(adNoFill && vidOk())) {
+    stopRobot(); adEarned = false; adState = 'loading'; paintGh(); clearTimeout(adTo);
+    try { window.AndroidAds.show(adUnit()); } catch (e) { adState = ''; if (vidOk()) { playPromoVideo(); return; } paintGh(); return; }
+    /* AdMob demorou demais pra carregar: vai de vídeo da casa */
+    adTo = setTimeout(function () { if (adState === 'loading' && vidOk()) { adNoFill = true; adState = ''; playPromoVideo(); } }, 12000);
+  } else if (vidOk()) playPromoVideo();
+};
 $('btnGhSub').onclick = function () { $('mHearts').classList.remove('on'); clearInterval(ghTimer); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } openPaywall(false); };
 $('btnGhWait').onclick = $('btnGhHome').onclick = function () { $('mHearts').classList.remove('on'); clearInterval(ghTimer); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } show('home'); renderHome(); scrollToCurrent(); };
 function finish() {
@@ -1508,6 +1573,6 @@ setInterval(function () { // contador de espera ao vivo no mapa (sem redesenhar 
 document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && ONLINE_OK) refreshMe().then(function () { checkExpiry(false); if ($('home').classList.contains('on')) renderHome(); }); });
 if ($('btnUpd')) $('btnUpd').onclick = function () { try { window.AndroidUpdate.check(); toast('Procurando atualização…'); } catch (e) {} };
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__INM = { renderPromo: renderPromo, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
+window.__INM = { renderPromo: renderPromo, playPromoVideo: playPromoVideo, vidOk: vidOk, pvidCfg: pvidCfg, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
 
 })();

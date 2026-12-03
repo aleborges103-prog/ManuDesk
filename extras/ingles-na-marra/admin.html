@@ -172,6 +172,22 @@ a.btn{text-decoration:none;display:inline-block}
       <div class="row" style="margin-top:10px"><button class="btn" id="btnPromo">Salvar banner</button></div>
     </div>
 
+    <div class="card" id="cardPvid">
+      <h2>📺 Vídeo TudoOkê (anúncio reserva)</h2>
+      <p style="margin:0 0 10px;color:var(--muted);font-size:14px">Quando o aluno fica sem vidas e o AdMob não tem anúncio (ou falha, ou é a versão web), passa este vídeo em tela cheia. Depois dos segundos mínimos (ou no fim do vídeo) aparece o botão do TudoOkê e "Recuperar vidas" (mesmas 5 vidas e o mesmo limite diário do anúncio). Precisa dos anúncios ligados no card de vidas.</p>
+      <div class="row">
+        <div><label for="pvOn">Vídeo (APK e web)</label><select id="pvOn"><option value="1">Ligado</option><option value="0">Desligado</option></select></div>
+        <div><label for="pvMin">Segundos mínimos (5–120)</label><input id="pvMin" type="number" min="5" max="120" inputmode="numeric"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><div><label for="pvUrl">Link do vídeo .mp4 (https://)</label><input id="pvUrl" maxlength="300" autocomplete="off" spellcheck="false"></div></div>
+      <div class="row" style="margin-top:10px"><div><label for="pvLink">Botão "Conhecer o TudoOkê TV" (https://)</label><input id="pvLink" maxlength="300" autocomplete="off" spellcheck="false"></div></div>
+      <div class="row" style="margin-top:10px">
+        <div><label for="pvPlayOn">Vídeo no app da Google Play</label><select id="pvPlayOn"><option value="1">Ligado</option><option value="0">Desligado</option></select></div>
+      </div>
+      <div class="row" style="margin-top:10px"><div><label for="pvLinkPlay">Botão (Google Play) — sem página que mande baixar APK</label><input id="pvLinkPlay" maxlength="300" autocomplete="off" spellcheck="false"></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="btnPvid">Salvar vídeo</button></div>
+    </div>
+
     <div class="card">
       <h2>🔑 Pix e contato</h2>
       <div class="row">
@@ -251,6 +267,8 @@ async function loadStore() {
     var lc = STORE.lives_cfg || {}; $('lvMax').value = lc.max || 5; $('lvBase').value = lc.base_min || 30; $('lvStep').value = lc.step_min != null ? lc.step_min : 5;
     $('lvReset').value = lc.reset || 'daily'; $('adOn').value = lc.ads_enabled === false ? '0' : '1'; $('adMax').value = lc.ads_daily_max || 0; $('adUnit').value = lc.ad_unit || ''; adHint();
     var pm = STORE.promo || {}; $('pmOn').value = pm.on === false ? '0' : '1'; $('pmBtn').value = pm.btn || 'Ver'; $('pmText').value = pm.text || ''; $('pmUrl').value = pm.url || '';
+    var pv = STORE.pvid || {}; $('pvOn').value = pv.on === false ? '0' : '1'; $('pvMin').value = pv.min_sec || 20; $('pvUrl').value = pv.url || ''; $('pvLink').value = pv.link || '';
+    $('pvPlayOn').value = pv.play_on === false ? '0' : '1'; $('pvLinkPlay').value = pv.link_play || '';
     $('pmPlayOn').value = pm.play_on === false ? '0' : '1'; $('pmTextPlay').value = pm.text_play || ''; $('pmUrlPlay').value = pm.url_play || '';
     $('sKey').value = STORE.pix_key; $('sName').value = STORE.pix_name; $('sCity').value = STORE.pix_city; $('sWa').value = STORE.whatsapp;
   } catch (e) { fail(e); }
@@ -288,6 +306,15 @@ $('btnPromo').onclick = async function () {
   try {
     await rpc('admin_save_promo', { p_on: $('pmOn').value === '1', p_text: v('pmText'), p_btn: v('pmBtn'), p_url: v('pmUrl'), p_play_on: $('pmPlayOn').value === '1', p_text_play: v('pmTextPlay'), p_url_play: v('pmUrlPlay') });
     toast('Banner salvo.'); loadStore();
+  } catch (e) { fail(e); }
+};
+$('btnPvid').onclick = async function () {
+  var v = function (id) { return $(id).value.trim(); }, re = /^https:\/\/[^\s<>"]{3,300}$/, m = parseInt(v('pvMin'), 10);
+  if (!(m >= 5 && m <= 120)) { toast('Segundos mínimos: de 5 a 120.'); return; }
+  if (!re.test(v('pvUrl')) || !re.test(v('pvLink')) || !re.test(v('pvLinkPlay'))) { toast('Link tem que começar com https://'); return; }
+  try {
+    await rpc('admin_save_pvid', { p_on: $('pvOn').value === '1', p_url: v('pvUrl'), p_link: v('pvLink'), p_min_sec: m, p_play_on: $('pvPlayOn').value === '1', p_link_play: v('pvLinkPlay') });
+    toast('Vídeo salvo.'); loadStore();
   } catch (e) { fail(e); }
 };
 $('btnSettings').onclick = async function () {

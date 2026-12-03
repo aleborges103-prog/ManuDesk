@@ -1,11 +1,11 @@
 {
  "app": {
-  "versionCode": 7,
-  "versionName": "2.4",
+  "versionCode": 9,
+  "versionName": "2.5",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarra.apk",
   "size": 16131884,
-  "sha256": "ce9350bbfe42e98fe238b91bb3748b373c123b1d2b592582d7b9017a7c1c3620",
-  "notes": "Versão 2.4: botão de excluir minha conta no Perfil e novidade da casa na tela de lição concluída. O app continua se atualizando sozinho."
+  "sha256": "78aabdb0c7391d6cf9819b2ef7655c9afbcc657d11d611a8e6cd3ca52621f7f4",
+  "notes": "Versão 2.5: sem vidas e sem anúncio disponível? Agora dá pra assistir ao vídeo do TudoOkê TV e recuperar as 5 vidas na hora. O app continua se atualizando sozinho."
  },
  "admin": {
   "versionCode": 7,
@@ -17,12 +17,12 @@
  },
  "web": {
   "app": {
-   "v": 29938497,
+   "v": 29938559,
    "minCode": 5,
    "index": "web-app.json"
   },
   "admin": {
-   "v": 29938499,
+   "v": 29938561,
    "minCode": 7,
    "index": "web-admin.json"
   }

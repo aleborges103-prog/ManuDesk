@@ -1,1 +1,1 @@
-app.js usado no AAB do Play 2.4 (vc8). Desde 2.4 é igual ao extras/ingles-na-marra/app.js publicado (publish.sh rodado em 2026-12-03).
+app.js usado no AAB do Play 2.5 (vc10). Igual ao extras/ingles-na-marra/app.js publicado (publish.sh rodado em 2026-12-03, versão 2.5).
