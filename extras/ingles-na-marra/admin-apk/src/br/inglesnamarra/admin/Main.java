@@ -14,6 +14,9 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import br.inglesnamarra.upd.Updater;
 import android.webkit.JavascriptInterface;
 import android.widget.EditText;
 import android.content.ClipData;
@@ -35,6 +38,7 @@ import java.util.HashMap;
 /* Painel admin do Inglês na Marra: WebView carregando assets/admin.html (sessão Supabase fica no localStorage). */
 public class Main extends Activity {
     WebView w;
+    Updater upd; // auto-atualização: APK novo (diálogo + instalador) e conteúdo web novo sem APK (upd-src/)
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -48,7 +52,11 @@ public class Main extends Activity {
         s.setTextZoom(100);
         s.setMediaPlaybackRequiresUserGesture(false); // gerador do comercial toca o vídeo base/áudio sem toque extra
         try { CookieManager.getInstance().setAcceptCookie(true); } catch (Exception e) { }
+        upd = new Updater(this, "admin");
+        w.addJavascriptInterface(upd.bridge(), "AndroidUpdate");
         w.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, String url) { return upd.intercept(url); }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return upd.intercept(r.getUrl().toString()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
                 if (url.startsWith("file:")) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { }
@@ -80,6 +88,7 @@ public class Main extends Activity {
         w.addJavascriptInterface(new Bridge(), "INMAndroid");
         setContentView(w);
         if (b != null) w.restoreState(b); else w.loadUrl("file:///android_asset/admin.html");
+        upd.onCreate();
     }
 
     /* Ponte JS -> Android: copiar (navigator.clipboard falha em file://), abrir link fora e compartilhar. */
@@ -175,6 +184,6 @@ public class Main extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); w.saveState(o); }
     @Override protected void onPause() { super.onPause(); w.onPause(); try { CookieManager.getInstance().flush(); } catch (Exception e) { } }
-    @Override protected void onResume() { super.onResume(); w.onResume(); }
+    @Override protected void onResume() { super.onResume(); w.onResume(); if (upd != null) upd.onResume(); }
     @Override public void onBackPressed() { if (w.canGoBack()) w.goBack(); else finish(); }
 }

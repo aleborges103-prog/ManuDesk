@@ -14,6 +14,8 @@ UNIT=$(grep '^ADMOB_REWARDED_DEFAULT=' $A/admob.properties | cut -d= -f2 | tr -d
 echo "AdMob App ID: $APPID $( [ "$APPID" = ca-app-pub-3940256099942544~3347511713 ] && echo '(TESTE do Google)')"
 rm -rf $A/assets build; mkdir -p $A/assets build/gen build/classes build/dex build/root
 cp -r web/index.html web/app.js web/data.js web/config.js web/supabase.js web/qrcode.js web/icon-192.png web/audio $A/assets/
+# índice do conteúdo embutido (o atualizador só baixa o que for diferente disso) — mesma lista do publish.sh
+python3 tools/webindex.py $A/assets/webfiles.json now $A/assets index.html app.js data.js config.js supabase.js qrcode.js icon-192.png audio
 PKG=$(grep -o 'package="[^"]*"' $A/AndroidManifest.xml | cut -d'"' -f2)
 python3 $L/merge_manifest.py $A/AndroidManifest.xml $PKG "$APPID" build/AndroidManifest.xml $L/ex/aar/*/
 sed -i "s#@ADMOB_REWARDED_DEFAULT@#$UNIT#" build/AndroidManifest.xml
@@ -21,7 +23,7 @@ S=""; for d in $L/libres/*; do S="$S -S $d"; done
 aapt package -f -m -J build/gen -M build/AndroidManifest.xml -S $A/res $S --auto-add-overlay \
   --extra-packages $(sed 's/:$//' $L/extrapk.txt) -A $A/assets -I $AJ -F build/base.apk -0 mp3
 CP=$AJ:$(ls $L/ex/jars/*.jar | tr '\n' ':')
-javac -nowarn --release 8 -classpath $CP -d build/classes $(find $A/src build/gen -name '*.java') 2>&1 | grep -v -i "warning\|note:" || true
+javac -nowarn --release 8 -classpath $CP -d build/classes $(find $A/src upd-src/br build/gen -name '*.java') 2>&1 | grep -v -i "warning\|note:" || true
 java -cp $SDK/r8.jar com.android.tools.r8.D8 --release --min-api 21 --lib $AJ $(for j in $L/ex/jars/*.jar; do echo --classpath $j; done) \
   --output build/dex $(find build/classes -name '*.class') 2>&1 | grep -v "^Warning\|^Info\|Missing class\|^\s*$" || true
 cp build/base.apk build/u.apk

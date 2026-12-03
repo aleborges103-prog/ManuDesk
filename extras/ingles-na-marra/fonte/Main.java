@@ -24,6 +24,9 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import br.inglesnamarra.upd.Updater;
 import java.util.ArrayList;
 import android.content.pm.ApplicationInfo;
 import com.google.android.gms.ads.AdError;
@@ -40,6 +43,7 @@ import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 
 public class Main extends Activity {
     WebView w;
+    Updater upd; // auto-atualização: APK novo (diálogo + instalador) e conteúdo web novo sem APK (upd-src/)
     SpeechRecognizer rec;
     TextToSpeech tts; boolean ttsOk = false;
     Handler ui = new Handler(Looper.getMainLooper());
@@ -59,7 +63,11 @@ public class Main extends Activity {
         s.setAllowFileAccess(true); s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccessFromFileURLs(true); s.setAllowUniversalAccessFromFileURLs(true);
         s.setTextZoom(100);
+        upd = new Updater(this, "app");
+        w.addJavascriptInterface(upd.bridge(), "AndroidUpdate");
         w.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, String url) { return upd.intercept(url); }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return upd.intercept(r.getUrl().toString()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
                 if (url.startsWith("file:")) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { }
@@ -92,6 +100,7 @@ public class Main extends Activity {
         });
         setContentView(w);
         if (b != null) w.restoreState(b); else w.loadUrl("file:///android_asset/index.html");
+        upd.onCreate();
     }
 
     void js(final String code) { ui.post(new Runnable() { public void run() { w.evaluateJavascript(code, null); } }); }
@@ -243,7 +252,7 @@ public class Main extends Activity {
         if (rec != null) rec.cancel();
         w.evaluateJavascript("document.querySelectorAll('audio').forEach(function(a){a.pause()})", null); w.onPause();
     }
-    @Override protected void onResume() { super.onResume(); w.onResume(); }
+    @Override protected void onResume() { super.onResume(); w.onResume(); if (upd != null) upd.onResume(); }
     @Override protected void onDestroy() { if (rec != null) { rec.destroy(); rec = null; } if (tts != null) { tts.shutdown(); tts = null; } super.onDestroy(); }
     @Override public void onBackPressed() {
         w.evaluateJavascript("(window.__back && window.__back()) ? 'y' : 'n'", new ValueCallback<String>() {

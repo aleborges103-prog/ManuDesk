@@ -1,0 +1,30 @@
+{
+ "app": {
+  "versionCode": 5,
+  "versionName": "2.3",
+  "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarra.apk",
+  "size": 16127788,
+  "sha256": "00d5781f66cc9d39e23c9722252be822b0db8b135bde7dd9685a2c27f858f843",
+  "notes": "Agora o app se atualiza sozinho: avisa quando tem versão nova e baixa pra ti (tu só toca em Instalar). Lições e correções novas chegam sem precisar instalar nada."
+ },
+ "admin": {
+  "versionCode": 7,
+  "versionName": "1.6",
+  "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarraAdmin.apk",
+  "size": 160685,
+  "sha256": "32a4029ff47b486a52f797f8f4b4f002a7b91c8735016162c9f7fcff5a1e21b4",
+  "notes": "Painel admin se atualiza sozinho (avisa versão nova). Na conta admin, o app do aluno mostra anúncio de TESTE."
+ },
+ "web": {
+  "app": {
+   "v": 29938401,
+   "minCode": 5,
+   "index": "web-app.json"
+  },
+  "admin": {
+   "v": 29938401,
+   "minCode": 7,
+   "index": "web-admin.json"
+  }
+ }
+}

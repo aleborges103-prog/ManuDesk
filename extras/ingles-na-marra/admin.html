@@ -250,7 +250,7 @@ function adHint() {
   if (!u) { h.style.color = '#8a5a00'; h.textContent = '⚠️ Usando o anúncio de TESTE do Google (não paga). Cole aqui o ID do bloco “Premiado” quando criar tua conta AdMob.'; }
   else if (!AD_RE.test(u)) { h.style.color = 'var(--bad2)'; h.textContent = '❌ Formato inválido. É assim: ca-app-pub-1234567890123456/1234567890 (com barra “/”, não til “~”).'; }
   else if (u.indexOf('ca-app-pub-3940256099942544/') === 0) { h.style.color = '#8a5a00'; h.textContent = '⚠️ Esse é um ID de TESTE do Google (não paga).'; }
-  else { h.style.color = 'var(--ok2)'; h.textContent = '✅ Bloco real. Lembra: o App ID (com “~”) vai dentro do APK — precisa gerar o APK de novo com ele.'; }
+  else { h.style.color = 'var(--ok2)'; h.textContent = '✅ Bloco real (alunos veem anúncio de verdade). Na conta de admin o app mostra anúncio de TESTE, então pode testar à vontade — nunca clique em anúncio real teu.'; }
 }
 $('adUnit').addEventListener('input', adHint);
 $('btnVidas').onclick = async function () {

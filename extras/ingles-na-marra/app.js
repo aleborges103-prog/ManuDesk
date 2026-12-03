@@ -532,6 +532,9 @@ function gameOver() {
 }
 /* ---- sem vidas: esperar / anúncio premiado (só no APK) / assinar ---- */
 var ghTimer = null, adState = '', adEarned = false;
+/* admin (dono) sempre recebe o anúncio de TESTE do Google: pode testar o fluxo sem clicar em anúncio real (clique próprio = risco de banir a conta AdMob) */
+var TEST_AD_UNIT = 'ca-app-pub-3940256099942544/5224354917';
+function adUnit() { return (ME && ME.is_admin) ? TEST_AD_UNIT : ((LV && LV.ad_unit) || ''); }
 function adsOk() { return !!(window.AndroidAds && window.AndroidAds.available && LV && LV.ads && LV.ads_left !== 0); }
 function openHearts(from) {
   var m = $('mHearts'); m.classList.add('on'); mood('ghRobot', 'angry');
@@ -540,7 +543,7 @@ function openHearts(from) {
   var t = playClip('gameover', 'ghRobot');
   $('ghSay').textContent = '“' + t + '”';
   paintGh(); clearInterval(ghTimer); ghTimer = setInterval(paintGh, 1000);
-  if (adsOk() && adState !== 'loading') { try { window.AndroidAds.preload(LV.ad_unit || ''); } catch (e) {} }
+  if (adsOk() && adState !== 'loading') { try { window.AndroidAds.preload(adUnit()); } catch (e) {} }
   refreshLives().then(paintGh);
 }
 function paintGh() {
@@ -580,7 +583,7 @@ window.__ads = { ev: function (t, info) {
   }
   paintGh();
 } };
-$('btnGhAd').onclick = function () { if (!adsOk()) return; stopRobot(); adEarned = false; adState = 'loading'; paintGh(); try { window.AndroidAds.show(LV.ad_unit || ''); } catch (e) { adState = ''; paintGh(); } };
+$('btnGhAd').onclick = function () { if (!adsOk()) return; stopRobot(); adEarned = false; adState = 'loading'; paintGh(); try { window.AndroidAds.show(adUnit()); } catch (e) { adState = ''; paintGh(); } };
 $('btnGhSub').onclick = function () { $('mHearts').classList.remove('on'); clearInterval(ghTimer); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } openPaywall(false); };
 $('btnGhWait').onclick = $('btnGhHome').onclick = function () { $('mHearts').classList.remove('on'); clearInterval(ghTimer); stopRobot(); LS = null; if (FS) { fClear(); FS = null; } show('home'); renderHome(); scrollToCurrent(); };
 function finish() {
@@ -603,6 +606,7 @@ function renderSet() {
   $('swXing').classList.toggle('on', S.set.xing); $('vol').value = S.set.vol; $('swSpeak').classList.toggle('on', S.set.speak !== false);
   $('spInfo').textContent = SR.supported() ? (Date.now() < (S.noSpeak || 0) ? 'Pausado até ' + new Date(S.noSpeak).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Fale em inglês no microfone') : 'Indisponível neste navegador (use o Chrome ou o app)';
   $('setAcc').textContent = ME ? ME.apelido + (EMAIL ? ' · ' + EMAIL : '') : '—';
+  if (window.AndroidUpdate) { $('setUpdRow').style.display = ''; try { $('setVer').textContent = window.AndroidUpdate.info(); } catch (e) {} }
 }
 $('swSpeak').onclick = function () { S.set.speak = !(S.set.speak !== false); if (S.set.speak) S.noSpeak = 0; save(); renderSet(); };
 $('btnLogout').onclick = function () { ask(S.set.xing ? 'Vai sair, arregão? Teu progresso fica salvo na nuvem.' : 'Sair da conta?', function () { $('mSettings').classList.remove('on'); logout(); }); };
@@ -1468,6 +1472,7 @@ setInterval(function () { // contador de espera ao vivo no mapa (sem redesenhar 
   var w = fmtWait(waitLeftMs()); $('hHearts').textContent = '0 ⏳' + w; var bb = $('trialBadge').querySelector('b'); if (bb) bb.textContent = w;
 }, 1000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && ONLINE_OK) refreshMe().then(function () { checkExpiry(false); if ($('home').classList.contains('on')) renderHome(); }); });
+if ($('btnUpd')) $('btnUpd').onclick = function () { try { window.AndroidUpdate.check(); toast('Procurando atualização…'); } catch (e) {} };
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
 window.__INM = { insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
 
