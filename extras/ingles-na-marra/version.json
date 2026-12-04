@@ -1,11 +1,11 @@
 {
  "app": {
-  "versionCode": 21,
-  "versionName": "2.9.2",
+  "versionCode": 23,
+  "versionName": "2.9.3",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarra.apk",
-  "size": 22030960,
-  "sha256": "8bf1ddd5ffd986b53622bcb085e164ef473a64f38c1d8c4a326341703c911f73",
-  "notes": "Versão 2.9.2: o aviso do microfone agora diz só \"Não ouvi nada. Fala mais alto!\". Mesmo app, mesmo progresso."
+  "size": 22035056,
+  "sha256": "545b098c49daefabc949337743b3b2b61cdefafd3b7b905128656231507c4302",
+  "notes": "Versão 2.9.3: 💬 Chat da galera! Converse com outros alunos numa sala aberta. Palavrão vira ***, links e telefone não passam, e cada mensagem tem Denunciar e Bloquear. Mesmo app, mesmo progresso."
  },
  "admin": {
   "versionCode": 8,
@@ -13,16 +13,16 @@
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarraAdmin.apk",
   "size": 168877,
   "sha256": "ac0bef8bdfbfd08a69e343b2d387de427d75f8d1266c0503445cb0daaeae8667",
-  "notes": "Painel agora se chama Idiomas na Marra Admin (só o nome mudou)."
+  "notes": "Painel ganhou o card 💬 Moderação do chat: apagar, restaurar, silenciar aluno e ligar/desligar o chat."
  },
  "web": {
   "app": {
-   "v": 29940094,
+   "v": 29940298,
    "minCode": 5,
    "index": "web-app.json"
   },
   "admin": {
-   "v": 29940160,
+   "v": 29940305,
    "minCode": 7,
    "index": "web-admin.json"
   }

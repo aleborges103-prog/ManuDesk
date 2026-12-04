@@ -57,6 +57,12 @@ input:focus,select:focus{border-color:var(--blue)}
 .com .st{font-size:13px;color:var(--muted);font-weight:700;min-height:18px}
 .com video{display:block;width:100%;max-width:300px;max-height:62vh;border-radius:14px;background:#000;margin:10px auto 0}
 a.btn{text-decoration:none;display:inline-block}
+.cmsg{border:2px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;gap:6px}
+.cmsg.hidden{border-color:#ffd59a;background:#fffaf0}.cmsg.deleted{opacity:.6;background:#faf6f0}
+.cmsg .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.cmsg .hd b{color:var(--ink);font-size:15px}
+.cmsg .tx{font-weight:600;font-size:15px;overflow-wrap:anywhere;white-space:pre-wrap}
+.cmsg .uav{width:30px;height:30px;font-size:13px}
 .btn.wa{background:#25d366;box-shadow:0 3px 0 #1a9e4b}
 @media(max-width:480px){.inv .lk{flex-wrap:wrap}.inv .lk .who{flex-basis:100%}}
 </style>
@@ -115,6 +121,20 @@ a.btn{text-decoration:none;display:inline-block}
     <div class="card">
       <h2>📊 Resumo</h2>
       <div class="grid" id="kpis"></div>
+    </div>
+
+    <div class="card" id="cardChat">
+      <h2>💬 Moderação do chat</h2>
+      <p style="margin:0 0 10px;color:var(--muted);font-size:14px">Sala aberta pros alunos logados. Palavrão vira *** e links/telefone/e-mail são recusados no servidor. Com 3 denúncias de alunos diferentes a mensagem sai do ar sozinha e aparece aqui. <b>Apagar</b> tira do ar, <b>Restaurar</b> volta e zera as denúncias, <b>Silenciar aluno</b> impede de mandar mensagem.</p>
+      <div class="row">
+        <div><label for="chatOn">Chat dos alunos</label><select id="chatOn"><option value="1">Ligado</option><option value="0">Desligado</option></select></div>
+        <button class="btn" id="btnChatOn">Salvar</button>
+        <div><label for="chatMode">Mostrar</label><select id="chatMode"><option value="reported">Denunciadas / fora do ar</option><option value="all">Todas as recentes</option></select></div>
+        <button class="btn sec" id="btnChatLoad">Atualizar</button>
+      </div>
+      <div class="users" id="chatMsgs" style="margin-top:12px"></div>
+      <h2 style="margin-top:14px;font-size:15px">🔇 Alunos silenciados</h2>
+      <div class="users" id="chatMuted"></div>
     </div>
 
     <div class="card">
@@ -228,7 +248,7 @@ function money(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); 
 function fmt(iso) { return iso ? new Date(iso).toLocaleDateString('pt-BR') : '—'; }
 function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 2500); }
 async function rpc(fn, args) { var r = await sb.rpc(fn, args || {}); if (r.error) throw r.error; return r.data; }
-var ERRS = { somente_admin: 'Sem permissão de admin.', valor_invalido: 'Valor inválido.', nao_pode_excluir_a_si_mesmo: 'Você não pode excluir a sua própria conta.', nao_pode_excluir_admin: 'Não dá pra excluir outro administrador.', usuario_inexistente: 'Esse usuário não existe mais (talvez já tenha sido excluído).' };
+var ERRS = { somente_admin: 'Sem permissão de admin.', valor_invalido: 'Valor inválido.', nao_pode_excluir_a_si_mesmo: 'Você não pode excluir a sua própria conta.', nao_pode_excluir_admin: 'Não dá pra excluir outro administrador.', usuario_inexistente: 'Esse usuário não existe mais (talvez já tenha sido excluído).', msg_inexistente: 'Essa mensagem não existe mais.', nao_pode_silenciar_admin: 'Não dá pra silenciar um administrador.' };
 function fail(e) { var m = (e && e.message) || String(e), k = Object.keys(ERRS).filter(function (x) { return m.indexOf(x) >= 0; })[0]; toast(k ? ERRS[k] : /fetch/i.test(m) ? 'Sem internet.' : 'Erro: ' + m); }
 function view(v) { ['vLogin', 'vDenied', 'vPanel'].forEach(function (x) { $(x).style.display = x === v ? '' : 'none'; }); }
 
@@ -250,8 +270,41 @@ async function start() {
   $('who').textContent = (me && me.apelido ? me.apelido + ' · ' : '') + (s.user.email || '');
   if (!me || !me.is_admin) { view('vDenied'); return; }
   view('vPanel');
-  loadStats(); loadStore(); loadUsers();
+  loadStats(); loadStore(); loadUsers(); loadChat();
 }
+/* ---------- 2.9.3: moderação do chat ---------- */
+var CHST = { ok: ['no', 'no ar'], hidden: ['trial', 'escondida (denúncias)'], deleted: ['off', 'apagada'] };
+function chatAva(u) { return /^https:\/\//.test(u.avatar || '') ? '<img class="uav" src="' + esc(u.avatar) + '" alt="">' : '<span class="uav">' + esc(String(u.name || '?').charAt(0).toUpperCase()) + '</span>'; }
+async function loadChat() {
+  try {
+    var d = await rpc('admin_chat_list', { p_mode: $('chatMode').value });
+    $('chatOn').value = d.on ? '1' : '0';
+    $('chatMsgs').innerHTML = d.msgs.length ? d.msgs.map(function (m) {
+      var st = CHST[m.status] || ['no', m.status];
+      return '<div class="cmsg ' + esc(m.status) + '" data-id="' + m.id + '" data-uid="' + esc(m.uid) + '"><div class="hd">' + chatAva(m) + '<b>' + esc(m.name) + '</b><span>@' + esc(m.apelido || '') + ' · ' + esc(m.email || '') + '</span><span>' + new Date(m.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '</span>' +
+        '<span class="tag ' + st[0] + '">' + st[1] + '</span>' + (m.reports ? '<span class="tag off">🚩 ' + m.reports + ' denúncia' + (m.reports > 1 ? 's' : '') + '</span>' : '') + (m.muted ? '<span class="tag off">🔇 silenciado</span>' : '') + (m.adm ? '<span class="tag on">admin</span>' : '') + '</div>' +
+        '<div class="tx">' + esc(m.body) + '</div><div class="acts">' +
+        (m.status !== 'deleted' ? '<button class="btn bad sm" data-c="del">🗑 Apagar</button>' : '') +
+        (m.status !== 'ok' || m.reports ? '<button class="btn ok sm" data-c="ok">↩ Restaurar</button>' : '') +
+        (m.adm ? '' : m.muted ? '<button class="btn sec sm" data-c="unmute">🔊 Tirar silêncio</button>' : '<button class="btn sec sm" data-c="mute">🔇 Silenciar aluno</button>') + '</div></div>';
+    }).join('') : '<p style="color:var(--muted);margin:0">' + ($('chatMode').value === 'all' ? 'Nenhuma mensagem ainda.' : 'Nenhuma mensagem denunciada. 👍') + '</p>';
+    $('chatMuted').innerHTML = d.muted.length ? d.muted.map(function (u) { return '<div class="cmsg" data-uid="' + esc(u.uid) + '"><div class="hd"><b>' + esc(u.name) + '</b><span>@' + esc(u.apelido || '') + ' · ' + esc(u.email || '') + '</span><button class="btn sec sm" data-c="unmute" style="margin-left:auto">🔊 Tirar silêncio</button></div></div>'; }).join('') : '<p style="color:var(--muted);margin:0">Ninguém silenciado.</p>';
+  } catch (e) { fail(e); }
+}
+$('btnChatLoad').onclick = loadChat;
+$('chatMode').onchange = loadChat;
+$('btnChatOn').onclick = async function () { try { await rpc('admin_chat_toggle', { p_on: $('chatOn').value === '1' }); toast($('chatOn').value === '1' ? 'Chat ligado.' : 'Chat desligado.'); loadChat(); } catch (e) { fail(e); } };
+$('cardChat').addEventListener('click', async function (ev) {
+  var b = ev.target.closest('button[data-c]'); if (!b) return;
+  var box = b.closest('.cmsg'), id = box.dataset.id ? +box.dataset.id : null, uid = box.dataset.uid, c = b.dataset.c;
+  try {
+    if (c === 'del') { if (!confirm('Apagar esta mensagem do chat?')) return; await rpc('admin_chat_set', { p_id: id, p_status: 'deleted' }); toast('Mensagem apagada.'); }
+    else if (c === 'ok') { await rpc('admin_chat_set', { p_id: id, p_status: 'ok' }); toast('Mensagem restaurada.'); }
+    else if (c === 'mute') { if (!confirm('Silenciar este aluno no chat? Ele continua usando o app, só não manda mensagem.')) return; await rpc('admin_chat_mute', { p_user: uid, p_on: true }); toast('Aluno silenciado.'); }
+    else if (c === 'unmute') { await rpc('admin_chat_mute', { p_user: uid, p_on: false }); toast('Silêncio retirado.'); }
+    loadChat();
+  } catch (e) { fail(e); }
+});
 async function loadStats() {
   try {
     var st = await rpc('admin_stats'), by = st.active_by_plan || {};

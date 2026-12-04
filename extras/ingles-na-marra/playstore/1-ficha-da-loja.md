@@ -52,6 +52,11 @@ Por trás da zoeira tem um curso de verdade, feito para brasileiros, todo em por
 • Tire uma foto ou escolha da galeria; ela aparece no seu perfil e na liga
 • Viu foto imprópria? Denuncie com um toque
 
+💬 CHAT DA GALERA
+• Converse com outros alunos numa sala aberta, dentro do app
+• Palavrão vira ***, links e telefone não passam
+• Denuncie ou bloqueie quem passar do ponto com um toque
+
 🔔 LEMBRETE DIÁRIO
 • O robô te cutuca no horário que você escolher para não perder a sequência
 
@@ -67,6 +72,9 @@ Bora aprender idioma na marra?
 **E-mail de contato:** aleborges103@gmail.com
 **Site:** https://aleborges103-prog.github.io/ManuDesk/
 **Política de privacidade:** https://aleborges103-prog.github.io/ManuDesk/privacidade.html
+
+## Novidades da versão 2.9.3 (campo "Notas da versão" no Play Console, ≤500)
+Novo: 💬 Chat da galera! Converse com outros alunos numa sala aberta dentro do app. Palavrão vira ***, links e telefone não passam, e cada mensagem tem Denunciar e Bloquear. Mesmo app, mesmo progresso.
 
 ## Novidades da versão 2.8 (campo "Notas da versão" no Play Console, ≤500)
 Nome novo: o Inglês na Marra agora se chama IDIOMAS NA MARRA! Mesmo app, mesmo robô boca-suja, mesmo progresso: inglês, espanhol, francês, russo, japonês e chinês do zero. Nada muda na sua conta, só o nome e o ícone.

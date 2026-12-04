@@ -64,3 +64,14 @@
 - [x] COMERCIAL PRONTO: comercial/comercial-idiomas-na-marra.mp4 (42.0 s, ~10.1 MB, 1080x1920 H.264 + AAC, faststart). Reconstruir: comercial/c7/build.sh (all = recaptura+tts+áudio). Quadros conferidos (frames/, check/).
 - [x] gerador do admin: base "como funciona" refeita com o nome novo (n1 "Como funciona o Idiomas na Marra?", título e ícone novos; cf/old/pre28 = backup), manifest v2 (base_dur 39.7311, arquivos ?v=28); final "IDIOMAS NA MARRA"/"o app de idiomas que te xinga"; links do convite/comercial → idiomasnamarraapk / idiomasnamarra
 - [x] screenshot 2-alfabetos refeito (lição あ do c7, sem toast); admin APK 1.7 vc8 refeito (convite novo embutido) + publish.sh
+
+# Run 2.9.2 (2026-12-04 ~14:40 -03): só o aviso do microfone
+- [x] web/app.js: "Não ouvi nada. Fala mais alto, seu mudo." → "Não ouvi nada. Fala mais alto!" (4 lugares); sw inm-v292
+- [x] testes 27 e 28 OK; APK 2.9.2 vc21 (22030960 B, sha 8bf1ddd5…, = raw main); AAB 2.9.2 vc22 (19478756 B, sha 97ba171a…, validate OK, target 36, sem REQUEST_INSTALL_PACKAGES)
+- [x] commit 5e3c2e4 pushed (main). playstore/web-src/app.js no repo é snapshot da 2.5 (não mexido)
+
+# Run 2.9.3 (2026-12-04 ~18:00 -03): chat entre alunos
+- [x] migration 012_chat.sql aplicada (chat_messages/reports/blocks/mutes + chat_ping no Realtime; RPCs get_chat, send_chat, report_chat, block/unblock, my_chat_blocks, admin_chat_*; filtro de palavrão + links/telefone/e-mail no servidor; 1 msg/3 s)
+- [x] app: aba 💬 Chat (regras na 1ª vez, Denunciar/Bloquear em cada msg, ⚙️ Bloqueados no chat); admin: card 💬 Moderação do chat
+- [x] testes: backend_chat_test.py, chat_live_ui_test.py (Supabase real), 27 e 28 OK; APK 2.9.3 vc23, AAB 2.9.3 vc24 (validate OK, target 36)
+- [x] ficha (CHAT DA GALERA + notas 2.9.3), Segurança dos dados (+ Mensagens → Outras mensagens no app), site/privacidade.html (fonte; publicar no gh-pages quando o dono liberar)

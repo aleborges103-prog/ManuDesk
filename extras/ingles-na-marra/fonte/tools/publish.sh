@@ -9,7 +9,7 @@
 # Depois: cd $R && git add -A extras && git add -f extras/ingles-na-marra/icon-*.png && git commit && git push mine manudesk-main:main
 set -e
 cd /workspace/work/ingles-na-marra
-R=/workspace/work/manudesk/src; D=$R/extras/ingles-na-marra
+R=${R:-/workspace/work/manudesk/src}; D=$R/extras/ingles-na-marra  # R=outro/clone ./publish.sh para publicar num clone separado
 WEB_MIN_CODE_APP=5      # 1º APK do aluno com o atualizador (2.3)
 WEB_MIN_CODE_ADMIN=7    # 1º APK admin com o atualizador (1.6)
 RAW=https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras

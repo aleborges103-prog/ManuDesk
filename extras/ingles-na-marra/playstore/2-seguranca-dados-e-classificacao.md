@@ -33,6 +33,12 @@ Respostas honestas para o build do Play (versionCode 6; atualizado para a 2.8, v
 - Idioma do curso escolhido (en/es/fr/ru/ja/zh) é salvo no perfil (é "Interações no app", já declarado).
 - **Segurança dos dados muda**: acrescente a linha **Fotos e vídeos → Fotos** (tabela abaixo).
 
+### Novo na 2.9.3 (versionCode 24): chat entre alunos (conteúdo gerado pelo usuário)
+- Aba **💬 Chat**: uma sala aberta só para alunos logados. Texto (até 300 caracteres), primeiro nome + foto do perfil, hora. Sem permissão nova no Android.
+- **Política de UGC do Google Play** — tudo presente no app: regras mostradas na 1ª vez que abre o chat ("nada de conteúdo ofensivo e nada de dados pessoais") e numa linha fixa no topo da sala; **filtro de palavrão** no servidor (vira ***); **links, telefone, e-mail e @perfil são recusados** (anti-spam e proteção de dados pessoais); limite de 1 mensagem a cada 3 s; **"🚩 Denunciar"** em cada mensagem (3 alunos diferentes tiram a mensagem do ar sozinho); **"🚫 Bloquear"** (some para quem bloqueou; desbloqueio no ⚙️); **moderação pelo admin** (apagar, restaurar, silenciar aluno, desligar o chat inteiro).
+- **Segurança dos dados muda**: acrescente a linha **Mensagens → Outras mensagens no app** (tabela abaixo). As mensagens ficam no Supabase e são apagadas junto com a conta.
+- Questionário de conteúdo: "Interação entre usuários" continua **Sim** (agora com chat).
+
 ## B. Segurança dos dados (Data safety)
 
 **Visão geral**
@@ -54,11 +60,12 @@ Respostas honestas para o build do Play (versionCode 6; atualizado para a 2.8, v
 | Informações e desempenho do app → **Registros de falhas / Diagnóstico** (AdMob) | Sim | **Sim** (Google) | Opcional | Análise, Prevenção de fraudes |
 | IDs do dispositivo ou outros → **ID de publicidade / ID do dispositivo** (AdMob) | Sim | **Sim** (Google) | Opcional | Publicidade ou marketing, Análise, Prevenção de fraudes |
 | Fotos e vídeos → **Fotos** (foto do perfil, 2.7) | Sim | Não | **Opcional** | Funcionalidade do app, Personalização |
+| Mensagens → **Outras mensagens no app** (chat entre alunos, 2.9.3) | Sim | Não | **Opcional** (só quem escreve no chat) | Funcionalidade do app |
 
 O Supabase é **prestador de serviço** (processa em seu nome) → não conta como "compartilhado".
 
 **NÃO marque**: Áudio / gravações de voz — o app usa o reconhecedor de voz do próprio Android (SpeechRecognizer); o app só recebe o **texto** reconhecido e não grava, guarda nem envia áudio. (Se preferir ser ultracauteloso: marque "Gravações de voz ou som" → coletado, **processado temporariamente**, não compartilhado, opcional, Funcionalidade do app. Não tem penalidade.)
-Também NÃO: localização precisa, contatos, arquivos, vídeos, mensagens, info financeira, saúde, histórico de navegação.
+Também NÃO: localização precisa, contatos, arquivos, vídeos, e-mails/SMS, info financeira, saúde, histórico de navegação.
 
 **Pagamentos**: o build do Play **não tem compra nem Pix** dentro do app (botões escondidos). Não marque "Informações financeiras".
 
@@ -74,7 +81,7 @@ Também NÃO: localização precisa, contatos, arquivos, vídeos, mensagens, inf
 - Discriminação / discurso de ódio: **Não**
 - Drogas, álcool, tabaco: **Não** (só vocabulário neutro, ex.: "cerveja" numa lição de restaurante; nada de incentivo)
 - Apostas/jogos de azar (simulados ou reais): **Não** (anúncio premiado ≠ aposta; nada de loot box)
-- Interação entre usuários / troca de conteúdo: **Sim (desde a 2.7)** — não há chat nem mensagens, mas o aluno pode pôr **foto de perfil**, vista pelos outros alunos na liga junto com o apelido e o XP. Há denúncia de foto no app e remoção pelo admin.
+- Interação entre usuários / troca de conteúdo: **Sim** — desde a 2.9.3 há um **chat de texto aberto entre os alunos** (filtro de palavrão, links/telefone bloqueados, denunciar, bloquear, moderação do admin) e, desde a 2.7, **foto de perfil** vista pelos outros alunos na liga (denúncia de foto + remoção pelo admin).
 - Compartilha localização do usuário com outros: Não
 - Compras digitais dentro do app: **Não**
 - É navegador web / mecanismo de busca: Não

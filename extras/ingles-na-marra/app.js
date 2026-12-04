@@ -375,7 +375,8 @@ function scrollToCurrent() { var n = document.querySelector('#map .node.cur'), s
 
 function show(id) {
   document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('on', s.id === id); });
-  var tab = id === 'home' || id === 'liga' || id === 'perfil';
+  var tab = id === 'home' || id === 'liga' || id === 'chat' || id === 'perfil';
+  if (id !== 'chat' && typeof CHAT !== 'undefined' && CHAT && (CHAT.poll || CHAT.ch)) chatStop();
   $('nav').classList.toggle('on', tab);
   document.querySelectorAll('#nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.go === id); });
 }
@@ -894,12 +895,12 @@ document.addEventListener('keydown', function (ev) {
 window.__back = function () {
   var m = document.querySelector('.modal.on');
   if (m && m.id === 'mLang' && !LANG_READY) return true;
-  if (m) { if (m.id === 'mExit') $('exStay').onclick(); else if (m.id === 'mSettings') $('btnCloseSet').onclick(); else if (m.id === 'mWeek') $('btnWkOk').onclick(); else if (m.id === 'mPay') $('btnMpLater').onclick(); else if (m.id === 'mHearts') $('btnGhHome').onclick(); else if (m.id === 'mGift') $('btnGfOk').onclick(); else m.classList.remove('on'); return true; }
+  if (m) { if (m.id === 'mExit') $('exStay').onclick(); else if (m.id === 'mSettings') $('btnCloseSet').onclick(); else if (m.id === 'mWeek') $('btnWkOk').onclick(); else if (m.id === 'mPay') $('btnMpLater').onclick(); else if (m.id === 'mHearts') $('btnGhHome').onclick(); else if (m.id === 'mGift') $('btnGfOk').onclick(); else if (m.id === 'mChatRules') $('btnChatRulesOk').onclick(); else m.classList.remove('on'); return true; }
   if ($('lesson').classList.contains('on')) { $('btnQuit').onclick(); return true; }
   if ($('fase').classList.contains('on')) { $('btnFQuit').onclick(); return true; }
   if ($('faseEnd').classList.contains('on')) { $('btnFeOk').onclick(); return true; }
   if ($('result').classList.contains('on')) { $('btnResOk').onclick(); return true; }
-  if ($('liga').classList.contains('on') || $('perfil').classList.contains('on') || $('assinar').classList.contains('on')) { goTab('home'); return true; }
+  if ($('liga').classList.contains('on') || $('chat').classList.contains('on') || $('perfil').classList.contains('on') || $('assinar').classList.contains('on')) { goTab('home'); return true; }
   /* tela inicial: APK 2.7+ pergunta antes de fechar (ponte AndroidApp); APK antigo fecha direto como antes */
   if (window.AndroidApp && window.AndroidApp.exit) { confirmExit('app', function () { try { window.AndroidApp.exit(); } catch (e) {} }); return true; }
   return false;
@@ -1198,6 +1199,7 @@ function goTab(t) {
   if (t === 'home') { show('home'); renderHome(); return; }
   if (t === 'liga') { show('liga'); renderLiga(); return; }
   if (t === 'perfil') { show('perfil'); renderPerfil(); return; }
+  if (t === 'chat') { openChat(); return; }
 }
 document.querySelectorAll('#nav button').forEach(function (b) { b.onclick = function () { goTab(b.dataset.go); }; });
 
@@ -1525,6 +1527,142 @@ function reportPhoto(uid, nm) {
     try { await rpc('report_avatar', { p_target: uid }); toast('Denúncia enviada. Valeu! O admin vai olhar.'); } catch (e) { toast('Não consegui denunciar: ' + errMsg(e)); }
   });
 }
+
+/* ================= 2.9.3: CHAT DA GALERA (sala aberta) =================
+   Mensagens só pela RPC (get_chat / send_chat). O Realtime avisa numa tabela-sinal (chat_ping) e o app busca de novo;
+   sem Realtime, faz polling. Filtro de palavrão aqui é só prévia: quem manda de verdade é o servidor. */
+var CHAT = { ch: null, live: false, poll: null, msgs: [], busy: false, again: false, on: true, muted: false, lastSend: 0, sig: '' };
+var CHAT_RE = /^(porra|pora|porah|poha|pohra|caralh[a-z]*|karalh[a-z]*|carai|caraio|krl|crl|merd[a-z]*|fod[a-z]*|fud[a-z]*|fdp|vtnc|tnc|pqp|vsf|vtc|kct|cacete|caceta|put(a|as|o|os|inha|inhas|aria|arias|ao|eiro|eiros|ona)|[a-z]*daputa|buc?et[a-z]*|bct|cu|cus|cuz(ao|oes|inho|uda)|arombad[a-z]*|aronbad[a-z]*|bost(a|as|inha)|xoxot[a-z]*|xota|xotas|xereca|piroc[a-z]*|punhet[a-z]*|bronh[a-z]*|siririca|boquet[a-z]*|vagabund[a-z]*|desgracad[a-z]*|escrot[a-z]*|corn(o|os|ao|uda|udo)|chifrud[a-z]*|piranha|piranhas|vadia[a-z]*|babaca[a-z]*|otari[a-z]*|imbecil[a-z]*|viad(o|os|inho|inhos|a|as)|bichona|traveco[a-z]*|sapatao|retard|retards|retarded|retardad(o|a|os|as)|mongoloid[a-z]*|[a-z]*fuck[a-z]*|fuk|fuking|fcking|shit|shits|shity|shitty|bulshit|bullshit|bitch[a-z]*|bastard[a-z]*|ashole[a-z]*|asshole[a-z]*|ass|asses|arse|dick|dicks|dickhead|cock|cocks|cocksucker|cunt[a-z]*|pusy|pussy|pussies|whore[a-z]*|slut[a-z]*|wank[a-z]*|twat[a-z]*|nigger|niggers|nigga|niggas|stfu)$/;
+function foldTxt(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+function chatBad(w) {
+  var a = foldTxt(w); if (!/[a-z]/.test(a)) return false;
+  var n1 = a.replace(/[0134578@$]/g, function (c) { return { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '@': 'a', '$': 's' }[c]; }).replace(/[^a-z]/g, '');
+  if (!n1) return false;
+  return CHAT_RE.test(n1) || CHAT_RE.test(n1.replace(/(.)\1+/g, '$1'));
+}
+function chatClean(t) {
+  return String(t).replace(/[^\s,;:!?\/()"]+/g, function (w) {
+    var pre = (w.match(/^[^A-Za-z0-9À-ÿ@$]*/) || [''])[0], rest = w.slice(pre.length), post = (rest.match(/[^A-Za-z0-9À-ÿ@$]*$/) || [''])[0], core = rest.slice(0, rest.length - post.length);
+    return core && chatBad(core) ? pre + '***' + post : w;
+  });
+}
+function chatBlockReason(t) {
+  var a = foldTxt(t);
+  if (/[a-z0-9._-]+@[a-z0-9-]+\.[a-z]{2,}/.test(a) || /(^|\s)@[a-z0-9_.]{3,}/.test(a)) return 'sem_dados_pessoais';
+  if (/(https?:\/\/|www\.|wa\.me|t\.me|bit\.ly|is\.gd|chat\.whatsapp)/.test(a) || /[a-z0-9-]\.(com|net|org|br|io|me|ly|gd|app|xyz|info|co|tk|site|online|link|gg|tv|to|biz|ru|cn|shop|store|club|top|live|vip)([^a-z]|$)/.test(a)) return 'sem_links';
+  if (/([0-9][\s.()-]*){8,}/.test(a)) return 'sem_dados_pessoais';
+  return null;
+}
+var CHAT_ERR = { muito_rapido: 'Calma! Uma mensagem a cada 3 segundos.', sem_links: 'Link não pode no chat.', sem_dados_pessoais: 'Nada de telefone, e-mail ou @ no chat. Protege teus dados!',
+  msg_invalida: 'Mensagem vazia ou grande demais (máx. 300 letras).', chat_silenciado: 'Tu foi silenciado no chat pelo admin.', chat_desligado: 'O chat está desligado agora.', alvo_invalido: 'Não dá pra fazer isso contigo mesmo.', msg_inexistente: 'Essa mensagem já saiu do ar.' };
+function chatErr(e) { var m = String((e && e.message) || e || ''), k = Object.keys(CHAT_ERR).filter(function (x) { return m.indexOf(x) >= 0; })[0]; return k ? CHAT_ERR[k] : errMsg(e); }
+function chatTime(iso) {
+  var d = new Date(iso), hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + hm;
+}
+function openChat() {
+  show('chat'); renderChat(); chatLoad(); chatLive();
+  if (!localStorage.getItem('inm_chat_rules')) setTimeout(function () { $('mChatRules').classList.add('on'); }, 250);
+}
+function chatStop() {
+  clearInterval(CHAT.poll); CHAT.poll = null;
+  if (CHAT.ch) { try { sb.removeChannel(CHAT.ch); } catch (e) {} CHAT.ch = null; } CHAT.live = false;
+}
+function chatLive() {
+  if (!sb || !UID) return;
+  if (!CHAT.ch) {
+    try {
+      CHAT.ch = sb.channel('inm-chat').on('postgres_changes', { event: '*', schema: 'public', table: 'chat_ping' }, function () { chatLoad(); })
+        .subscribe(function (st) { CHAT.live = st === 'SUBSCRIBED'; if (CHAT.live) chatLoad(); chatPollSet(); });
+    } catch (e) { CHAT.ch = null; CHAT.live = false; }
+  }
+  chatPollSet();
+}
+function chatPollSet() {  /* sem Realtime: a cada 4 s; com Realtime: rede de segurança a cada 30 s */
+  clearInterval(CHAT.poll);
+  CHAT.poll = setInterval(function () { if (!$('chat').classList.contains('on')) { chatStop(); return; } if (!document.hidden) chatLoad(); }, CHAT.live ? 30000 : 4000);
+}
+async function chatLoad() {
+  if (!sb || !UID) return;
+  if (CHAT.busy) { CHAT.again = true; return; }
+  CHAT.busy = true;
+  try {
+    var r = await rpc('get_chat'); CHAT.on = r.on !== false; CHAT.muted = !!r.muted; CHAT.msgs = r.msgs || []; CHAT.err = '';
+  } catch (e) { CHAT.err = /fetch|network/i.test(String(e && e.message)) ? 'Sem internet. O chat precisa de conexão.' : chatErr(e); }
+  CHAT.busy = false; if ($('chat').classList.contains('on')) renderChat();
+  if (CHAT.again) { CHAT.again = false; chatLoad(); }
+}
+function renderChat() {
+  var L = $('chatList'), atBottom = L.scrollHeight - L.scrollTop - L.clientHeight < 80;
+  var sig = JSON.stringify([CHAT.on, CHAT.muted, CHAT.err, CHAT.msgs.map(function (m) { return [m.id, m.rep]; })]);
+  $('chatSt').textContent = CHAT.live ? '● ao vivo' : '';
+  var off = !CHAT.on && !(ME && ME.is_admin);
+  $('chatIn').disabled = $('btnChatSend').disabled = off || CHAT.muted;
+  $('chatIn').placeholder = off ? 'Chat desligado pelo admin' : CHAT.muted ? 'Tu foi silenciado no chat' : 'Escreve aí…';
+  if (sig === CHAT.sig && L.children.length) return;
+  CHAT.sig = sig;
+  var h = '<div class="crule">💬 Sala aberta pra todos os alunos. Respeito: nada ofensivo, nada de dados pessoais.</div>';
+  if (CHAT.err && !CHAT.msgs.length) h += '<div class="cempty">' + esc(CHAT.err) + '</div>';
+  else if (off) h += '<div class="cempty">🔇 O chat está desligado agora. Volta mais tarde.</div>';
+  else if (!CHAT.msgs.length) h += '<div class="cempty">Ninguém falou nada ainda.<br>Manda o primeiro “oi”!</div>';
+  var lastDay = '';
+  CHAT.msgs.forEach(function (m) {
+    var d = new Date(m.at).toDateString();
+    if (d !== lastDay) { lastDay = d; h += '<div class="cday">' + (d === new Date().toDateString() ? 'Hoje' : new Date(m.at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })) + '</div>'; }
+    h += '<div class="cm' + (m.me ? ' me' : '') + '" data-id="' + m.id + '"><span class="lav">' + avaInner(m.avatar, m.name) + '</span><div class="cb"><div class="cn">' + esc(m.name) + (m.adm ? ' <span class="cadm">admin</span>' : '') + ' <small>' + chatTime(m.at) + '</small></div><div class="ct">' + esc(m.body) + '</div>' +
+      (m.me ? '' : '<div class="ca"><button data-a="rep" data-id="' + m.id + '"' + (m.rep ? ' disabled>🚩 Denunciado' : '>🚩 Denunciar') + '</button><button data-a="blk" data-uid="' + esc(m.uid) + '" data-nm="' + esc(m.name) + '">🚫 Bloquear</button></div>') + '</div></div>';
+  });
+  L.innerHTML = h;
+  if (atBottom || !CHAT.shown) { L.scrollTop = L.scrollHeight; CHAT.shown = true; }
+}
+$('chatList').onclick = function (ev) {
+  var b = ev.target.closest('button[data-a]'); if (!b) return;
+  if (b.dataset.a === 'rep') {
+    ask('Denunciar esta mensagem? Com 3 denúncias ela sai do ar e o admin vai olhar.', async function () {
+      try { await rpc('report_chat', { p_id: +b.dataset.id }); toast('Denúncia enviada. Valeu!'); chatLoad(); } catch (e) { toast(chatErr(e)); }
+    });
+  } else {
+    ask('Bloquear ' + b.dataset.nm + '? Tu não vai mais ver as mensagens dessa pessoa. Dá pra desbloquear no ⚙️.', async function () {
+      try { await rpc('block_chat_user', { p_target: b.dataset.uid }); toast(b.dataset.nm + ' bloqueado.'); chatLoad(); } catch (e) { toast(chatErr(e)); }
+    });
+  }
+};
+async function chatSend() {
+  var inp = $('chatIn'), raw = inp.value.replace(/\s+/g, ' ').trim(), note = $('chatNote');
+  if (!raw) return;
+  if (raw.length > 300) { toast(CHAT_ERR.msg_invalida); return; }
+  var why = chatBlockReason(raw); if (why) { toast(CHAT_ERR[why]); return; }
+  var wait = 3000 - (Date.now() - CHAT.lastSend); if (wait > 0) { toast('Calma! Espera ' + Math.ceil(wait / 1000) + ' s.'); return; }
+  var b = $('btnChatSend'); b.disabled = true;
+  try {
+    var r = await rpc('send_chat', { p_body: raw }); CHAT.lastSend = Date.now(); inp.value = ''; note.textContent = '';
+    if (r && r.body && r.body !== raw) toast('Palavrão vira *** aqui, viu?');
+    CHAT.shown = false; await chatLoad();
+  } catch (e) { toast(chatErr(e)); }
+  b.disabled = false; renderChat(); try { inp.focus(); } catch (e) {}
+}
+$('btnChatSend').onclick = chatSend;
+$('chatIn').onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); chatSend(); } };
+$('chatIn').oninput = function () {
+  var v = this.value, n = $('chatNote'), why = chatBlockReason(v);
+  n.textContent = why ? '⚠️ ' + CHAT_ERR[why] : chatClean(v) !== v ? '⚠️ Palavrão vai sair como ***' : v.length > 240 ? v.length + '/300' : '';
+};
+$('btnChatRules').onclick = function () { $('mChatRules').classList.add('on'); };
+$('btnChatRulesOk').onclick = function () { try { localStorage.setItem('inm_chat_rules', '1'); } catch (e) {} $('mChatRules').classList.remove('on'); };
+async function renderBlocks() {
+  var box = $('blkList'); box.innerHTML = '<p class="muted">Carregando…</p>';
+  try {
+    var l = await rpc('my_chat_blocks');
+    box.innerHTML = l.length ? l.map(function (u) { return '<div class="blk"><span class="lav">' + avaInner(u.avatar, u.name) + '</span><span class="nm">' + esc(u.name) + (u.apelido && u.apelido !== u.name ? ' <small class="muted">@' + esc(u.apelido) + '</small>' : '') + '</span><button class="btn sec" data-uid="' + esc(u.uid) + '" style="flex:none;padding:7px 12px;font-size:13px">Desbloquear</button></div>'; }).join('') : '<p class="muted">Ninguém bloqueado. Paz e amor.</p>';
+  } catch (e) { box.innerHTML = '<p class="muted">' + esc(/fetch|network/i.test(String(e && e.message)) ? 'Sem internet.' : chatErr(e)) + '</p>'; }
+}
+$('blkList').onclick = async function (ev) {
+  var b = ev.target.closest('button[data-uid]'); if (!b) return; b.disabled = true;
+  try { await rpc('unblock_chat_user', { p_target: b.dataset.uid }); toast('Desbloqueado.'); renderBlocks(); CHAT.sig = ''; } catch (e) { b.disabled = false; toast(chatErr(e)); }
+};
+$('btnBlocks').onclick = function () { $('mBlocks').classList.add('on'); renderBlocks(); };
+$('btnBlkClose').onclick = function () { $('mBlocks').classList.remove('on'); };
+document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && $('chat').classList.contains('on')) chatLoad(); });
 
 /* ================= v2.1: FASES ESPECIAIS (história + mini-jogos + mistério) ================= */
 var FZ = window.FASES || [], FS = null;
@@ -1890,6 +2028,6 @@ setInterval(function () { // contador de espera ao vivo no mapa (sem redesenhar 
 document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && ONLINE_OK) refreshMe().then(function () { checkExpiry(false); if ($('home').classList.contains('on')) renderHome(); }); });
 if ($('btnUpd')) $('btnUpd').onclick = function () { try { window.AndroidUpdate.check(); toast('Procurando atualização…'); } catch (e) {} };
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__INM = { setCourse: setCourse, LANG: function () { return LANG; }, PG: PG, latCanon: latCanon, C: function () { return C; }, COURSES: COURSES, confirmExit: confirmExit, openLangPick: openLangPick, robotSVG: robotSVG, openPhoto: openPhoto, renderPerfil: renderPerfil, startLesson: function (u, l) { startLesson(u, l); }, syncNow: function () { var p = { by: S.by, course: S.course, done: S.done }; return p; }, clipsOf: clipsOf, remCfg: function () { return REM ? remCfg() : null; }, renderRem: renderRem, openRemAsk: openRemAsk, shouldAskRem: shouldAskRem, padDay: padDay, renderPromo: renderPromo, playPromoVideo: playPromoVideo, vidOk: vidOk, pvidCfg: pvidCfg, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
+window.__INM = { chatClean: chatClean, chatBlockReason: chatBlockReason, openChat: openChat, CHAT: function () { return CHAT; }, setCourse: setCourse, LANG: function () { return LANG; }, PG: PG, latCanon: latCanon, C: function () { return C; }, COURSES: COURSES, confirmExit: confirmExit, openLangPick: openLangPick, robotSVG: robotSVG, openPhoto: openPhoto, renderPerfil: renderPerfil, startLesson: function (u, l) { startLesson(u, l); }, syncNow: function () { var p = { by: S.by, course: S.course, done: S.done }; return p; }, clipsOf: clipsOf, remCfg: function () { return REM ? remCfg() : null; }, renderRem: renderRem, openRemAsk: openRemAsk, shouldAskRem: shouldAskRem, padDay: padDay, renderPromo: renderPromo, playPromoVideo: playPromoVideo, vidOk: vidOk, pvidCfg: pvidCfg, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
 
 })();

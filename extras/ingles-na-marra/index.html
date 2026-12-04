@@ -358,6 +358,32 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 .avcam{position:absolute;right:-4px;bottom:-4px;background:#fff;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font-size:14px;box-shadow:0 2px 4px rgba(0,0,0,.25)}
 .lav{width:34px;height:34px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:900;font-size:15px;flex:none;overflow:hidden}
 .lav img{width:100%;height:100%;object-fit:cover}.lav.bot{background:#e6e9ee;font-size:18px}.lav.rep{cursor:pointer}
+/* 2.9.3: chat */
+#chat .cwrap{flex:1;display:flex;flex-direction:column;min-height:0;padding-bottom:calc(62px + env(safe-area-inset-bottom))}
+#chatList{flex:1;overflow-y:auto;padding:10px 12px 6px;display:flex;flex-direction:column;gap:8px}
+.crule{font-size:12px;color:var(--muted);text-align:center;background:#fff;border:2px dashed var(--line);border-radius:12px;padding:6px 10px;margin-bottom:2px}
+.cm{display:flex;gap:8px;align-items:flex-start;max-width:88%}
+.cm .lav{width:32px;height:32px;font-size:14px}
+.cm .cb{background:#fff;border:2px solid var(--line);border-radius:4px 16px 16px 16px;padding:7px 11px;min-width:0}
+.cm .cn{font-size:12px;font-weight:900;color:var(--pri2);display:flex;gap:6px;align-items:baseline}
+.cm .cn small{color:var(--muted);font-weight:700;font-size:11px}
+.cm .ct{font-size:15px;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:1px}
+.cm .ca{display:flex;gap:12px;margin-top:4px}
+.cm .ca button{font-size:11px;font-weight:800;color:var(--muted);padding:0;background:none;border:0}
+.cm .ca button:disabled{opacity:.6}
+.cm.me{align-self:flex-end;flex-direction:row-reverse}
+.cm.me .cb{background:#e9f8ee;border-color:#bfe8cb;border-radius:16px 4px 16px 16px}
+.cm.me .cn{justify-content:flex-end;color:var(--ok2)}
+.cadm{background:#6a3fc4;color:#fff;border-radius:6px;padding:0 5px;font-size:10px}
+.cday{align-self:center;font-size:11px;color:var(--muted);font-weight:800}
+.cbar{display:flex;gap:8px;align-items:center;padding:8px 10px;border-top:2px solid var(--line);background:var(--bg)}
+.cbar input{flex:1;min-width:0;font:inherit;font-weight:700;font-size:15px;padding:10px 12px;border:2px solid var(--line);border-radius:14px;background:#fff;outline:none}
+.cbar input:focus{border-color:var(--pri)}
+.cbar .btn{flex:none;padding:10px 14px}
+.cnote{padding:4px 12px 0;font-size:11px;color:var(--muted);min-height:15px;text-align:right}
+.cempty{margin:auto;text-align:center;color:var(--muted);padding:20px}
+.blk{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:2px solid var(--line)}
+.blk .nm{flex:1;font-weight:900}
 #mExit .btn.stay{box-shadow:0 0 0 4px #ffd54a,0 4px 0 var(--pri2)}
 </style>
 </head>
@@ -451,6 +477,16 @@ input[type=range]{width:150px;accent-color:var(--pri)}
     <div class="pbody" id="ligaBody"><div class="loading">Carregando…</div></div>
   </section>
 
+  <!-- CHAT (2.9.3) -->
+  <section class="screen" id="chat">
+    <div class="ptitle">💬 Chat da galera<span class="sp" id="chatSt"></span><button class="iconbtn" id="btnChatRules" aria-label="Regras do chat" style="font-size:18px">ℹ️</button></div>
+    <div class="cwrap">
+      <div id="chatList"><div class="cempty">Carregando…</div></div>
+      <div class="cnote" id="chatNote"></div>
+      <div class="cbar"><input id="chatIn" maxlength="300" placeholder="Escreve aí…" autocomplete="off" enterkeyhint="send"><button class="btn" id="btnChatSend">Enviar</button></div>
+    </div>
+  </section>
+
   <!-- PERFIL -->
   <section class="screen" id="perfil">
     <div class="ptitle">👤 Perfil</div>
@@ -508,6 +544,7 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 <nav class="nav" id="nav">
   <button data-go="home" class="on"><i>📚</i>Aprender</button>
   <button data-go="liga"><i>🏆</i>Liga</button>
+  <button data-go="chat"><i>💬</i>Chat</button>
   <button data-go="perfil"><i>👤</i>Perfil</button>
 </nav>
 
@@ -522,6 +559,7 @@ input[type=range]{width:150px;accent-color:var(--pri)}
   <div class="row" id="setRemRow"><span>⏰ Lembrete diário<small id="remInfo">O robô te chama pra praticar</small></span><button class="sw" id="swRem" aria-label="Lembrete diário"></button></div>
   <div class="row" id="setRemTimeRow"><span>🕖 Horário do lembrete<small>Hora do teu celular</small></span><input type="time" id="remTime" value="19:00" style="font:inherit;font-weight:800;padding:6px 8px;border:2px solid var(--line);border-radius:12px;background:#fff"></div>
   <div class="row" id="setRemTestRow"><span>🔔 Testar lembrete<small>Manda uma notificação agora</small></span><button class="btn sec" id="btnRemTest" style="flex:none;padding:8px 14px;font-size:13px">Testar</button></div>
+  <div class="row"><span>🚫 Bloqueados no chat<small>Quem tu bloqueou não aparece no 💬 Chat</small></span><button class="btn sec" id="btnBlocks" style="flex:none;padding:8px 14px;font-size:13px">Ver</button></div>
   <div class="row"><span>🗑️ Zerar progresso<small>Apaga lições e erros do curso atual (o XP fica)</small></span><button class="btn bad" id="btnReset" style="flex:none;padding:8px 14px;font-size:13px">Zerar</button></div>
   <div class="row"><span>👤 Conta<small id="setAcc">—</small></span><button class="btn sec" id="btnLogout" style="flex:none;padding:8px 14px;font-size:13px">Sair</button></div>
   <div class="row" id="setUpdRow" style="display:none"><span>🔄 Versão<small id="setVer">—</small></span><button class="btn sec" id="btnUpd" style="flex:none;padding:8px 14px;font-size:13px">Procurar atualização</button></div>
@@ -579,6 +617,22 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 </div></div>
 <input type="file" id="fileCam" accept="image/*" capture="user" style="display:none">
 <input type="file" id="fileGal" accept="image/*" style="display:none">
+
+<!-- 2.9.3: regras do chat (aparece na 1ª vez) -->
+<div class="modal" id="mChatRules"><div class="card" style="text-align:center">
+  <div style="font-size:50px;line-height:1">💬</div>
+  <h3 style="margin-top:8px">Regras do chat</h3>
+  <p style="font-size:15px;margin:0 0 8px"><b>Nada de conteúdo ofensivo e nada de dados pessoais</b> (telefone, endereço, e-mail, links).</p>
+  <p class="muted" style="font-size:14px;margin:0 0 12px">Palavrão vira ***. Viu algo errado? Toca em <b>Denunciar</b> ou <b>Bloquear</b> embaixo da mensagem. Quem abusar é silenciado pelo admin.</p>
+  <button class="btn" id="btnChatRulesOk" style="width:100%">Entendi</button>
+</div></div>
+
+<!-- 2.9.3: alunos bloqueados no chat -->
+<div class="modal" id="mBlocks"><div class="card">
+  <h3>🚫 Bloqueados no chat</h3>
+  <div id="blkList"><p class="muted">Carregando…</p></div>
+  <button class="btn" id="btnBlkClose" style="width:100%;margin-top:12px">Fechar</button>
+</div></div>
 
 <div class="modal" id="mAsk"><div class="card" style="text-align:center">
   <h3 id="askTxt"></h3>
