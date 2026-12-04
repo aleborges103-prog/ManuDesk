@@ -1391,7 +1391,7 @@ function setupSpeak(box, e) {
       final: function (alts) {
         if (!LS || LS.q[LS.pos] !== e || answered) return; idle();
         alts = (alts || []).filter(function (x) { return x && String(x).trim(); });
-        if (!alts.length) { heard.textContent = ''; toast(S.set.xing ? 'Não ouvi nada. Fala mais alto, seu mudo.' : 'Não ouvi nada. Tente de novo.'); return; }
+        if (!alts.length) { heard.textContent = ''; toast(S.set.xing ? 'Não ouvi nada. Fala mais alto!' : 'Não ouvi nada. Tente de novo.'); return; }
         var r = speakJudge(alts, e.it.en); LS.heardHtml = r.html; heard.innerHTML = r.html;
         answered = true;
         if (r.ok) onCorrect(null, 'speak'); else onWrong(e, r.html);
@@ -1400,7 +1400,7 @@ function setupSpeak(box, e) {
         if (!LS || LS.q[LS.pos] !== e) return; idle(); heard.textContent = '';
         if (/erro-1[23]|language|unavailable|not-supported/i.test(code)) { skipSpeakLang(); return; }
         if (/not-allowed|permission|denied|service-not-allowed/i.test(code)) toast('Sem permissão do microfone. Libera nas configurações ou toca em “Não posso falar agora”.');
-        else if (/no-speech|no-match|speech-timeout|aborted/.test(code)) toast(S.set.xing ? 'Não ouvi nada. Fala mais alto, seu mudo.' : 'Não ouvi nada. Tente de novo.');
+        else if (/no-speech|no-match|speech-timeout|aborted/.test(code)) toast(S.set.xing ? 'Não ouvi nada. Fala mais alto!' : 'Não ouvi nada. Tente de novo.');
         else if (/network/.test(code)) toast('O reconhecimento de voz precisa de internet.');
         else toast('Microfone deu erro (' + code + '). Tenta de novo.');
       },
@@ -1786,14 +1786,14 @@ function sSpeak(sc, box) {
       final: function (alts) {
         if (!FS || FS.sc !== sc || done) return; idle();
         alts = (alts || []).filter(function (x) { return x && String(x).trim(); });
-        if (!alts.length) { toast(S.set.xing ? 'Não ouvi nada. Fala mais alto, seu mudo.' : 'Não ouvi nada.'); return; }
+        if (!alts.length) { toast(S.set.xing ? 'Não ouvi nada. Fala mais alto!' : 'Não ouvi nada.'); return; }
         var r = speakJudge(alts, [sc.en]); heard.innerHTML = r.html;
         if (r.ok) { done = true; $('fSkip').style.display = 'none'; pass(); }
         else fWrong(Math.random() < 0.6 ? 'speakbad' : 'insult');
       },
       error: function (code) {
         if (!FS || FS.sc !== sc) return; idle();
-        toast(/not-allowed|permission|denied/i.test(code) ? 'Sem permissão do microfone. Toca em “Não posso falar agora”.' : (S.set.xing ? 'Não ouvi nada. Fala mais alto, seu mudo.' : 'Não ouvi nada.'));
+        toast(/not-allowed|permission|denied/i.test(code) ? 'Sem permissão do microfone. Toca em “Não posso falar agora”.' : (S.set.xing ? 'Não ouvi nada. Fala mais alto!' : 'Não ouvi nada.'));
       }
     });
   };

@@ -1,11 +1,11 @@
 {
  "app": {
-  "versionCode": 19,
-  "versionName": "2.9.1",
+  "versionCode": 21,
+  "versionName": "2.9.2",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarra.apk",
   "size": 22030960,
-  "sha256": "dbdcaef4220df02626b0a6c278b6cc6ce9235a77f1a246beacad37df2c5c5121",
-  "notes": "Versão 2.9.1: o robô aposentou três falas (\"Nem com reza braba...\", a da Disney e a do \"seu mudo\" no \"Não posso falar agora\"). Mesmo app, mesmo progresso."
+  "sha256": "8bf1ddd5ffd986b53622bcb085e164ef473a64f38c1d8c4a326341703c911f73",
+  "notes": "Versão 2.9.2: o aviso do microfone agora diz só \"Não ouvi nada. Fala mais alto!\". Mesmo app, mesmo progresso."
  },
  "admin": {
   "versionCode": 8,
@@ -17,7 +17,7 @@
  },
  "web": {
   "app": {
-   "v": 29940080,
+   "v": 29940094,
    "minCode": 5,
    "index": "web-app.json"
   },
