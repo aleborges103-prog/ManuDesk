@@ -41,3 +41,7 @@
 - [x] AAB Play 2.7 vc14 (19.5 MB, targetSdk 36, sem REQUEST_INSTALL_PACKAGES, validate OK, universal APK conferido). build-aab.sh passa de 120 s: rodar em 2 partes (o jarsigner/validate/build-apks à mão)
 - [x] 1-ficha-da-loja.md (6 idiomas, foto, notas 2.7) e 2-seguranca... (CAMERA, Fotos opcional, UGC, IARC interação=Sim)
 - [x] app.js: excluir conta também apaga avatars/<uid>.jpg; admin.html: excluir aluno apaga a foto. APK 2.7 vc13 refeito (sha 55b81429…), AAB vc14 refeito (sha c4c1e11f…)
+- [x] commit 85a6c2c pushed (main)
+- [x] links: web is.gd/inglesnamarrav7 (pinned 85a6c2c), admin is.gd/inglesnamarraadmin10 (pinned ao commit seguinte, convite aponta pra v7; admin9 = 85a6c2c com convite antigo v4). is.gd/inglesnamarraapk e is.gd/inglesnamarraaab seguem main → já servem 2.7 (SHA do APK raw = version.json = 55b81429…; AAB raw = c4c1e11f…)
+- Cursos: en 8u/40l, es 8u/40l, fr 8u/40l, ru 9u/45l (3 de alfabeto), ja 9u/45l (3 de kana), zh 8u/40l (2 de pinyin/caracteres). Nenhuma unidade cortada.
+- Não testado em celular real: câmera/galeria (FileProvider, permissão), voltar preditivo Android 13+, reconhecimento de voz por idioma, voz do aparelho como reserva, upload de foto no Supabase real
