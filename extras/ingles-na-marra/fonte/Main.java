@@ -48,7 +48,8 @@ public class Main extends Activity {
     TextToSpeech tts; boolean ttsOk = false;
     Handler ui = new Handler(Looper.getMainLooper());
     String pendingLang = null;
-    static final int REQ_MIC = 42;
+    static final int REQ_MIC = 42, REQ_NOTIF = 43;
+    boolean notifPending = false, pausedSinceAsk = false; // lembrete: esperando a resposta do diálogo de permissão
     /* ---- AdMob: anúncio premiado (rewarded). IDs: App ID no manifesto (admob.properties), bloco vem do painel ---- */
     static final String TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917"; // ID de TESTE oficial do Google
     RewardedAd rewarded; String rewardedUnit = null; boolean adLoading = false, adShowWhenReady = false, adEarned = false, adsInit = false;
@@ -78,6 +79,8 @@ public class Main extends Activity {
         w.setWebChromeClient(new WebChromeClient());
         w.addJavascriptInterface(new Bridge(), "AndroidSpeech");
         w.addJavascriptInterface(new Ads(), "AndroidAds");
+        w.addJavascriptInterface(new Remind(), "AndroidRemind");
+        try { Reminder.schedule(this, false); } catch (Throwable t) { } // garante o alarme (some se o app for forçado a parar)
         try {
             new Thread(new Runnable() { public void run() {
                 MobileAds.initialize(Main.this, new OnInitializationCompleteListener() {
@@ -213,6 +216,60 @@ public class Main extends Activity {
         } }); }
     }
 
+    /* ponte JS -> lembrete diário (2.6). Resposta da permissão: window.__rem.perm('granted'|'denied') */
+    class Remind {
+        @JavascriptInterface public boolean available() { return true; }
+        @JavascriptInterface public String config() {
+            android.content.SharedPreferences p = Reminder.p(Main.this);
+            return "{\"on\":" + p.getBoolean("on", false) + ",\"h\":" + p.getInt("h", 19) + ",\"m\":" + p.getInt("m", 0)
+                + ",\"perm\":" + q(Reminder.perm(Main.this)) + ",\"sdk\":" + Build.VERSION.SDK_INT + ",\"next\":" + p.getLong("next", 0) + "}";
+        }
+        @JavascriptInterface public String setOn(boolean on) {
+            Reminder.p(Main.this).edit().putBoolean("on", on).apply();
+            if (on) Reminder.ensureChannelIfAllowed(Main.this);
+            Reminder.schedule(Main.this, false);
+            return Reminder.perm(Main.this);
+        }
+        @JavascriptInterface public void setTime(int h, int m) {
+            if (h < 0 || h > 23 || m < 0 || m > 59) return;
+            Reminder.p(Main.this).edit().putInt("h", h).putInt("m", m).apply();
+            Reminder.schedule(Main.this, false);
+        }
+        @JavascriptInterface public void practiced(String day, int streak) {
+            Reminder.p(Main.this).edit().putString("last", day == null ? "" : day).putInt("streak", streak).apply();
+            if (Reminder.day(0).equals(day)) Reminder.cancelShown(Main.this);
+        }
+        @JavascriptInterface public void setName(String n) { Reminder.p(Main.this).edit().putString("name", n == null ? "" : n).apply(); }
+        @JavascriptInterface public boolean test() { return Reminder.notifyNow(Main.this, true); }
+        @JavascriptInterface public void requestPermission() { ui.post(new Runnable() { public void run() { askNotif(); } }); }
+        @JavascriptInterface public void openSettings() { ui.post(new Runnable() { public void run() {
+            try {
+                Intent i;
+                if (Build.VERSION.SDK_INT >= 26) i = new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE", getPackageName());
+                else i = new Intent("android.settings.APPLICATION_DETAILS_SETTINGS", Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            } catch (Exception e) { }
+        } }); }
+    }
+    void remPerm() { js("window.__rem&&__rem.perm(" + q(Reminder.perm(this)) + ")"); }
+    void askNotif() {
+        String st = Reminder.perm(this);
+        if (st.equals("granted")) { Reminder.ensureChannel(this); remPerm(); return; }
+        if (Build.VERSION.SDK_INT >= 33 && getApplicationInfo().targetSdkVersion >= 33) {
+            Reminder.p(this).edit().putBoolean("asked", true).apply();
+            requestPermissions(new String[]{Reminder.PERM}, REQ_NOTIF);   // Play (targetSdk 36)
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && st.equals("ask")) {
+            // APK de sideload (targetSdk 29) no Android 13+: o sistema mostra a pergunta quando o 1º canal é criado
+            notifPending = true; pausedSinceAsk = false;
+            Reminder.ensureChannel(this);
+            ui.postDelayed(new Runnable() { public void run() { if (notifPending && !pausedSinceAsk) { notifPending = false; remPerm(); } } }, 4000);
+            return;
+        }
+        remPerm(); // denied em Android < 13 (usuário bloqueou nas configurações): JS oferece abrir as configurações
+    }
+
     void startListening(String lang) {
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pendingLang = lang;
@@ -267,6 +324,7 @@ public class Main extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
+        if (code == REQ_NOTIF) { if (Reminder.perm(this).equals("granted")) Reminder.ensureChannel(this); remPerm(); return; }
         if (code != REQ_MIC) return;
         if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED && pendingLang != null) startListening(pendingLang);
         else js("window.__sr&&__sr.error('not-allowed')");
@@ -276,10 +334,15 @@ public class Main extends Activity {
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); w.saveState(o); }
     @Override protected void onPause() {
         super.onPause();
+        pausedSinceAsk = true;
         if (rec != null) rec.cancel();
         w.evaluateJavascript("document.querySelectorAll('audio').forEach(function(a){a.pause()})", null); w.onPause();
     }
-    @Override protected void onResume() { super.onResume(); w.onResume(); if (upd != null) upd.onResume(); }
+    @Override protected void onResume() {
+        super.onResume(); w.onResume(); if (upd != null) upd.onResume();
+        if (notifPending && pausedSinceAsk) { notifPending = false; remPerm(); }
+        js("window.__rem&&__rem.resume&&__rem.resume()"); // volta das configurações do Android: JS relê o estado
+    }
     @Override protected void onDestroy() { if (rec != null) { rec.destroy(); rec = null; } if (tts != null) { tts.shutdown(); tts = null; } super.onDestroy(); }
     @Override public void onBackPressed() {
         w.evaluateJavascript("(window.__back && window.__back()) ? 'y' : 'n'", new ValueCallback<String>() {

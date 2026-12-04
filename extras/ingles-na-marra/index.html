@@ -502,11 +502,23 @@ input[type=range]{width:150px;accent-color:var(--pri)}
   <div class="row"><span>🔊 Volume</span><input type="range" min="0" max="100" id="vol"></div>
   <div class="row"><span>🧪 Testar o robô</span><button class="btn sec" id="btnTest" style="flex:none;padding:8px 14px;font-size:13px">Ouvir</button></div>
   <div class="row"><span>🎤 Exercícios de fala<small id="spInfo">Fale em inglês no microfone</small></span><button class="sw on" id="swSpeak" aria-label="Exercícios de fala"></button></div>
+  <div class="row" id="setRemRow"><span>⏰ Lembrete diário<small id="remInfo">O robô te chama pra praticar</small></span><button class="sw" id="swRem" aria-label="Lembrete diário"></button></div>
+  <div class="row" id="setRemTimeRow"><span>🕖 Horário do lembrete<small>Hora do teu celular</small></span><input type="time" id="remTime" value="19:00" style="font:inherit;font-weight:800;padding:6px 8px;border:2px solid var(--line);border-radius:12px;background:#fff"></div>
+  <div class="row" id="setRemTestRow"><span>🔔 Testar lembrete<small>Manda uma notificação agora</small></span><button class="btn sec" id="btnRemTest" style="flex:none;padding:8px 14px;font-size:13px">Testar</button></div>
   <div class="row"><span>🗑️ Zerar progresso<small>Apaga lições, erros e sequência (o XP fica)</small></span><button class="btn bad" id="btnReset" style="flex:none;padding:8px 14px;font-size:13px">Zerar</button></div>
   <div class="row"><span>👤 Conta<small id="setAcc">—</small></span><button class="btn sec" id="btnLogout" style="flex:none;padding:8px 14px;font-size:13px">Sair</button></div>
   <div class="row" id="setUpdRow" style="display:none"><span>🔄 Versão<small id="setVer">—</small></span><button class="btn sec" id="btnUpd" style="flex:none;padding:8px 14px;font-size:13px">Procurar atualização</button></div>
   <p class="muted">App de zoeira pessoal. O robô xinga só tu. Áudios gerados por síntese de voz.</p>
   <button class="btn" id="btnCloseSet" style="width:100%">Fechar</button>
+</div></div>
+
+<!-- LEMBRETE DIÁRIO (2.6): explicação antes da pergunta de permissão do Android -->
+<div class="modal" id="mRem"><div class="card" style="text-align:center">
+  <div style="font-size:54px;line-height:1">🤖⏰</div>
+  <h3 style="margin-top:8px">Posso te encher o saco todo dia?</h3>
+  <p class="muted" id="remAskTxt" style="font-size:15px">Uma vez por dia, às <b>19:00</b>, eu mando uma notificação te chamando pra praticar. Se tu já tiver feito a lição do dia, eu fico quieto. Dá pra mudar o horário ou desligar no ⚙️.</p>
+  <button class="btn" id="btnRemYes" style="width:100%;margin-top:6px">Pode, robô</button>
+  <button class="btn sec" id="btnRemNo" style="width:100%;margin-top:10px">Agora não</button>
 </div></div>
 
 <!-- SEM VIDAS (2.2): esperar / anúncio premiado (APK) / assinar -->

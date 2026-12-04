@@ -3,6 +3,29 @@
 - [x] bundletool validate OK, build-apks split OK (40 MB .apks, device download ~13.8 MB), sideload src still compiles (PLAY=false)
 - [x] Play flavor hides Pix/paywall (window.InmPlay); in-app delete account (migration 008 applied in Supabase, verified via RPC 42501)
 - [x] site live on GitHub Pages (gh-pages branch of ManuDesk): https://aleborges103-prog.github.io/ManuDesk/ (privacidade.html, excluir-conta.html, app-ads.txt). Domain-root app-ads.txt NOT achievable via API (needs user-site repo aleborges103-prog.github.io; no repo-create endpoint)
-- [ ] listing review, data safety/content rating checklist
-- [ ] user guide + WhatsApp text
-- [ ] commit
+- [x] listing checked (name 15, short 74, full 1768 chars; icon 512, feature 1024x500, 8 shots 1080x1920); 2-seguranca-dados-e-classificacao.md written
+- [x] 3-guia-passo-a-passo.md + 4-convite-whatsapp.txt
+- [x] committed d8fc3a4 to ManuDesk main (extras/ingles-na-marra/playstore + fonte). Links: is.gd/inglesnamarraaab (AAB), is.gd/inglesnamarraguia (guide)
+- Open: domain-root app-ads.txt needs user to create repo aleborges103-prog.github.io; root extras/ingles-na-marra/app.js NOT updated (publish.sh not run, sideload unchanged)
+
+# Run 3 (2026-12-03): banner TudoOkê TV + 2.4
+- [x] migration 009 (app_settings.promo_*, get_store.promo, admin_save_promo) aplicada
+- [x] banner na tela de resultado (✕ esconde no dia), card "🎤 Banner TudoOkê TV" no admin; test/run_test_promo.py OK
+- [x] APK sideload 2.4 vc7, publish.sh (version.json SHA ce9350bb… confere com o raw), AAB Play 2.4 vc8 (sem REQUEST_INSTALL_PACKAGES)
+- [x] commit 8838179 pushed; web is.gd/inglesnamarrav5, admin is.gd/inglesnamarraadmin7
+- Play: banner aponta pra is.gd/tudooke (tv.html, sem APK); v.gd/tudooke (manda baixar APK/fontes desconhecidas) só no sideload/web
+
+# Run 4 (2026-12-03): vídeo TudoOkê como anúncio premiado reserva + 2.5
+- [x] vídeo comprimido 3.5 MB 720p H.264/AAC faststart (promo/tudooke.mp4), no gh-pages (video/mp4) + extras/ingles-na-marra/promo/
+- [x] migration 010 (app_settings.pvid_*, get_store.pvid, admin_save_pvid) aplicada; recompensa = ad_refill (mesmo limite)
+- [x] test/run_test_pvid.py + admin_pvid_ui_test.py OK; run_test_promo OK; run_test_vidas OK (assert web ajustado)
+- [x] APK 2.5 vc9 (version.json SHA 78aabdb0… confere com o raw), AAB Play 2.5 vc10; commit 33671af; web is.gd/inglesnamarrav6, admin is.gd/inglesnamarraadmin8
+
+# Run 5 (2026-12-04): lembrete diário (notificação local) + 2.6
+- [x] nativo: Reminder.java + ReminderReceiver (AlarmManager setAndAllowWhileIdle, inexato; canal "Lembrete diário"; BOOT_COMPLETED/MY_PACKAGE_REPLACED/TIME_SET/TIMEZONE_CHANGED reagendam; pula se já praticou hoje; msg de sequência se praticou ontem e sequência >= 2; 15 msgs normais + 5 de sequência com o primeiro nome)
+- [x] ponte window.AndroidRemind (config/setOn/setTime/practiced/setName/test/requestPermission/openSettings); POST_NOTIFICATIONS: Play (target 36) pede via requestPermissions; sideload (target 29) no Android 13+ o sistema pergunta ao criar o canal — só criado depois da explicação no app
+- [x] JS: pedido amigável (modal mRem) depois da 1ª lição/fase concluída; ⚙️ liga/desliga, horário, "Testar lembrete"; web e APK 2.3–2.5 mostram só o aviso (detecção da ponte)
+- [x] merge_manifest.py: tools:node="remove" de biblioteca (play-services-ads-lite remove RECEIVE_BOOT_COMPLETED) não apaga mais permissão declarada no manifesto do app
+- [x] test/run_test_rem.py OK; promo/pvid/vidas/fases OK (run_test.py e run_test_v2.py já falhavam na 2.5: fluxo antigo de teste grátis/v1)
+- [x] APK sideload 2.6 vc11, publish.sh; AAB Play 2.6 vc12 (sem REQUEST_INSTALL_PACKAGES); 2-seguranca... com as permissões novas
+- Não testado em celular real: alarme disparando, diálogo de permissão, reagendar após boot/update, ícone pequeno

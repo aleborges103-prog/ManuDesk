@@ -1,4 +1,4 @@
 {
-  "app": "Agora o app se atualiza sozinho: avisa quando tem versão nova e baixa pra ti (tu só toca em Instalar). Lições e correções novas chegam sem precisar instalar nada.",
-  "admin": "Painel admin se atualiza sozinho (avisa versão nova). Na conta admin, o app do aluno mostra anúncio de TESTE."
+ "app": "Versão 2.6: lembrete diário! O robô manda uma notificação no celular te chamando pra praticar (escolhe o horário no ⚙️, padrão 19:00). Se tu já fez a lição do dia, ele fica quieto.",
+ "admin": "Painel admin se atualiza sozinho (avisa versão nova). Na conta admin, o app do aluno mostra anúncio de TESTE."
 }

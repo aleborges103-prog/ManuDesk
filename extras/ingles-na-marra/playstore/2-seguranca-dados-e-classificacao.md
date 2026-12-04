@@ -1,6 +1,6 @@
 # Respostas do Play Console — Inglês na Marra (br.inglesnamarra.app)
 
-Respostas honestas para o build do Play (versionCode 6). Copie item por item.
+Respostas honestas para o build do Play (versionCode 6; atualizado para a 2.6, versionCode 12). Copie item por item.
 
 ## A. Conteúdo do app (menu "Política e programas → Conteúdo do app")
 
@@ -19,6 +19,12 @@ Respostas honestas para o build do Play (versionCode 6). Copie item por item.
 | Rastreamento de contatos/COVID | Não |
 | Segurança dos dados | ver seção B |
 | Exclusão de conta — URL | https://aleborges103-prog.github.io/ManuDesk/excluir-conta.html |
+
+### Permissões novas na 2.6 (versionCode 12): lembrete diário
+- `POST_NOTIFICATIONS` (Android 13+): o app só pede depois de explicar ("Posso te encher o saco todo dia?"), quando o aluno termina uma lição ou liga o lembrete no ⚙️. Uso: 1 notificação local por dia chamando pra praticar. Não é push de servidor, não usa Firebase.
+- `RECEIVE_BOOT_COMPLETED`: só para reagendar o lembrete depois que o celular reinicia (e depois de atualizar o app).
+- Nada disso coleta dado novo: o horário, o último dia praticado e o primeiro nome ficam só no celular (SharedPreferences). **A seção "Segurança dos dados" não muda.**
+- Não usa `SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM` (alarme inexato `setAndAllowWhileIdle`), então não há declaração de alarme exato no Play Console.
 
 ## B. Segurança dos dados (Data safety)
 

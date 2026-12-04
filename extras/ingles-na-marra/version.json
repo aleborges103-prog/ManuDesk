@@ -1,11 +1,11 @@
 {
  "app": {
-  "versionCode": 9,
-  "versionName": "2.5",
+  "versionCode": 11,
+  "versionName": "2.6",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarra.apk",
-  "size": 16131884,
-  "sha256": "78aabdb0c7391d6cf9819b2ef7655c9afbcc657d11d611a8e6cd3ca52621f7f4",
-  "notes": "Versão 2.5: sem vidas e sem anúncio disponível? Agora dá pra assistir ao vídeo do TudoOkê TV e recuperar as 5 vidas na hora. O app continua se atualizando sozinho."
+  "size": 16140147,
+  "sha256": "9eb738b2c625c1122938670ae241855ef3a9b1427b37fe539de13fcfcf150086",
+  "notes": "Versão 2.6: lembrete diário! O robô manda uma notificação no celular te chamando pra praticar (escolhe o horário no ⚙️, padrão 19:00). Se tu já fez a lição do dia, ele fica quieto."
  },
  "admin": {
   "versionCode": 7,
@@ -17,7 +17,7 @@
  },
  "web": {
   "app": {
-   "v": 29938559,
+   "v": 29939831,
    "minCode": 5,
    "index": "web-app.json"
   },

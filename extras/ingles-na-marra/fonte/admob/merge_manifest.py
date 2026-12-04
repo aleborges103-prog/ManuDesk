@@ -22,6 +22,7 @@ def subst(e):
             if '${applicationId}' in v: x.attrib[k] = v.replace('${applicationId}', pkg)
 removed_perms = set()
 perms = {p.get(A + 'name'): p for p in root.findall('uses-permission')}
+own_perms = set(perms)  # declaradas no manifesto do app: o 'tools:node=remove' de biblioteca não vale pra elas (igual ao Gradle)
 queries = root.find('queries')
 comps = {(c.tag, c.get(A + 'name')): c for c in app}
 
@@ -59,7 +60,7 @@ for d in aars:
             app.append(c); comps[key] = c
 
 for n in removed_perms:
-    if n in perms: root.remove(perms.pop(n))
+    if n in perms and n not in own_perms: root.remove(perms.pop(n))
 # AdMob App ID (obrigatório; sem ele o SDK fecha o app ao abrir)
 key = ('meta-data', 'com.google.android.gms.ads.APPLICATION_ID')
 if key in comps: comps[key].set(A + 'value', admob_id)

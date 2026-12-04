@@ -683,13 +683,14 @@ function renderPromo() {
   e.querySelector('.px').onclick = function () { localStorage.setItem('inm_promo_hide', today()); e.style.display = 'none'; };
   e.style.display = '';
 }
-$('btnResOk').onclick = function () { stopRobot(); LS = null; show('home'); renderHome(); scrollToCurrent(); };
+$('btnResOk').onclick = function () { stopRobot(); LS = null; show('home'); renderHome(); scrollToCurrent(); if (shouldAskRem()) setTimeout(openRemAsk, 400); };
 
 /* ---------- configurações ---------- */
 function renderSet() {
   $('swXing').classList.toggle('on', S.set.xing); $('vol').value = S.set.vol; $('swSpeak').classList.toggle('on', S.set.speak !== false);
   $('spInfo').textContent = SR.supported() ? (Date.now() < (S.noSpeak || 0) ? 'Pausado até ' + new Date(S.noSpeak).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Fale em inglês no microfone') : 'Indisponível neste navegador (use o Chrome ou o app)';
   $('setAcc').textContent = ME ? ME.apelido + (EMAIL ? ' · ' + EMAIL : '') : '—';
+  renderRem();
   if (window.AndroidUpdate) { $('setUpdRow').style.display = ''; try { $('setVer').textContent = window.AndroidUpdate.info(); } catch (e) {} }
 }
 $('swSpeak').onclick = function () { S.set.speak = !(S.set.speak !== false); if (S.set.speak) S.noSpeak = 0; save(); renderSet(); };
@@ -704,6 +705,69 @@ $('btnReset').onclick = function () {
   ask('Zerar todo o progresso? Não tem volta.', function () {
   var set = S.set, xp = S.xp; S = fresh(); S.set = set; S.xp = xp; save(); syncProgress(); $('mSettings').classList.remove('on'); renderHome(); toast('Progresso zerado. Do zero, igual teu inglês.');
   });
+};
+
+/* ---------- LEMBRETE DIÁRIO (2.6): notificação nativa no APK (window.AndroidRemind). Web e APK antigo: só explica. ---------- */
+var REM = window.AndroidRemind && typeof window.AndroidRemind.setTime === 'function' && typeof window.AndroidRemind.config === 'function' ? window.AndroidRemind : null;
+window.__rem = window.__rem || {};
+function remCfg() { try { return JSON.parse(REM.config()); } catch (e) { return { on: false, h: 19, m: 0, perm: 'ask' }; } }
+function padDay(d) { var p = String(d || '').split('-'); return p.length === 3 ? p[0] + '-' + ('0' + p[1]).slice(-2) + '-' + ('0' + p[2]).slice(-2) : ''; }
+function hhmm(h, m) { return ('0' + h).slice(-2) + ':' + ('0' + m).slice(-2); }
+function remSync() {
+  if (!REM) return;
+  try { REM.practiced(padDay(S.lastDay), streakAlive() ? (S.streak || 0) : 0); REM.setName(firstName()); } catch (e) {}
+}
+function remEnable(done) {
+  var c = remCfg();
+  if (c.perm === 'granted') { REM.setOn(true); done && done(true); return; }
+  window.__rem.perm = function (st) {
+    window.__rem.perm = null;
+    if (st === 'granted') { REM.setOn(true); done && done(true); }
+    else {
+      REM.setOn(false); done && done(false);
+      ask('O Android bloqueou as notificações do app. Abrir as configurações pra liberar?', function () { try { REM.openSettings(); } catch (e) {} });
+    }
+  };
+  try { REM.requestPermission(); } catch (e) { window.__rem.perm = null; done && done(false); }
+}
+window.__rem.resume = function () { if (REM && $('mSettings').classList.contains('on')) renderRem(); };
+function renderRem() {
+  var info = $('remInfo'); if (!info) return;
+  if (!REM) {
+    $('swRem').style.display = 'none'; $('setRemTimeRow').style.display = 'none'; $('setRemTestRow').style.display = 'none';
+    info.textContent = window.AndroidSpeech ? 'Atualize o app pra versão 2.6 pra ligar' : 'Só no app Android (aqui no navegador não tem)';
+    return;
+  }
+  var c = remCfg(), on = c.on && c.perm === 'granted';
+  $('swRem').style.display = ''; $('setRemTimeRow').style.display = on ? '' : 'none'; $('setRemTestRow').style.display = '';
+  $('swRem').classList.toggle('on', on); $('remTime').value = hhmm(c.h, c.m);
+  info.textContent = on ? 'Todo dia às ' + hhmm(c.h, c.m) + ' (se tu não tiver praticado)' : (c.on && c.perm === 'denied' ? 'Notificações bloqueadas no Android' : 'Desligado');
+}
+function shouldAskRem() { try { return !!(REM && !localStorage.getItem('inm_rem_asked') && !remCfg().on); } catch (e) { return false; } }
+function openRemAsk() {
+  try { localStorage.setItem('inm_rem_asked', '1'); } catch (e) {}
+  var c = remCfg(); $('remAskTxt').querySelector('b').textContent = hhmm(c.h, c.m);
+  $('mRem').classList.add('on');
+}
+$('btnRemYes').onclick = function () { $('mRem').classList.remove('on'); remSync(); remEnable(function (ok) { if (ok) toast(S.set.xing ? 'Combinado. Amanhã eu te cobro, preguiçoso.' : 'Lembrete diário ligado.'); }); };
+$('btnRemNo').onclick = function () { $('mRem').classList.remove('on'); toast('Beleza. Dá pra ligar depois no ⚙️.'); };
+$('swRem').onclick = function () {
+  if (!REM) return;
+  var c = remCfg();
+  if (c.on && c.perm === 'granted') { REM.setOn(false); renderRem(); return; }
+  try { localStorage.setItem('inm_rem_asked', '1'); } catch (e) {}
+  remSync(); remEnable(function () { renderRem(); });
+};
+$('remTime').onchange = function () {
+  var p = String(this.value || '').split(':'), h = +p[0], m = +p[1];
+  if (!REM || isNaN(h) || isNaN(m)) return;
+  REM.setTime(h, m); renderRem(); toast('Lembrete às ' + hhmm(h, m) + '.');
+};
+$('btnRemTest').onclick = function () {
+  if (!REM) return;
+  remSync();
+  var fire = function () { var ok = false; try { ok = REM.test(); } catch (e) {} toast(ok ? 'Olha a notificação aí em cima 👆' : 'Não consegui mostrar. Confere as notificações do app no Android.'); renderRem(); };
+  if (remCfg().perm === 'granted') fire(); else remEnable(function (ok) { renderRem(); if (ok) fire(); });
 };
 
 function ask(text, yes) {
@@ -861,6 +925,7 @@ async function onLogin(user, interactive) {
 }
 var syncT = null;
 function syncProgress() {
+  remSync();
   if (!sb || !UID) return;
   clearTimeout(syncT);
   syncT = setTimeout(function () {
@@ -1518,7 +1583,7 @@ function finishFase() {
   for (var i = 0; i < 36; i++) { var s = document.createElement('i'); s.textContent = pick(['🎉', '⭐', '✨', '🎊', FS.F.ic]); s.style.left = rnd(100) + '%'; s.style.animationDelay = (Math.random() * 1.2).toFixed(2) + 's'; s.style.animationDuration = (2.2 + Math.random() * 1.6).toFixed(2) + 's'; cf.appendChild(s); }
   beep([[523, .1], [659, .1], [784, .1], [1046, .25]]);
 }
-$('btnFeOk').onclick = function () { stopRobot(); FS = null; show('home'); renderHome(); scrollToCurrent(); };
+$('btnFeOk').onclick = function () { stopRobot(); FS = null; show('home'); renderHome(); scrollToCurrent(); if (shouldAskRem()) setTimeout(openRemAsk, 400); };
 $('btnFQuit').onclick = function () {
   ask(S.set.xing ? 'Vai fugir do mistério, arregão? Tu volta do último checkpoint.' : 'Sair da fase? Tu volta do último checkpoint.', function () {
     fClear(); stopRobot(); FS = null; show('home'); renderHome(); scrollToCurrent();
@@ -1573,6 +1638,6 @@ setInterval(function () { // contador de espera ao vivo no mapa (sem redesenhar 
 document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && ONLINE_OK) refreshMe().then(function () { checkExpiry(false); if ($('home').classList.contains('on')) renderHome(); }); });
 if ($('btnUpd')) $('btnUpd').onclick = function () { try { window.AndroidUpdate.check(); toast('Procurando atualização…'); } catch (e) {} };
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__INM = { renderPromo: renderPromo, playPromoVideo: playPromoVideo, vidOk: vidOk, pvidCfg: pvidCfg, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
+window.__INM = { remCfg: function () { return REM ? remCfg() : null; }, renderRem: renderRem, openRemAsk: openRemAsk, shouldAskRem: shouldAskRem, padDay: padDay, renderPromo: renderPromo, playPromoVideo: playPromoVideo, vidOk: vidOk, pvidCfg: pvidCfg, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
 
 })();
