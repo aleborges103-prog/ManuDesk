@@ -58,6 +58,19 @@
     block_chat_user: function (a) { M.chatBlocks = (M.chatBlocks || []).concat([a.p_target]); return null; },
     unblock_chat_user: function () { return null; }, my_chat_blocks: function () { return []; },
     admin_chat_list: function () { return { on: M.chatOn !== false, msgs: [], muted: [] }; },
+    /* 2.9.4: chat privado — M.dm = { convs: [...], studs: [...], th: { uid: [msgs] }, peers: { uid: user } } */
+    dm_home: function () { var D = M.dm || {}; var cv = (D.convs || []).map(function (c) { var t = (D.th || {})[c.uid] || [], l = t[t.length - 1]; return Object.assign({}, c, { last: l ? { body: l.body, at: l.at, me: l.me } : c.last, unread: c.unread || 0 }); });
+      return { on: M.chatOn !== false, muted: !!M.chatMuted, open: D.open !== false, convs: cv, unread: cv.reduce(function (a, c) { return a + (c.unread || 0); }, 0), now: new Date().toISOString() }; },
+    dm_unread: function () { return ((M.dm || {}).convs || []).reduce(function (a, c) { return a + (c.unread || 0); }, 0); },
+    dm_students: function (a) { var q = String(a.p_q || '').toLowerCase(); return ((M.dm || {}).studs || []).filter(function (u) { return !q || u.name.toLowerCase().indexOf(q) >= 0 || (u.apelido || '').toLowerCase().indexOf(q) >= 0; }).slice(a.p_offset || 0, (a.p_offset || 0) + 40); },
+    dm_get: function (a) { var D = M.dm = M.dm || {}; D.th = D.th || {}; (D.convs || []).forEach(function (c) { if (c.uid === a.p_peer) c.unread = 0; });
+      var P = (D.peers || {})[a.p_peer] || ((D.studs || []).concat(D.convs || [])).filter(function (u) { return u.uid === a.p_peer; })[0] || { uid: a.p_peer, name: '?' };
+      return { on: M.chatOn !== false, muted: !!M.chatMuted, blocked: false, can: true, why: null, peer: P, msgs: D.th[a.p_peer] || [], now: new Date().toISOString() }; },
+    dm_send: function (a) { var D = M.dm = M.dm || {}; D.th = D.th || {}; var t = D.th[a.p_peer] = D.th[a.p_peer] || []; var m = { id: 1000 + t.length, me: true, body: a.p_body, at: new Date().toISOString(), seen: false }; t.push(m); M.dmSent = (M.dmSent || []).concat([a]); return { id: m.id, body: m.body }; },
+    dm_report: function (a) { M.dmReports = (M.dmReports || []).concat([a.p_id]); return { reporters: 1, auto_muted: false }; },
+    dm_report_user: function (a) { M.dmUserReports = (M.dmUserReports || []).concat([a.p_target]); return { reporters: 1, auto_muted: false }; },
+    dm_set_open: function (a) { (M.dm = M.dm || {}).open = a.p_open; return a.p_open; },
+    admin_dm_list: function () { return { on: M.chatOn !== false, msgs: [], users: [], muted: [] }; },
     admin_save_pontos: function (a) { M.me.pontos_cfg = { p1: a.p_1o, p2: a.p_2o, p3: a.p_3o, meta: a.p_meta }; M.saved = a; return RPC.get_store(); }
   };
   window.supabase = {

@@ -1,0 +1,498 @@
+{
+ "n1": {
+  "t": "Ele ensina seis idiomas do zero: inglês, espanhol, francês, russo, japonês e chinês.",
+  "dur": 6.029,
+  "words": [
+   [
+    "Ele",
+    0.095
+   ],
+   [
+    "ensina",
+    0.311
+   ],
+   [
+    "seis",
+    0.755
+   ],
+   [
+    "idiomas",
+    1.005
+   ],
+   [
+    "do",
+    1.47
+   ],
+   [
+    "zero",
+    1.595
+   ],
+   [
+    "inglês",
+    2.186
+   ],
+   [
+    "espanhol",
+    2.936
+   ],
+   [
+    "francês",
+    3.618
+   ],
+   [
+    "russo",
+    4.505
+   ],
+   [
+    "japonês",
+    5.164
+   ],
+   [
+    "e",
+    5.652
+   ],
+   [
+    "chinês",
+    5.743
+   ]
+  ],
+  "robot": false
+ },
+ "n5": {
+  "t": "Toda semana tem liga: quem estuda sobe, quem some leva esculacho.",
+  "dur": 3.784,
+  "words": [
+   [
+    "Toda",
+    0.095
+   ],
+   [
+    "semana",
+    0.351
+   ],
+   [
+    "tem",
+    0.787
+   ],
+   [
+    "liga",
+    0.954
+   ],
+   [
+    "quem",
+    1.512
+   ],
+   [
+    "estuda",
+    1.724
+   ],
+   [
+    "sobe",
+    2.104
+   ],
+   [
+    "quem",
+    2.717
+   ],
+   [
+    "some",
+    2.896
+   ],
+   [
+    "leva",
+    3.186
+   ],
+   [
+    "esculacho",
+    3.432
+   ]
+  ],
+  "robot": false
+ },
+ "n6": {
+  "t": "Idiomas na Marra. Baixa grátis, se tiver coragem.",
+  "dur": 3.951,
+  "words": [
+   [
+    "Idiomas",
+    0.098
+   ],
+   [
+    "na",
+    0.687
+   ],
+   [
+    "Marra",
+    0.783
+   ],
+   [
+    "Baixa",
+    2.019
+   ],
+   [
+    "grátis",
+    2.428
+   ],
+   [
+    "se",
+    3.149
+   ],
+   [
+    "tiver",
+    3.281
+   ],
+   [
+    "coragem",
+    3.606
+   ]
+  ],
+  "robot": false
+ },
+ "r1": {
+  "t": "Tu é abestado, é?",
+  "dur": 1.277,
+  "words": [
+   [
+    "Tu",
+    0.096
+   ],
+   [
+    "é",
+    0.27
+   ],
+   [
+    "abestado",
+    0.362
+   ],
+   [
+    "é",
+    1.196
+   ]
+  ],
+  "robot": true
+ },
+ "r2": {
+  "t": "Tu é leso, é?",
+  "dur": 1.015,
+  "words": [
+   [
+    "Tu",
+    0.096
+   ],
+   [
+    "é",
+    0.235
+   ],
+   [
+    "leso",
+    0.328
+   ],
+   [
+    "é",
+    0.918
+   ]
+  ],
+  "robot": true
+ },
+ "r3": {
+  "t": "Tu bem dança boi",
+  "dur": 0.971,
+  "words": [
+   [
+    "Tu",
+    0.096
+   ],
+   [
+    "bem",
+    0.235
+   ],
+   [
+    "dança",
+    0.467
+   ],
+   [
+    "boi",
+    0.837
+   ]
+  ],
+  "robot": true
+ },
+ "r4": {
+  "t": "Por isso que a tua mãe te batia!",
+  "dur": 1.808,
+  "words": [
+   [
+    "Por",
+    0.096
+   ],
+   [
+    "isso",
+    0.281
+   ],
+   [
+    "que",
+    0.617
+   ],
+   [
+    "a",
+    0.71
+   ],
+   [
+    "tua",
+    0.802
+   ],
+   [
+    "mãe",
+    1.057
+   ],
+   [
+    "te",
+    1.346
+   ],
+   [
+    "batia",
+    1.439
+   ]
+  ],
+  "robot": true
+ },
+ "r5": {
+  "t": "Tu quer entrar na zona de rebaixamento igual ao Vasco?",
+  "dur": 2.568,
+  "words": [
+   [
+    "Tu",
+    0.096
+   ],
+   [
+    "quer",
+    0.258
+   ],
+   [
+    "entrar",
+    0.455
+   ],
+   [
+    "na",
+    0.779
+   ],
+   [
+    "zona",
+    0.93
+   ],
+   [
+    "de",
+    1.265
+   ],
+   [
+    "rebaixamento",
+    1.358
+   ],
+   [
+    "igual",
+    1.937
+   ],
+   [
+    "ao",
+    2.214
+   ],
+   [
+    "Vasco",
+    2.318
+   ]
+  ],
+  "robot": true
+ },
+ "n3a": {
+  "t": "Começa de graça, com cinco vidas. Cada erro gasta uma.",
+  "dur": 4.062,
+  "words": [
+   [
+    "Começa",
+    0.096
+   ],
+   [
+    "de",
+    0.571
+   ],
+   [
+    "graça",
+    0.675
+   ],
+   [
+    "com",
+    1.3
+   ],
+   [
+    "cinco",
+    1.485
+   ],
+   [
+    "vidas",
+    1.879
+   ],
+   [
+    "Cada",
+    3.137
+   ],
+   [
+    "erro",
+    3.426
+   ],
+   [
+    "gasta",
+    3.657
+   ],
+   [
+    "uma",
+    3.993
+   ]
+  ],
+  "robot": false
+ },
+ "n3b": {
+  "t": "Perdeu as cinco? Assiste um anúncio e recupera.",
+  "dur": 3.383,
+  "words": [
+   [
+    "Perdeu",
+    0.096
+   ],
+   [
+    "as",
+    0.536
+   ],
+   [
+    "cinco",
+    0.698
+   ],
+   [
+    "Assiste",
+    1.887
+   ],
+   [
+    "um",
+    2.396
+   ],
+   [
+    "anúncio",
+    2.512
+   ],
+   [
+    "e",
+    2.94
+   ],
+   [
+    "recupera",
+    2.975
+   ]
+  ],
+  "robot": false
+ },
+ "n3c": {
+  "t": "Ou assina o plano e erra quanto quiser: vidas infinitas, sem anúncio.",
+  "dur": 3.803,
+  "words": [
+   [
+    "Ou",
+    0.095
+   ],
+   [
+    "assina",
+    0.3
+   ],
+   [
+    "o",
+    0.63
+   ],
+   [
+    "plano",
+    0.675
+   ],
+   [
+    "e",
+    1.039
+   ],
+   [
+    "erra",
+    1.084
+   ],
+   [
+    "quanto",
+    1.357
+   ],
+   [
+    "quiser",
+    1.607
+   ],
+   [
+    "vidas",
+    2.209
+   ],
+   [
+    "infinitas",
+    2.482
+   ],
+   [
+    "sem",
+    3.345
+   ],
+   [
+    "anúncio",
+    3.561
+   ]
+  ],
+  "robot": false
+ },
+ "n7": {
+  "t": "E agora dá pra chamar o amigo no privado, sem palavrão!",
+  "dur": 2.989,
+  "words": [
+   [
+    "E",
+    0.095
+   ],
+   [
+    "agora",
+    0.22
+   ],
+   [
+    "dá",
+    0.607
+   ],
+   [
+    "pra",
+    0.72
+   ],
+   [
+    "chamar",
+    0.88
+   ],
+   [
+    "o",
+    1.186
+   ],
+   [
+    "amigo",
+    1.266
+   ],
+   [
+    "no",
+    1.584
+   ],
+   [
+    "privado",
+    1.675
+   ],
+   [
+    "sem",
+    2.391
+   ],
+   [
+    "palavrão",
+    2.641
+   ]
+  ],
+  "robot": false
+ }
+}

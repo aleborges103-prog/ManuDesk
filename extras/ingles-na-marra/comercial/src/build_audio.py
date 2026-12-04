@@ -1,4 +1,4 @@
-# Linha do tempo + áudio do comercial do gerador do admin (base 3.1 = 3.0 + chat; base 3.0: idiomas, lições, vidas, xingamentos novos, anúncio/espera, foto, lembrete).
+# Linha do tempo + áudio do comercial do gerador do admin (base 3.2 = 3.0 + chat privado 2.9.4; base 3.0: idiomas, lições, vidas, xingamentos novos, anúncio/espera, foto, lembrete).
 # Base = narração + robô (áudio do app) + efeitos + batida; final = fala dos preços montada com os MESMOS clipes do painel (comercial.js).
 import json, subprocess, numpy as np, wave, sys, os
 SR = 44100
@@ -43,10 +43,10 @@ sfx_ev.append((s + rf, 'ding')); scene('semvidas', e + 0.25, ad=ad, rf=rf, wt=wt
 s = t; e = nar('n6', s + 0.1) - s; d = L(N['n6'])
 rm, nt = round(0.1 + d * 0.42, 3), round(0.1 + d * 0.72, 3)
 sfx_ev.append((s + nt, 'ding')); scene('extras', e + 0.35, rm=rm, nt=nt)
-# 8 (base 3.1, app 2.9.3) chat da galera: palavrão vira ***, Denunciar e Bloquear
-s = t; e = nar('n7', s + 0.1) - s; d = L(N['n7'])
-bad, acts = round(0.1 + d * 0.38, 3), round(0.1 + d * 0.7, 3)
-sfx_ev.append((s + bad, 'tap')); sfx_ev.append((s + acts, 'ding')); scene('chat', e + 0.35, bad=bad, acts=acts)
+# 8 (base 3.2, app 2.9.4) chat PRIVADO: lista de alunos -> toca no nome -> conversa 1:1 (*** e Denunciar / Bloquear contato)
+s = t; e = nar('n7', s + 0.1) - s; d = L(N['n7']); D8 = max(e + 0.35, 4.8)
+tp, sw, bad, acts = 0.95, 1.3, round(max(2.0, 0.1 + d * 0.62), 3), round(max(3.2, D8 - 1.4), 3)
+sfx_ev.append((s + tp, 'tap')); sfx_ev.append((s + bad, 'tap')); sfx_ev.append((s + acts, 'ding')); scene('chat', D8, tp=tp, sw=sw, bad=bad, acts=acts)
 BASE = t
 # ---------- final (mesma linha do tempo do painel, via comercial.js)
 PRICES = json.loads(os.environ.get('INM_PLANS', '[{"id":"mensal","name":"Mensal","months":1,"price":19.9},{"id":"semestral","name":"Semestral","months":6,"price":49.9},{"id":"anual","name":"Anual","months":12,"price":99.9}]'))

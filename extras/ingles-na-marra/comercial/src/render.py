@@ -1,4 +1,4 @@
-# Comercial do gerador do admin (1080x1920, 30 fps): base 3.1 (8 cenas: 3.0 + chat) desenhada aqui; o final de preços vem do drawEnd (pub/comercial.js) no Chromium.
+# Comercial do gerador do admin (1080x1920, 30 fps): base 3.2 (8 cenas: 3.0 + chat privado 2.9.4) desenhada aqui; o final de preços vem do drawEnd (pub/comercial.js) no Chromium.
 # python3 render.py <frame_ini> <frame_fim> <saida.mp4>   |   python3 render.py still <t> ...
 import sys, json, math, os, subprocess, random
 from functools import lru_cache
@@ -305,13 +305,17 @@ def s_extras(f, u, D, T):
         put_center(f, notif_img(), W / 2, ny, 1.0)
     cap(f, ['*FOTO* NO PERFIL [e:📸]'], u, 0.1, rm, size=124)
     cap(f, ['*LEMBRETE* DIÁRIO [e:⏰]'], u, rm, D + 0.3, size=124)
-META3 = json.load(open(CF + '/capture_chat_meta.json'))   # base 3.1: tela do chat (app 2.9.3)
+META3 = json.load(open(CF + '/capture_chat_meta.json'))   # base 3.2: telas do chat privado (app 2.9.4): k-lista, k-conversa
 def s_chat(f, u, D, T):
-    sc = SC['chat']; bad, acts = sc['bad'], sc['acts']; cy = phone_in(u); cx = PCX
-    place_phone(f, phone_of('k-chat'), cx, cy)
+    sc = SC['chat']; tp, sw, bad, acts = sc['tp'], sc['sw'], sc['bad'], sc['acts']; cy = phone_in(u); cx = PCX
+    c = content_swap('k-lista', 'k-conversa', (u - sw) / 0.3) if u < sw + 0.3 else screen('k-conversa')
+    place_phone(f, phone(c), cx, cy)
+    if 0.45 <= u < tp + 0.1: hl_box(f, META3['box_row'], u, 0.45, cx, cy, 8)
+    if tp <= u < tp + 0.45:
+        x, y = scr2frame((META3['box_row'][0] + META3['box_row'][2]) / 2, (META3['box_row'][1] + META3['box_row'][3]) / 2, cx, cy); tap(f, x, y, (u - tp) / 0.4)
     if u >= bad: hl_box(f, META3['box_bad'], u, bad, cx, cy, 10)
-    if u >= acts: hl_box(f, META3['box_acts'], u, acts, cx, cy, 8)
-    cap(f, ['*CHAT* COM', 'A GALERA [e:💬]'], u, 0.1, acts, size=124)
+    if u >= acts: hl_box(f, META3['box_acts'], u, acts, cx, cy, 6)
+    cap(f, ['*CHAT* NO', 'PRIVADO [e:💬]'], u, 0.1, acts, size=124)
     cap(f, ['SEM PALAVRÃO: TEM', '*DENUNCIAR* E *BLOQUEAR*'], u, acts, D + 0.3, size=92)
 FN = {'hook': s_hook, 'idiomas': s_idiomas, 'licoes': s_licoes, 'vidas': s_vidas, 'erros': s_erros, 'semvidas': s_semvidas, 'extras': s_extras, 'chat': s_chat}
 BASE = TL['base']; NBASE = int(math.ceil(BASE * FPS - 1e-6))   # quadros 0..NBASE-1 = base; daí em diante = final (Chromium)
