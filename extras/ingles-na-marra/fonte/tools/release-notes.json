@@ -1,4 +1,4 @@
 {
- "app": "Versão 2.6: lembrete diário! O robô manda uma notificação no celular te chamando pra praticar (escolhe o horário no ⚙️, padrão 19:00). Se tu já fez a lição do dia, ele fica quieto.",
- "admin": "Painel admin se atualiza sozinho (avisa versão nova). Na conta admin, o app do aluno mostra anúncio de TESTE."
+ "app": "Versão 2.7: agora tem ESPANHOL, FRANCÊS, RUSSO, JAPONÊS e CHINÊS do zero, além do inglês! Escolhe o idioma no ⚙️ (o progresso de cada um fica guardado). O robô troca de roupa em cada idioma, tu pode colocar FOTO no perfil (câmera ou galeria) e ele pergunta antes de tu fugir do app.",
+ "admin": "Painel: idioma de cada aluno, foto do perfil com botão Remover foto e contagem de denúncias."
 }

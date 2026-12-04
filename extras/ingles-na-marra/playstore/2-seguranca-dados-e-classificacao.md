@@ -1,6 +1,6 @@
 # Respostas do Play Console — Inglês na Marra (br.inglesnamarra.app)
 
-Respostas honestas para o build do Play (versionCode 6; atualizado para a 2.6, versionCode 12). Copie item por item.
+Respostas honestas para o build do Play (versionCode 6; atualizado para a 2.7, versionCode 14). Copie item por item.
 
 ## A. Conteúdo do app (menu "Política e programas → Conteúdo do app")
 
@@ -26,6 +26,13 @@ Respostas honestas para o build do Play (versionCode 6; atualizado para a 2.6, v
 - Nada disso coleta dado novo: o horário, o último dia praticado e o primeiro nome ficam só no celular (SharedPreferences). **A seção "Segurança dos dados" não muda.**
 - Não usa `SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM` (alarme inexato `setAndAllowWhileIdle`), então não há declaração de alarme exato no Play Console.
 
+### Novo na 2.7 (versionCode 14): idiomas, foto de perfil, confirmação de saída
+- `CAMERA`: só é pedida quando o aluno toca em **"📷 Tirar foto"** para a foto do perfil (pedido em tempo de execução; quem escolhe a galeria nunca vê o pedido). A galeria usa o seletor do Android (ACTION_GET_CONTENT) — **sem** permissão de ler fotos/mídia (`READ_MEDIA_IMAGES` não é usada), então não há declaração de "Fotos e vídeos" no Console.
+- A foto é recortada quadrada e reduzida para ~256 px (JPEG) **no celular** antes de enviar; fica no Supabase Storage (bucket público `avatars`, arquivo `<id>.jpg`) e é vista pelos outros alunos na liga. O aluno pode **remover** a foto a qualquer momento; ela também é apagada ao excluir a conta.
+- **Conteúdo gerado pelo usuário (UGC)**: a foto é visível para outros → há **denúncia** ("🚩 Denunciar foto" na liga; 3 denúncias tiram a foto do ar até o admin olhar) e o admin tem **"Remover foto"**. Responda à política de UGC: termos aceitos implicitamente + moderação manual pelo admin + denúncia no app.
+- Idioma do curso escolhido (en/es/fr/ru/ja/zh) é salvo no perfil (é "Interações no app", já declarado).
+- **Segurança dos dados muda**: acrescente a linha **Fotos e vídeos → Fotos** (tabela abaixo).
+
 ## B. Segurança dos dados (Data safety)
 
 **Visão geral**
@@ -46,11 +53,12 @@ Respostas honestas para o build do Play (versionCode 6; atualizado para a 2.6, v
 | Local → **Local aproximado** (pelo IP, via AdMob) | Sim | **Sim** (Google) | Opcional | Publicidade ou marketing, Análise, Prevenção de fraudes |
 | Informações e desempenho do app → **Registros de falhas / Diagnóstico** (AdMob) | Sim | **Sim** (Google) | Opcional | Análise, Prevenção de fraudes |
 | IDs do dispositivo ou outros → **ID de publicidade / ID do dispositivo** (AdMob) | Sim | **Sim** (Google) | Opcional | Publicidade ou marketing, Análise, Prevenção de fraudes |
+| Fotos e vídeos → **Fotos** (foto do perfil, 2.7) | Sim | Não | **Opcional** | Funcionalidade do app, Personalização |
 
 O Supabase é **prestador de serviço** (processa em seu nome) → não conta como "compartilhado".
 
 **NÃO marque**: Áudio / gravações de voz — o app usa o reconhecedor de voz do próprio Android (SpeechRecognizer); o app só recebe o **texto** reconhecido e não grava, guarda nem envia áudio. (Se preferir ser ultracauteloso: marque "Gravações de voz ou som" → coletado, **processado temporariamente**, não compartilhado, opcional, Funcionalidade do app. Não tem penalidade.)
-Também NÃO: localização precisa, contatos, fotos, arquivos, mensagens, info financeira, saúde, histórico de navegação.
+Também NÃO: localização precisa, contatos, arquivos, vídeos, mensagens, info financeira, saúde, histórico de navegação.
 
 **Pagamentos**: o build do Play **não tem compra nem Pix** dentro do app (botões escondidos). Não marque "Informações financeiras".
 
@@ -64,9 +72,9 @@ Também NÃO: localização precisa, contatos, fotos, arquivos, mensagens, info 
 - **Linguagem: SIM** — "O app contém palavrões ou linguagem chula?" → **Sim**. Se perguntar a intensidade: **palavrões fortes** (ex.: "porra", "caralho", "puta que pariu", "merda"), usados como humor, dirigidos ao próprio usuário. Não há ofensas a grupos (raça, religião, gênero, orientação).
 - Humor grosseiro/grosseria: **Sim**
 - Discriminação / discurso de ódio: **Não**
-- Drogas, álcool, tabaco: **Não**
+- Drogas, álcool, tabaco: **Não** (só vocabulário neutro, ex.: "cerveja" numa lição de restaurante; nada de incentivo)
 - Apostas/jogos de azar (simulados ou reais): **Não** (anúncio premiado ≠ aposta; nada de loot box)
-- Interação entre usuários / troca de conteúdo: **Não** — não há chat, mensagens nem fotos; outros alunos só veem o **apelido** e o XP no ranking da liga. (Se o formulário perguntar especificamente "o usuário escolhe um nome visível a outros", responda Sim.)
+- Interação entre usuários / troca de conteúdo: **Sim (desde a 2.7)** — não há chat nem mensagens, mas o aluno pode pôr **foto de perfil**, vista pelos outros alunos na liga junto com o apelido e o XP. Há denúncia de foto no app e remoção pelo admin.
 - Compartilha localização do usuário com outros: Não
 - Compras digitais dentro do app: **Não**
 - É navegador web / mecanismo de busca: Não

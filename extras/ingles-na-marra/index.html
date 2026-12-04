@@ -344,6 +344,21 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 .gfconf{position:absolute;inset:0;pointer-events:none}
 .gfconf i{position:absolute;top:-30px;font-style:normal;font-size:22px;animation:fall 2.6s linear forwards}
 @media (min-width:700px){.app{border-left:2px solid var(--line);border-right:2px solid var(--line)}}
+/* 2.7 */
+.hint{margin:-8px 0 12px;font-size:14px;font-weight:700;color:#6a5acd}
+.tg{font-size:1.05em}
+.opts.big .opt{font-size:22px;text-align:center}
+#courseChip{margin:8px 16px 0;width:calc(100% - 32px);display:flex;align-items:center;gap:8px;background:#fff;border:2px solid var(--line);border-radius:16px;padding:9px 12px;font:inherit;font-size:14px;text-align:left;cursor:pointer}
+#courseChip span{margin-left:auto;color:var(--blue);font-weight:800;font-size:13px}
+.lpb{display:flex;align-items:center;gap:12px;width:100%;background:#fff;border:2px solid var(--line);border-radius:16px;padding:10px 12px;margin:6px 0;font:inherit;text-align:left;box-shadow:0 3px 0 var(--line);cursor:pointer}
+.lpb.on{border-color:var(--blue);background:#eaf4ff}
+.lpf{font-size:30px;line-height:1}.lpn b{display:block;font-size:17px}.lpn small{color:var(--muted);font-weight:600;font-size:12px}
+.avbtn{position:relative;border:0;padding:0;cursor:pointer;overflow:visible;font-family:inherit}
+.ava img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.avcam{position:absolute;right:-4px;bottom:-4px;background:#fff;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font-size:14px;box-shadow:0 2px 4px rgba(0,0,0,.25)}
+.lav{width:34px;height:34px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:900;font-size:15px;flex:none;overflow:hidden}
+.lav img{width:100%;height:100%;object-fit:cover}.lav.bot{background:#e6e9ee;font-size:18px}.lav.rep{cursor:pointer}
+#mExit .btn.stay{box-shadow:0 0 0 4px #ffd54a,0 4px 0 var(--pri2)}
 </style>
 </head>
 <body>
@@ -384,6 +399,7 @@ input[type=range]{width:150px;accent-color:var(--pri)}
     </div>
     <div class="scroll" id="homeScroll">
       <div class="hero"><div class="rb" id="homeRobot"></div><div class="bubble" id="homeSay">…</div></div>
+      <button id="courseChip" aria-label="Trocar idioma do curso">…</button>
       <div class="goal">🎯 <span>Meta do dia</span><div class="bar"><i id="goalBar"></i></div><span id="goalTxt">0/30 XP</span></div>
       <div class="trial" id="trialBadge" style="display:none"></div>
       <div id="map"></div>
@@ -498,6 +514,7 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 <!-- CONFIG -->
 <div class="modal" id="mSettings"><div class="card">
   <h3>⚙️ Configurações</h3>
+  <div class="row"><span>🌍 Idioma do curso<small id="setLang">—</small></span><button class="btn sec" id="btnLang" style="flex:none;padding:8px 14px;font-size:13px">Trocar</button></div>
   <div class="row"><span>🤬 Modo xingamento<small>Desligado: o robô só faz bipe</small></span><button class="sw on" id="swXing" aria-label="Modo xingamento"></button></div>
   <div class="row"><span>🔊 Volume</span><input type="range" min="0" max="100" id="vol"></div>
   <div class="row"><span>🧪 Testar o robô</span><button class="btn sec" id="btnTest" style="flex:none;padding:8px 14px;font-size:13px">Ouvir</button></div>
@@ -505,7 +522,7 @@ input[type=range]{width:150px;accent-color:var(--pri)}
   <div class="row" id="setRemRow"><span>⏰ Lembrete diário<small id="remInfo">O robô te chama pra praticar</small></span><button class="sw" id="swRem" aria-label="Lembrete diário"></button></div>
   <div class="row" id="setRemTimeRow"><span>🕖 Horário do lembrete<small>Hora do teu celular</small></span><input type="time" id="remTime" value="19:00" style="font:inherit;font-weight:800;padding:6px 8px;border:2px solid var(--line);border-radius:12px;background:#fff"></div>
   <div class="row" id="setRemTestRow"><span>🔔 Testar lembrete<small>Manda uma notificação agora</small></span><button class="btn sec" id="btnRemTest" style="flex:none;padding:8px 14px;font-size:13px">Testar</button></div>
-  <div class="row"><span>🗑️ Zerar progresso<small>Apaga lições, erros e sequência (o XP fica)</small></span><button class="btn bad" id="btnReset" style="flex:none;padding:8px 14px;font-size:13px">Zerar</button></div>
+  <div class="row"><span>🗑️ Zerar progresso<small>Apaga lições e erros do curso atual (o XP fica)</small></span><button class="btn bad" id="btnReset" style="flex:none;padding:8px 14px;font-size:13px">Zerar</button></div>
   <div class="row"><span>👤 Conta<small id="setAcc">—</small></span><button class="btn sec" id="btnLogout" style="flex:none;padding:8px 14px;font-size:13px">Sair</button></div>
   <div class="row" id="setUpdRow" style="display:none"><span>🔄 Versão<small id="setVer">—</small></span><button class="btn sec" id="btnUpd" style="flex:none;padding:8px 14px;font-size:13px">Procurar atualização</button></div>
   <p class="muted">App de zoeira pessoal. O robô xinga só tu. Áudios gerados por síntese de voz.</p>
@@ -535,6 +552,33 @@ input[type=range]{width:150px;accent-color:var(--pri)}
     <button class="btn sec" id="btnGhHome" style="display:none">Voltar pro mapa</button>
   </div>
 </div></div>
+
+<!-- 2.7: escolher idioma -->
+<div class="modal" id="mLang"><div class="card" style="text-align:center;max-height:92vh;overflow:auto">
+  <div class="rb" id="lpRobot" style="width:96px;margin:0 auto"></div>
+  <h3 id="lpTitle">Qual idioma tu quer aprender?</h3>
+  <p class="muted" id="lpSay"></p>
+  <div id="lpList" style="text-align:left"></div>
+  <button class="btn sec" id="lpClose" style="width:100%;margin-top:8px">Fechar</button>
+</div></div>
+<!-- 2.7: confirmação de saída (Ficar é o padrão) -->
+<div class="modal" id="mExit"><div class="card" style="text-align:center">
+  <div class="rb" id="exRobot" style="width:110px;margin:0 auto"></div>
+  <h3 id="exTitle">Sair?</h3>
+  <p id="exSay" style="font-weight:800;margin:0 0 14px"></p>
+  <div style="display:flex;gap:12px"><button class="btn sec" id="exLeave" style="color:#d8264a">Sair</button><button class="btn ok stay" id="exStay">Ficar</button></div>
+</div></div>
+<!-- 2.7: foto de perfil -->
+<div class="modal" id="mPhoto"><div class="card" style="text-align:center">
+  <h3>📷 Foto do perfil</h3>
+  <p class="muted">Os outros alunos da tua liga veem a foto. Nada de foto imprópria, senão é removida.</p>
+  <button class="btn" id="phCam" style="width:100%;margin:6px 0">📷 Tirar foto</button>
+  <button class="btn" id="phGal" style="width:100%;margin:6px 0">🖼️ Escolher da galeria</button>
+  <button class="btn bad" id="phRemove" style="width:100%;margin:6px 0">🗑️ Remover foto</button>
+  <button class="btn sec" id="phCancel" style="width:100%;margin:6px 0">Cancelar</button>
+</div></div>
+<input type="file" id="fileCam" accept="image/*" capture="user" style="display:none">
+<input type="file" id="fileGal" accept="image/*" style="display:none">
 
 <div class="modal" id="mAsk"><div class="card" style="text-align:center">
   <h3 id="askTxt"></h3>

@@ -29,3 +29,15 @@
 - [x] test/run_test_rem.py OK; promo/pvid/vidas/fases OK (run_test.py e run_test_v2.py já falhavam na 2.5: fluxo antigo de teste grátis/v1)
 - [x] APK sideload 2.6 vc11, publish.sh; AAB Play 2.6 vc12 (sem REQUEST_INSTALL_PACKAGES); 2-seguranca... com as permissões novas
 - Não testado em celular real: alarme disparando, diálogo de permissão, reagendar após boot/update, ícone pequeno
+
+# Run 6 (2026-12-04 ~11:35 -03): retomando 2.7 após crash
+- [x] inspecionado: patch27_app.py JÁ aplicado em web/app.js (+2 ajustes manuais: katakana→hiragana no norm, courseChip.onclick); index.html já tem mLang/mExit/mPhoto; data.js já tem COURSES; áudio es/fr/ru/ja/zh existe
+- [x] migration 011 JÁ aplicada no Supabase (colunas course/avatar_url, bucket avatars público 200 KB, set_avatar/report_avatar/admin_remove_avatar); Main.java/manifest 2.7 vc13 já editados; admin.html já mostra idioma/foto/denúncias
+- [x] test/run_test_27.py OK (rodado de novo no Run 6)
+- [x] testes antigos: rem/promo/pvid/vidas OK; fases OK após trocar askYes→exLeave (sair da fase agora usa o diálogo Ficar/Sair)
+- [!] BUG achado: course_es.py tinha 'lh'→'i' no português (vermeio, fiio, trabaio, oiando, biiete, muier): 30 trocas corrigidas; precisa rodar build.py de novo (só data.js; áudio es é do alvo, não muda)
+- [x] build.py rodado de novo (data.js com espanhol corrigido; sem TTS novo)
+- [x] APK sideload 2.7 vc13 gerado de novo (22.0 MB, ~6 MB a mais que a 2.6 por causa do áudio de 5 idiomas — não precisou cortar unidades); sw.js VERSION inm-v27
+- [x] AAB Play 2.7 vc14 (19.5 MB, targetSdk 36, sem REQUEST_INSTALL_PACKAGES, validate OK, universal APK conferido). build-aab.sh passa de 120 s: rodar em 2 partes (o jarsigner/validate/build-apks à mão)
+- [x] 1-ficha-da-loja.md (6 idiomas, foto, notas 2.7) e 2-seguranca... (CAMERA, Fotos opcional, UGC, IARC interação=Sim)
+- [x] app.js: excluir conta também apaga avatars/<uid>.jpg; admin.html: excluir aluno apaga a foto. APK 2.7 vc13 refeito (sha 55b81429…), AAB vc14 refeito (sha c4c1e11f…)

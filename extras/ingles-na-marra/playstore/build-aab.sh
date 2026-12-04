@@ -2,14 +2,14 @@
 # Gera o Android App Bundle (AAB) do Inglês na Marra para o GOOGLE PLAY, sem Gradle.
 #   - mesmo pacote br.inglesnamarra.app, versionCode do Play (PLAY_CODE abaixo), targetSdk 36
 #   - SEM auto-atualização: sem REQUEST_INSTALL_PACKAGES, sem UpdProvider, sem baixar APK nem conteúdo web (Updater stub)
-#   - edge-to-edge (Flavor.PLAY=true em play/src) e enableOnBackInvokedCallback=false (botão voltar continua indo pro JS)
+#   - edge-to-edge (Flavor.PLAY=true em play/src) e enableOnBackInvokedCallback=true + OnBackInvokedCallback (voltar vai pro JS também no voltar preditivo)
 #   - assinado com a chave de UPLOAD = inglesnamarra.keystore (alias inm). No Play, ative "Assinatura de apps do Google Play".
 # O APK de sideload (build-apk.sh) não muda.
 # Requer: JDK (tools/jdk), aapt2 (apt, com --proto-format), android-36 android.jar, bundletool (tools/bundletool.jar), admob/ preparado.
 set -e
 export PATH=/workspace/work/tools/jdk/bin:$PATH
 cd /workspace/work/ingles-na-marra
-PLAY_CODE=12; PLAY_NAME=2.6; TARGET=36; MIN=21
+PLAY_CODE=14; PLAY_NAME=2.7; TARGET=36; MIN=21
 SDK=/workspace/work/android; AJ=$SDK/sdk/pf/android-36/android.jar; AJRES=$SDK/sdk/pf/android-34/android.jar; BT=$SDK/sdk/bt/android-14
 BTOOL=/workspace/work/tools/bundletool.jar; L=admob; A=apk; O=build-play
 [ -f $AJ ] || { echo "falta $AJ (platform-36_r02.zip de dl.google.com/android/repository)"; exit 1; }
@@ -33,7 +33,7 @@ for p in r.findall('uses-permission'):
 app = r.find('application')
 for c in list(app):
     if c.tag == 'provider' and 'upd' in (c.get(A+'name') or ''): app.remove(c)
-app.set(A+'enableOnBackInvokedCallback', 'false')
+app.set(A+'enableOnBackInvokedCallback', 'true')
 app.set(A+'allowBackup', 'false')   # sessão/login não vai pro backup do Google (coerente com a Segurança dos dados)
 ET.ElementTree(r).write(out, encoding='utf-8', xml_declaration=True)
 PY

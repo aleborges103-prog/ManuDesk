@@ -30,7 +30,7 @@ input:focus,select:focus{border-color:var(--blue)}
 .row>div{flex:1;min-width:140px}
 .users{display:grid;gap:10px}
 .u{border:2px solid var(--line);border-radius:14px;padding:12px;display:grid;grid-template-columns:1fr auto;gap:8px}
-.u .nm{font-size:16px}.u .em{color:var(--muted);font-size:13px;font-weight:600;word-break:break-all}
+.uav{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;background:#ff7a1a;color:#fff;display:grid;place-items:center;font-weight:900}.u .nm{font-size:16px}.u .em{color:var(--muted);font-size:13px;font-weight:600;word-break:break-all}
 .u .meta{font-size:13px;color:var(--muted)}
 .tag{display:inline-block;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:900}
 .tag.on{background:#e6f8ea;color:var(--ok2)}.tag.trial{background:#fff4dc;color:#8a5a00}.tag.off{background:#fdecec;color:var(--bad2)}.tag.no{background:#f0ebe1;color:var(--muted)}
@@ -331,10 +331,13 @@ async function loadUsers() {
       var lv = u.lives == null ? 5 : u.lives, wait = !u.active && lv <= 0 && u.refill_at && new Date(u.refill_at) > new Date() ? ' · volta ' + new Date(u.refill_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
       var tag = u.active ? '<span class="tag on">💎 Assinante · ' + (u.plan === 'teste' ? 'teste antigo' : u.plan === 'pontos' ? '🪙 mês por pontos' : esc(u.plan || '')) + ' até ' + fmt(u.expires_at) + ' · vidas ∞</span>'
         : '<span class="tag trial">❤️ Grátis · ' + lv + ' vida' + (lv === 1 ? '' : 's') + wait + '</span>' + (u.had ? ' <span class="tag no">' + (u.last_plan === 'teste' ? 'teste acabou' : 'plano vencido') + '</span>' : '');
-      return '<div class="u" data-id="' + u.id + '"><div><div class="nm">' + esc(u.apelido) + (u.is_admin ? ' <span class="tag no">admin</span>' : '') + '</div><div class="em">' + (u.first_name ? esc(u.first_name) + ' · ' : '') + esc(u.email) + '</div><div class="meta">Liga ' + LEAGUES[u.league] + ' · ' + u.xp_total + ' XP · 🪙 ' + (u.pontos || 0) + ' pontos' + (u.ads_total ? ' · 🎬 ' + u.ads_total + ' anúncio' + (u.ads_total > 1 ? 's' : '') : '') + ' · desde ' + fmt(u.created_at) + '</div></div><div>' + tag + '</div>' +
+      var FL = { en: '🇺🇸 Inglês', es: '🇪🇸 Espanhol', fr: '🇫🇷 Francês', ru: '🇷🇺 Russo', ja: '🇯🇵 Japonês', zh: '🇨🇳 Chinês' };
+      var av = /^https:/.test(u.avatar_url || '') ? '<img class="uav" src="' + esc(u.avatar_url) + '" alt="">' : '<span class="uav">' + esc((u.first_name || u.apelido || '?').charAt(0).toUpperCase()) + '</span>';
+      return '<div class="u" data-id="' + u.id + '"><div style="display:flex;gap:10px;align-items:flex-start">' + av + '<div><div class="nm">' + esc(u.apelido) + (u.is_admin ? ' <span class="tag no">admin</span>' : '') + ' <span class="tag">' + (FL[u.course] || FL.en) + '</span>' + (u.reports ? ' <span class="tag no">🚩 ' + u.reports + ' denúncia' + (u.reports > 1 ? 's' : '') + ' da foto</span>' : '') + '</div><div class="em">' + (u.first_name ? esc(u.first_name) + ' · ' : '') + esc(u.email) + '</div><div class="meta">Liga ' + LEAGUES[u.league] + ' · ' + u.xp_total + ' XP · 🪙 ' + (u.pontos || 0) + ' pontos' + (u.ads_total ? ' · 🎬 ' + u.ads_total + ' anúncio' + (u.ads_total > 1 ? 's' : '') : '') + ' · desde ' + fmt(u.created_at) + '</div></div></div><div>' + tag + '</div>' +
         '<div class="acts"><select data-k="plan">' + opts + '</select><button class="btn ok sm" data-a="activate">Ativar plano</button>' +
         '<button class="btn sec sm" data-a="ext" data-d="7">+7 dias</button><button class="btn sec sm" data-a="ext" data-d="30">+30 dias</button><button class="btn sec sm" data-a="ext" data-d="-7">−7 dias</button>' +
         (u.active ? '<button class="btn bad sm" data-a="cancel">Cancelar</button>' : '') +
+        (u.avatar_url || u.reports ? '<button class="btn bad sm" data-a="rmfoto">🖼️ Remover foto</button>' : '') +
         (!u.is_admin && u.id !== MY_ID ? '<button class="btn bad sm" data-a="del" style="margin-left:auto">🗑 Excluir</button>' : '') + '</div></div>';
     }).join('');
   } catch (e) { fail(e); box.innerHTML = ''; }
@@ -343,7 +346,7 @@ $('btnSearch').onclick = loadUsers; $('flt').onchange = loadUsers;
 $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadUsers(); });
 $('users').onclick = async function (ev) {
   var b = ev.target.closest('button[data-a]'); if (!b) return;
-  var card = b.closest('.u'), uid = card.dataset.id, nm = card.querySelector('.nm').textContent.replace(/\s*admin$/, ''), a = b.dataset.a;
+  var card = b.closest('.u'), uid = card.dataset.id, nm = card.querySelector('.nm').childNodes[0].textContent, a = b.dataset.a;
   try {
     if (a === 'activate') {
       var plan = card.querySelector('select').value;
@@ -356,9 +359,14 @@ $('users').onclick = async function (ev) {
     } else if (a === 'cancel') {
       if (!confirm('Cancelar a assinatura de ' + nm + ' agora?')) return;
       await rpc('admin_cancel', { p_user: uid, p_notes: 'cancelado no painel' }); toast('Assinatura cancelada.');
+    } else if (a === 'rmfoto') {
+      if (!confirm('Remover a foto de perfil de ' + nm + '? (some da liga e do perfil; denúncias zeradas)')) return;
+      try { await sb.storage.from('avatars').remove([uid + '.jpg']); } catch (x) {}
+      await rpc('admin_remove_avatar', { p_user: uid }); toast('Foto removida.');
     } else if (a === 'del') {
       if (!confirm('Excluir ' + nm + ' de vez? Isso apaga a conta, o progresso e as assinaturas e não dá pra desfazer.')) return;
       b.disabled = true; b.textContent = 'Excluindo…';
+      try { await sb.storage.from('avatars').remove([uid + '.jpg']); } catch (x) {}
       try { await rpc('admin_delete_user', { p_user: uid }); } finally { b.disabled = false; b.textContent = '🗑 Excluir'; }
       toast(nm + ' foi excluído.');
     }

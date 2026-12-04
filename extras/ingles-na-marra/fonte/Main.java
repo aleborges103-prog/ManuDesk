@@ -48,7 +48,9 @@ public class Main extends Activity {
     TextToSpeech tts; boolean ttsOk = false;
     Handler ui = new Handler(Looper.getMainLooper());
     String pendingLang = null;
-    static final int REQ_MIC = 42, REQ_NOTIF = 43;
+    static final int REQ_MIC = 42, REQ_NOTIF = 43, REQ_CAM_PERM = 44, REQ_FILE = 45, REQ_CAM = 46;
+    /* 2.7: foto de perfil (input file da WebView -> galeria ou câmera) */
+    ValueCallback<Uri[]> fileCb; Uri camUri;
     boolean notifPending = false, pausedSinceAsk = false; // lembrete: esperando a resposta do diálogo de permissão
     /* ---- AdMob: anúncio premiado (rewarded). IDs: App ID no manifesto (admob.properties), bloco vem do painel ---- */
     static final String TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917"; // ID de TESTE oficial do Google
@@ -76,7 +78,22 @@ public class Main extends Activity {
                 return true;
             }
         });
-        w.setWebChromeClient(new WebChromeClient());
+        w.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                boolean cam = false;
+                try { cam = p != null && p.isCaptureEnabled(); } catch (Throwable t) { }
+                if (cam) startCamera(); else photoChooser();
+                return true;
+            }
+        });
+        w.addJavascriptInterface(new PhotoBridge(), "AndroidPhoto");
+        w.addJavascriptInterface(new AppBridge(), "AndroidApp");
+        if (Build.VERSION.SDK_INT >= 33) {  // Android 13+ / voltar preditivo: o voltar vai pro JS (confirmação de saída)
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                new android.window.OnBackInvokedCallback() { public void onBackInvoked() { handleBack(); } });
+        }
         w.addJavascriptInterface(new Bridge(), "AndroidSpeech");
         w.addJavascriptInterface(new Ads(), "AndroidAds");
         w.addJavascriptInterface(new Remind(), "AndroidRemind");
@@ -156,6 +173,19 @@ public class Main extends Activity {
             Bundle p = new Bundle(); tts.speak(t, TextToSpeech.QUEUE_FLUSH, p, "inm" + System.currentTimeMillis());
         } }); }
         @JavascriptInterface public void ttsStop() { ui.post(new Runnable() { public void run() { if (tts != null) tts.stop(); } }); }
+        /* 2.7: fala com a voz do aparelho no idioma do curso (reserva se o áudio gravado faltar). Volta pro pt-BR depois. */
+        @JavascriptInterface public boolean ttsLangAvailable(String lang) {
+            if (!ttsOk || tts == null) return false;
+            try { int r = tts.isLanguageAvailable(Locale.forLanguageTag(lang)); return r >= TextToSpeech.LANG_AVAILABLE; } catch (Throwable t) { return false; }
+        }
+        @JavascriptInterface public void sayLang(final String t, final String lang) { ui.post(new Runnable() { public void run() {
+            if (!ttsOk || tts == null) { js("window.__tts&&__tts.done()"); return; }
+            try {
+                tts.setLanguage(Locale.forLanguageTag(lang)); tts.setPitch(1f); tts.setSpeechRate(0.9f);
+                tts.speak(t, TextToSpeech.QUEUE_FLUSH, new Bundle(), "lang" + System.currentTimeMillis());
+            } catch (Throwable e) { }
+            ui.postDelayed(new Runnable() { public void run() { try { tts.setLanguage(new Locale("pt", "BR")); tts.setPitch(0.55f); tts.setSpeechRate(1.1f); } catch (Throwable e) { } } }, 4000);
+        } }); }
         @JavascriptInterface public void copy(String t) {
             final String txt = t;
             ui.post(new Runnable() { public void run() {
@@ -240,6 +270,7 @@ public class Main extends Activity {
             if (Reminder.day(0).equals(day)) Reminder.cancelShown(Main.this);
         }
         @JavascriptInterface public void setName(String n) { Reminder.p(Main.this).edit().putString("name", n == null ? "" : n).apply(); }
+        @JavascriptInterface public void setCourse(String c) { Reminder.p(Main.this).edit().putString("course", c == null ? "en" : c).apply(); }
         @JavascriptInterface public boolean test() { return Reminder.notifyNow(Main.this, true); }
         @JavascriptInterface public void requestPermission() { ui.post(new Runnable() { public void run() { askNotif(); } }); }
         @JavascriptInterface public void openSettings() { ui.post(new Runnable() { public void run() {
@@ -325,6 +356,11 @@ public class Main extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
         if (code == REQ_NOTIF) { if (Reminder.perm(this).equals("granted")) Reminder.ensureChannel(this); remPerm(); return; }
+        if (code == REQ_CAM_PERM) {
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startCamera();
+            else { android.widget.Toast.makeText(this, "Sem permissão da câmera. Escolhe da galeria.", android.widget.Toast.LENGTH_LONG).show(); fileDone(null); }
+            return;
+        }
         if (code != REQ_MIC) return;
         if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED && pendingLang != null) startListening(pendingLang);
         else js("window.__sr&&__sr.error('not-allowed')");
@@ -344,9 +380,48 @@ public class Main extends Activity {
         js("window.__rem&&__rem.resume&&__rem.resume()"); // volta das configurações do Android: JS relê o estado
     }
     @Override protected void onDestroy() { if (rec != null) { rec.destroy(); rec = null; } if (tts != null) { tts.shutdown(); tts = null; } super.onDestroy(); }
-    @Override public void onBackPressed() {
+    @Override public void onBackPressed() { handleBack(); }
+    /* o JS decide: fecha modal, sai da lição (perguntando) ou pergunta antes de fechar o app (2.7). 'n' = pode fechar. */
+    void handleBack() {
         w.evaluateJavascript("(window.__back && window.__back()) ? 'y' : 'n'", new ValueCallback<String>() {
             @Override public void onReceiveValue(String v) { if (v == null || !v.contains("y")) finish(); }
         });
+    }
+    class AppBridge { @JavascriptInterface public void exit() { ui.post(new Runnable() { public void run() { finish(); } }); } }
+    class PhotoBridge { @JavascriptInterface public boolean available() { return true; } }
+
+    /* ---- 2.7: foto de perfil: galeria ou câmera (FileProvider; CAMERA só é pedida quando escolhe a câmera) ---- */
+    void photoChooser() {
+        String[] op = {"📷 Tirar foto", "🖼️ Escolher da galeria"};
+        new android.app.AlertDialog.Builder(this).setTitle("Foto do perfil")
+            .setItems(op, new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int i) { if (i == 0) startCamera(); else startGallery(); } })
+            .setOnCancelListener(new android.content.DialogInterface.OnCancelListener() { public void onCancel(android.content.DialogInterface d) { fileDone(null); } })
+            .show();
+    }
+    void fileDone(Uri u) { if (fileCb != null) { fileCb.onReceiveValue(u == null ? null : new Uri[]{u}); fileCb = null; } }
+    void startGallery() {
+        try {
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(Intent.createChooser(i, "Escolher foto"), REQ_FILE);
+        } catch (Exception e) { fileDone(null); }
+    }
+    void startCamera() {
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAM_PERM); return;
+        }
+        try {
+            java.io.File dir = new java.io.File(getCacheDir(), "fotos"); dir.mkdirs();
+            java.io.File f = new java.io.File(dir, "camera.jpg"); if (f.exists()) f.delete();
+            camUri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fotos", f);
+            Intent i = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, camUri)
+                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(ClipData.newRawUri("foto", camUri));
+            startActivityForResult(i, REQ_CAM);
+        } catch (Exception e) { android.widget.Toast.makeText(this, "Câmera indisponível", android.widget.Toast.LENGTH_SHORT).show(); fileDone(null); }
+    }
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_FILE) fileDone(res == RESULT_OK && data != null ? data.getData() : null);
+        else if (req == REQ_CAM) fileDone(res == RESULT_OK ? camUri : null);
     }
 }
