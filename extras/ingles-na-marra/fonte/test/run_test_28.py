@@ -14,7 +14,7 @@ for f in ['web/index.html','web/app.js','web/admin.html','web/manifest.json','ap
         if re.search(r'Ingl[eê]s na Marra|INGLÊS NA \*?MARRA', l) and not ALLOW.search(l) and 'PROGRESS' not in p: bad.append('%s:%d %s'%(p,i,l.strip()[:90]))
 assert not bad, '\n'.join(bad)
 assert json.load(open(WEB+'/manifest.json'))['name']==NEW and json.load(open(WEB+'/manifest.json'))['short_name']==NEW
-assert "'inm-v28'" in open(WEB+'/sw.js').read()
+assert int(re.search(r"'inm-v(\d+)'", open(WEB+'/sw.js').read()).group(1))>=28  # 2.9+: o cache sobe a cada versão
 assert '>Idiomas na Marra<' in open(ROOT+'/apk/res/values/strings.xml').read()
 assert '>Idiomas na Marra Admin<' in open(ROOT+'/admin-apk/res/values/strings.xml').read()
 m=re.search(r'\*\*Nome do app \(≤30\):\*\* (.+)', open(ROOT+'/playstore/1-ficha-da-loja.md').read()); assert m.group(1).strip()==NEW and len(NEW)<=30

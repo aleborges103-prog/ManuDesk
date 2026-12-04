@@ -1,7 +1,7 @@
 set -e
 export PATH=/workspace/work/tools/jdk/bin:$PATH
 cd /workspace/work/ingles-na-marra
-PLAY_CODE=16; PLAY_NAME=2.8; TARGET=36; MIN=21
+PLAY_CODE=18; PLAY_NAME=2.9; TARGET=36; MIN=21
 SDK=/workspace/work/android; AJ=$SDK/sdk/pf/android-36/android.jar; AJRES=$SDK/sdk/pf/android-34/android.jar; BT=$SDK/sdk/bt/android-14
 BTOOL=/workspace/work/tools/bundletool.jar; L=admob; A=apk; O=build-play
 # assinatura de upload (AAB = jarsigner)
