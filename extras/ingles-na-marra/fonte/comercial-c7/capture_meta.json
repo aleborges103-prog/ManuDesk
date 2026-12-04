@@ -1,0 +1,95 @@
+{
+ "auth_logo": "Idiomas na Marra",
+ "exit": {
+  "title": "Sair do app?",
+  "say": "Vai fugir, é? Tem certeza que quer sair?",
+  "played": [
+   "http://localhost:8797/audio/robo/exit01.mp3"
+  ]
+ },
+ "ja_item": {
+  "type": "mc_en2pt",
+  "it": {
+   "id": "0.0.0",
+   "en": [
+    "あ"
+   ],
+   "pt": [
+    "a"
+   ],
+   "a": "audio/ja/b2d348ad0e.mp3",
+   "k": 1
+  },
+  "opts": [
+   "e",
+   "a",
+   "o",
+   "u"
+  ]
+ },
+ "ja_q_played": [
+  "http://localhost:8797/audio/ja/b2d348ad0e.mp3"
+ ],
+ "ja_wrong": "e",
+ "box_say": [
+  48,
+  579.890625,
+  156,
+  687.890625
+ ],
+ "box_wrong": [
+  48,
+  729.890625,
+  1032,
+  885.890625
+ ],
+ "ja_insult": {
+  "say": "Tu confunde hiragana igual confunde o dia da semana, seu cabeça de bagre!",
+  "played": [
+   "http://localhost:8797/audio/robo/insult_ja03.mp3"
+  ],
+  "sheet": "❌ Errou!\n“Tu confunde hiragana igual confunde o dia da semana, seu cabeça de bagre!”\nResposta certa:\na\n(あ)\nCONTINUAR"
+ },
+ "ad_btn": "🎬 Ver anúncio e ganhar 5 ❤️ agora",
+ "box_ad": [
+  54,
+  1485,
+  1026,
+  1683
+ ],
+ "refill": {
+  "txt": "❤️ +5 vidas! Bora.",
+  "say": "“Tá, toma teus corações de volta. Mas vê se não desperdiça, seu pidão.”",
+  "played": [
+   "http://localhost:8797/audio/robo/refill01.mp3"
+  ],
+  "refills": 1
+ },
+ "box_ava": [
+  90,
+  267,
+  282,
+  459
+ ],
+ "ava_box_css": [
+  30,
+  89,
+  94,
+  153
+ ],
+ "rem_box_css": [
+  18,
+  230,
+  342,
+  384
+ ],
+ "box_rem": [
+  54,
+  690,
+  1026,
+  1152
+ ],
+ "rem_time": "19:30",
+ "errors": [],
+ "blocked": []
+}

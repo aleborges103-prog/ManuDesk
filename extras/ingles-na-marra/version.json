@@ -12,7 +12,7 @@
   "versionName": "1.7",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarraAdmin.apk",
   "size": 168877,
-  "sha256": "625292bbecd741fe1487dd1c10ed2a92d06d4b6a4121f93d4b3779b8eef66f63",
+  "sha256": "ac0bef8bdfbfd08a69e343b2d387de427d75f8d1266c0503445cb0daaeae8667",
   "notes": "Painel agora se chama Idiomas na Marra Admin (só o nome mudou)."
  },
  "web": {
@@ -22,7 +22,7 @@
    "index": "web-app.json"
   },
   "admin": {
-   "v": 29939971,
+   "v": 29940001,
    "minCode": 7,
    "index": "web-admin.json"
   }

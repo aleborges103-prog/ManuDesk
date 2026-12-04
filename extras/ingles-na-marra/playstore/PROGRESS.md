@@ -53,3 +53,14 @@
 - Obs: fala do robô "Hora de aprender inglês na marra" é só do curso de inglês (L=en) → mantida
 - [x] ícones novos (globo no peito, sem EN; admin com selo ADM) gen/icons28.py; versões app 2.8 vc15, admin 1.7 vc8, Play 2.8 vc16; testes 27/rem/promo/pvid/vidas/fases OK + novo test/run_test_28.py OK
 - [x] APK 2.8 vc15 (22.1 MB, label Idiomas na Marra), admin 1.7 vc8, AAB 2.8 vc16 (sha 812a64bf…, validate OK, sem REQUEST_INSTALL_PACKAGES). AAB em partes: playstore/build-aab-parte1.sh (às vezes trava no link) → parte1b-link → parte1c-codigo → parte2
+- [x] publish.sh: APK 2.8 vc15 sha d535426f… (= raw main, conferido), admin 1.7 vc8; commit c835990 pushed; gh-pages c07b43c (site renomeado)
+- [x] is.gd novos: idiomasnamarraapk (APK raw main), idiomasnamarraaab (AAB raw main), idiomasnamarraadm (admin APK raw main), idiomasnamarra (web pinned c835990). Antigos inglesnamarra* intactos.
+- [~] admin.html convite → idiomasnamarraapk / idiomasnamarra; comercial.js DEF_LINKS idem (falta: rebuild admin APK, publish, commit 2, is.gd/idiomasnamarraadmin pinned)
+- [ ] screenshot 2-alfabetos: toast "Curso de japonês" cobre o balão → recapturar
+- [ ] PARTE 2 comercial (comercial/c7/)
+- [x] c7/capture.py: telas reais 2.8 (auth com nome novo, seletor, Sair do app? zh, lição hiragana あ + insult_ja03, sem vidas→anúncio SIMULADO→+5, foto perfil es, lembrete 19:30 fr, 6 robôs); 0 erros, 0 requisições externas
+- [x] narração c7 (tts7.py, Antonio) + words.json; timeline.py (42 s). CUIDADO: não importar 'tts' de comercial/build (roda o tts antigo e sobrescreve)
+- [x] build_audio.py (batida 130 BPM funk Em nova, falas normalizadas, -14 LUFS) → mix.wav 42 s; render.py conferido em quadros soltos
+- [x] COMERCIAL PRONTO: comercial/comercial-idiomas-na-marra.mp4 (42.0 s, ~10.1 MB, 1080x1920 H.264 + AAC, faststart). Reconstruir: comercial/c7/build.sh (all = recaptura+tts+áudio). Quadros conferidos (frames/, check/).
+- [x] gerador do admin: base "como funciona" refeita com o nome novo (n1 "Como funciona o Idiomas na Marra?", título e ícone novos; cf/old/pre28 = backup), manifest v2 (base_dur 39.7311, arquivos ?v=28); final "IDIOMAS NA MARRA"/"o app de idiomas que te xinga"; links do convite/comercial → idiomasnamarraapk / idiomasnamarra
+- [x] screenshot 2-alfabetos refeito (lição あ do c7, sem toast); admin APK 1.7 vc8 refeito (convite novo embutido) + publish.sh

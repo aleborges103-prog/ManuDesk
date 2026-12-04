@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 R='/workspace/work/ingles-na-marra'; RAW=R+'/playstore/screenshots-raw/'; T=R+'/test/'
 B='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 SHOTS=[(T+'v27-1-escolher-idioma.png','1-idiomas.png','6 IDIOMAS DO ZERO','inglês, espanhol, francês, russo, japonês e chinês'),
- (T+'v27-3-licao-kana.png','2-alfabetos.png','ALFABETO NOVO SEM SUSTO','hiragana, cirílico e pinyin com dica em português'),
+ (R+'/comercial/c7/shots/l-ja.png','2-alfabetos.png','ALFABETO NOVO SEM SUSTO','hiragana, cirílico e pinyin com dica em português'),
  (RAW+'3-robo-xinga.png','3-robo-xinga.png','ERROU? O ROBÔ TE XINGA','em áudio, às vezes pelo teu nome'),
  (T+'v27-5-fala-frances.png','4-fala.png','FALA NO MICROFONE','e o robô confere a pronúncia'),
  (RAW+'5-fase-especial.png','5-fase-especial.png','FASES ESPECIAIS','história, mistério e minijogos (inglês)'),

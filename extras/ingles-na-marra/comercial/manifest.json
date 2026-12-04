@@ -1,15 +1,15 @@
 {
- "v": 1,
+ "v": 2,
  "w": 1080,
  "h": 1920,
- "base_dur": 39.6212,
+ "base_dur": 39.7311,
  "base": {
   "mp4": {
-   "file": "base.mp4",
+   "file": "base.mp4?v=28",
    "type": "video/mp4"
   },
   "webm": {
-   "file": "base.webm",
+   "file": "base.webm?v=28",
    "type": "video/webm"
   }
  },
@@ -18,12 +18,12 @@
   "mont": "mont.woff2"
  },
  "bg": "bg.jpg",
- "icon": "icon.png",
+ "icon": "icon.png?v=28",
  "voz": {
   "json": "voz.json",
   "mp3": "voz.mp3"
  },
- "bed": "bed.mp3",
+ "bed": "bed.mp3?v=28",
  "gain": {
   "voice": 1.3335,
   "sfx": 1.0668,
