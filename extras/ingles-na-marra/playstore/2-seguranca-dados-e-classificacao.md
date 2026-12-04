@@ -1,6 +1,6 @@
-# Respostas do Play Console — Inglês na Marra (br.inglesnamarra.app)
+# Respostas do Play Console — Idiomas na Marra (br.inglesnamarra.app)
 
-Respostas honestas para o build do Play (versionCode 6; atualizado para a 2.7, versionCode 14). Copie item por item.
+Respostas honestas para o build do Play (versionCode 6; atualizado para a 2.8, versionCode 16; a 2.8 só troca o nome, nada muda aqui). Copie item por item.
 
 ## A. Conteúdo do app (menu "Política e programas → Conteúdo do app")
 

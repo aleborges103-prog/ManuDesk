@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gera o Android App Bundle (AAB) do Inglês na Marra para o GOOGLE PLAY, sem Gradle.
+# Gera o Android App Bundle (AAB) do Idiomas na Marra (ex-Inglês na Marra) para o GOOGLE PLAY, sem Gradle.
 #   - mesmo pacote br.inglesnamarra.app, versionCode do Play (PLAY_CODE abaixo), targetSdk 36
 #   - SEM auto-atualização: sem REQUEST_INSTALL_PACKAGES, sem UpdProvider, sem baixar APK nem conteúdo web (Updater stub)
 #   - edge-to-edge (Flavor.PLAY=true em play/src) e enableOnBackInvokedCallback=true + OnBackInvokedCallback (voltar vai pro JS também no voltar preditivo)
@@ -9,7 +9,7 @@
 set -e
 export PATH=/workspace/work/tools/jdk/bin:$PATH
 cd /workspace/work/ingles-na-marra
-PLAY_CODE=14; PLAY_NAME=2.7; TARGET=36; MIN=21
+PLAY_CODE=16; PLAY_NAME=2.8; TARGET=36; MIN=21
 SDK=/workspace/work/android; AJ=$SDK/sdk/pf/android-36/android.jar; AJRES=$SDK/sdk/pf/android-34/android.jar; BT=$SDK/sdk/bt/android-14
 BTOOL=/workspace/work/tools/bundletool.jar; L=admob; A=apk; O=build-play
 [ -f $AJ ] || { echo "falta $AJ (platform-36_r02.zip de dl.google.com/android/repository)"; exit 1; }

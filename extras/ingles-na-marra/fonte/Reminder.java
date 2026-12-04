@@ -45,7 +45,7 @@ final class Reminder {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL, "Lembrete diário", NotificationManager.IMPORTANCE_DEFAULT);
-        ch.setDescription("O robô te chama pra praticar inglês uma vez por dia");
+        ch.setDescription("O robô do Idiomas na Marra te chama pra praticar uma vez por dia");
         nm.createNotificationChannel(ch);
         p(c).edit().putBoolean("chan", true).apply();
     }
@@ -78,18 +78,18 @@ final class Reminder {
     }
 
     static final String[][] MSG = {
-        {"🤖 Ô {n}, cadê tu?", "Teu inglês tá mofando aí. Bora fazer uma lição antes que eu enferruje de tédio."},
-        {"🤖 Hora da marra!", "{n}, 5 minutinhos de inglês. Até tu consegue. Acho."},
+        {"🤖 Ô {n}, cadê tu?", "Teu {L} tá mofando aí. Bora fazer uma lição antes que eu enferruje de tédio."},
+        {"🤖 Hora da marra!", "{n}, 5 minutinhos de {L}. Até tu consegue. Acho."},
         {"🤖 Bip-bop, preguiça detectada", "Meus sensores te pegaram no sofá, {n}. Levanta essa bunda e vem praticar."},
         {"🤖 Saudade de te xingar", "Faz tempo que tu não erra nada aqui comigo, {n}. Vem errar um pouquinho."},
-        {"🤖 The book is on the table", "E tu tá onde, {n}? Bora estudar, porra."},
+        {"🤖 {T1}", "E tu tá onde, {n}? Bora estudar, porra."},
         {"🤖 A lição do dia tá te esperando", "Ela tá sentadinha no vácuo, {n}. Não faz isso com a coitada."},
         {"🤖 Ei, cabeça de bagre", "Tô falando contigo, {n}. Uma liçãozinha e eu paro de encher teu saco. Por hoje."},
-        {"🤖 Relatório do robô", "Teu inglês hoje: 0%. Tua vergonha: 100%. Resolve isso aí, {n}."},
-        {"🤖 Do you speak English?", "Não? Pois é, {n}. Bora mudar isso agora."},
+        {"🤖 Relatório do robô", "Teu {L} hoje: 0%. Tua vergonha: 100%. Resolve isso aí, {n}."},
+        {"🤖 {T2}", "Não? Pois é, {n}. Bora mudar isso agora."},
         {"🤖 Tá com medo de mim?", "Relaxa, {n}, eu só xingo um pouquinho. Vem fazer a lição do dia."},
-        {"🤖 A série pode esperar", "Teu inglês não, {n}. Uma lição rapidinha e tu volta pro sofá."},
-        {"🤖 Alarme de vergonha", "Até meu processador aprendeu inglês mais rápido, {n}. Deixa de ser mula e vem treinar."},
+        {"🤖 A série pode esperar", "Teu {L} não, {n}. Uma lição rapidinha e tu volta pro sofá."},
+        {"🤖 Alarme de vergonha", "Até meu processador aprendeu {L} mais rápido, {n}. Deixa de ser mula e vem treinar."},
         {"🤖 Bora, bora, bora!", "{n}, levanta daí. Eu não fui programado pra ficar esperando, caramba."},
         {"🤖 Cinco minutos. Só isso.", "É o tempo de uma lição, {n}. Menos do que tu passa no grupo da família."},
         {"🤖 Teu eu do futuro mandou recado", "Ele disse: \"estuda, seu animal\". Recado dado, {n}."},
@@ -103,7 +103,19 @@ final class Reminder {
     };
 
     /** Troca {n} pelo nome; sem nome, tira o vocativo sem deixar vírgula sobrando. */
+    /* 2.7: o lembrete fala do curso atual (idioma salvo pelo JS em "course") */
+    static String course = "en";
+    static String[] lang(String c) {
+        if ("es".equals(c)) return new String[]{"espanhol", "¿Dónde estás?", "¿Hablas español?"};
+        if ("fr".equals(c)) return new String[]{"francês", "Où es-tu?", "Tu parles français?"};
+        if ("ru".equals(c)) return new String[]{"russo", "Где ты?", "Ты говоришь по-русски?"};
+        if ("ja".equals(c)) return new String[]{"japonês", "どこにいるの？", "にほんご、はなせる？"};
+        if ("zh".equals(c)) return new String[]{"chinês", "你在哪里？", "你会说中文吗？"};
+        return new String[]{"inglês", "The book is on the table", "Do you speak English?"};
+    }
     static String fill(String t, String name, int streak) {
+        String[] L = lang(course);
+        t = t.replace("{L}", L[0]).replace("{T1}", L[1]).replace("{T2}", L[2]);
         t = t.replace("{s}", String.valueOf(streak));
         if (name != null && name.trim().length() > 0) return t.replace("{n}", name.trim());
         t = t.replace("Ô {n}", "Ô criatura").replace(", {n}", "");
@@ -123,6 +135,7 @@ final class Reminder {
         int idx = s.getInt("idx", 0);
         String[] m = risk ? STREAK[idx % STREAK.length] : MSG[idx % MSG.length];
         s.edit().putInt("idx", idx + 1).apply();
+        course = s.getString("course", "en");
         String name = s.getString("name", ""), title = fill(m[0], name, streak), body = fill(m[1], name, streak);
         Intent open = new Intent(c, Main.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);

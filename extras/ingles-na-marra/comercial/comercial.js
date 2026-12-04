@@ -1,4 +1,4 @@
-/* Inglês na Marra — gerador do comercial "como funciona" (painel admin).
+/* Idiomas na Marra — gerador do comercial "como funciona" (painel admin).
    Base pré-renderizada (vídeo) + final desenhado em <canvas> com os preços salvos no banco,
    falados com clipes pré-gravados (pt-BR-AntonioNeural). Grava com MediaRecorder (mp4 quando dá, senão webm).
    Também roda no Node só pra calcular a fala/linha do tempo (testes). */
@@ -232,8 +232,8 @@ function drawEnd(ctx, u, T, S, links) {
   }
   var v = u - S.cta, ic2 = iconImg(330);
   if (ic2) putCenter(ctx, ic2, W0 / 2, 330 + Math.sin(v * 3) * 10, back(clamp(v / 0.4)), 0);
-  pop(ctx, captionImg('INGLÊS NA *MARRA*', 140), W0 / 2, 610, v, 0.15);
-  pop(ctx, captionImg('o app de inglês que te xinga', 56, { font: 'mont', stroke: 6 }), W0 / 2, 730, v, 0.3);
+  pop(ctx, captionImg('IDIOMAS NA *MARRA*', 140), W0 / 2, 610, v, 0.15);
+  pop(ctx, captionImg('o app de idiomas que te xinga', 56, { font: 'mont', stroke: 6 }), W0 / 2, 730, v, 0.3);
   pop(ctx, captionImg('[e:🎁] *GRÁTIS COM VIDAS*', 80, { stroke: 9 }), W0 / 2, 840, v, 0.45, null, -3 + Math.sin(v * 5) * 1.5);
   pop(ctx, linkCard('ANDROID', links.apk), W0 / 2, 1060, v, 0.6);
   pop(ctx, linkCard('IPHONE / PC', links.web), W0 / 2, 1310, v, 0.75);

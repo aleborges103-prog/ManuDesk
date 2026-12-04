@@ -1,4 +1,4 @@
-/* Inglês na Marra v2 — app.js (supabase-js e qrcode-generator vendorizados) */
+/* Idiomas na Marra v2 — app.js (supabase-js e qrcode-generator vendorizados) */
 (function () {
 'use strict';
 var COURSES = window.COURSES || { en: window.COURSE }, CMETA = window.COURSE_META || { en: { name: 'Inglês', flag: '🇺🇸', asr: 'en-US', tts: 'en-US' } };
@@ -1169,7 +1169,7 @@ function renderPix() {
   var nick = ME ? ME.apelido : '';
   var code = pixPayload(STORE.pix_key, STORE.pix_name, STORE.pix_city, p.price, 'INM' + p.id.slice(0, 3).toUpperCase());
   var qr = qrcode(0, 'M'); qr.addData(code); qr.make();
-  var msg = 'Oi! Paguei o plano ' + p.name + (p.price > 0 ? ' (' + money(p.price) + ')' : '') + ' do Inglês na Marra. Meu apelido: ' + nick + '. Segue o comprovante.';
+  var msg = 'Oi! Paguei o plano ' + p.name + (p.price > 0 ? ' (' + money(p.price) + ')' : '') + ' do Idiomas na Marra. Meu apelido: ' + nick + '. Segue o comprovante.';
   var wa = STORE.whatsapp ? 'https://wa.me/' + STORE.whatsapp.replace(/\D/g, '') + '?text=' + encodeURIComponent(msg) : '';
   box.innerHTML = '<div class="kind">Pague com Pix · ' + esc(p.name) + (p.price > 0 ? ' · ' + money(p.price) : '') + '</div>' +
     '<div class="qr">' + qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) + '</div>' +

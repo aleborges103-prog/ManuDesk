@@ -35,7 +35,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
 
-/* Painel admin do Inglês na Marra: WebView carregando assets/admin.html (sessão Supabase fica no localStorage). */
+/* Painel admin do Idiomas na Marra: WebView carregando assets/admin.html (sessão Supabase fica no localStorage). */
 public class Main extends Activity {
     WebView w;
     Updater upd; // auto-atualização: APK novo (diálogo + instalador) e conteúdo web novo sem APK (upd-src/)
@@ -99,7 +99,7 @@ public class Main extends Activity {
             runOnUiThread(new Runnable() { public void run() {
                 try {
                     ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                    cm.setPrimaryClip(ClipData.newPlainText("Inglês na Marra", t));
+                    cm.setPrimaryClip(ClipData.newPlainText("Idiomas na Marra", t));
                     ok[0] = true;
                 } catch (Exception e) { }
                 done.countDown();
@@ -148,13 +148,13 @@ public class Main extends Activity {
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentResolver cr = getContentResolver(); ContentValues v = new ContentValues();
                     v.put(MediaStore.MediaColumns.DISPLAY_NAME, f[0]); v.put(MediaStore.MediaColumns.MIME_TYPE, f[1]);
-                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Ingles na Marra");
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Idiomas na Marra");
                     v.put(MediaStore.MediaColumns.IS_PENDING, 1);
                     Uri u = cr.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
                     if (u == null) return "ERR: MediaStore recusou";
                     OutputStream os = cr.openOutputStream(u); copyStream(new FileInputStream(src), os);
                     v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(u, v, null, null);
-                    return "Filmes/Ingles na Marra/" + f[0];
+                    return "Filmes/Idiomas na Marra/" + f[0];
                 } else {
                     File dir = getExternalFilesDir(Environment.DIRECTORY_MOVIES);
                     if (dir == null) dir = new File(getFilesDir(), "Movies");

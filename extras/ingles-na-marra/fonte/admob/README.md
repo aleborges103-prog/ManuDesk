@@ -1,4 +1,4 @@
-# Inglês na Marra 2.2 — vidas + anúncio premiado (AdMob)
+# Idiomas na Marra (ex-Inglês na Marra) 2.2 — vidas + anúncio premiado (AdMob)
 
 ## Como funciona
 - Grátis: 5 vidas. Cada erro gasta 1. Com 0 vidas: esperar (30 min na 1ª vez do dia, +5 min a cada nova vez: 30, 35, 40…; o aumento zera à meia-noite de Manaus), **ou** ver um anúncio premiado (só no APK Android, volta 5 vidas na hora), **ou** assinar.
@@ -13,7 +13,7 @@
 
 ### Para ganhar dinheiro de verdade
 1. Criar a conta em https://admob.google.com (conta Google do dono; pede dados de pagamento/fiscais do próprio dono).
-2. Apps → Adicionar app → Android → "não está publicado na loja" → nome "Inglês na Marra". Copiar o **App ID** (tem `~`).
+2. Apps → Adicionar app → Android → "não está publicado na loja" → nome "Idiomas na Marra" (a conta já existe com o nome antigo; dá pra renomear o app no AdMob em Apps → Configurações). Copiar o **App ID** (tem `~`).
 3. No app → Blocos de anúncios → Adicionar → **Premiado** (Rewarded). Recompensa: 5, item "vidas". Copiar o **ID do bloco** (tem `/`).
 4. Colar o ID do bloco no painel admin (card Vidas e anúncios) e salvar — vale na hora, sem novo APK.
 5. Trocar `ADMOB_APP_ID` em `admob.properties` pelo App ID real e gerar o APK de novo (`./build-apk.sh`, mesmo keystore; instala por cima). Sem esse passo o anúncio real não carrega.

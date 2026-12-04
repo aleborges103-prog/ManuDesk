@@ -27,7 +27,7 @@ import java.util.Map;
 import org.json.JSONObject;
 
 /*
- * Atualizador do Inglês na Marra (app do aluno e painel admin).
+ * Atualizador do Idiomas na Marra (app do aluno e painel admin).
  *  1) APK: lê BASE/version.json; se versionCode remoto > o instalado, mostra "Nova versão disponível",
  *     baixa o APK (confere tamanho + SHA-256) e abre o instalador do Android. O usuário toca "Instalar"
  *     (o Android não deixa instalar sozinho fora da Play Store; na 1ª vez pede "permitir desta fonte").

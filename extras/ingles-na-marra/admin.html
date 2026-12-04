@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Painel admin · Inglês na Marra</title>
+<title>Painel admin · Idiomas na Marra</title>
 <link rel="icon" href="icon-192.png">
 <style>
 :root{--bg:#fff8ec;--ink:#2b2f38;--muted:#8a8f9c;--line:#ece3d3;--pri:#ff7a1a;--pri2:#d9600a;--ok:#3dbb5b;--ok2:#2b9446;--bad:#e5484d;--bad2:#b8323a;--blue:#3a8dde}
@@ -377,7 +377,7 @@ $('users').onclick = async function (ev) {
 var INV = {
   apk: 'https://is.gd/inglesnamarraapk',
   web: 'https://is.gd/inglesnamarrav7',
-  msg: function () { return 'Aprende inglês na marra! 💪 Baixa o app aqui: ' + INV.apk + ' — é grátis (com vidas ❤️); no Premium as vidas são infinitas e sem anúncios. iPhone/PC: ' + INV.web; }
+  msg: function () { return 'Aprende idiomas na marra! 💪 Inglês, espanhol, francês, russo, japonês e chinês, com um robô que te xinga. Baixa o app aqui: ' + INV.apk + ' — é grátis (com vidas ❤️); no Premium as vidas são infinitas e sem anúncios. iPhone/PC: ' + INV.web; }
 };
 function copyText(t) {
   // 1) ponte nativa do APK admin (ClipboardManager)
@@ -443,7 +443,7 @@ $('btnCom').onclick = async function () {
     var r = await INMComercial.generate({ plans: plans, links: links, onProgress: function (m, f) { comShow(m, f); } });
     if (COM.url) URL.revokeObjectURL(COM.url);
     var d = new Date(), stamp = d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2) + '-' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2);
-    COM = { blob: r.blob, url: URL.createObjectURL(r.blob), name: 'comercial-ingles-na-marra-' + stamp + '.' + r.ext, type: r.type, ext: r.ext, saved: null };
+    COM = { blob: r.blob, url: URL.createObjectURL(r.blob), name: 'comercial-idiomas-na-marra-' + stamp + '.' + r.ext, type: r.type, ext: r.ext, saved: null };
     window.INM_LAST_COMERCIAL = { blob: r.blob, type: r.type, ext: r.ext, mime: r.mime, duration: r.duration, spoken: r.schedule.spoken, plans: r.schedule.plans, width: r.width, height: r.height };
     var v = $('comVid'); v.src = COM.url; v.style.display = ''; $('comActs').style.display = '';
     comShow('Pronto! ' + Math.round(r.duration) + ' s · ' + r.ext.toUpperCase() + ' · ' + (r.blob.size / 1048576).toFixed(1) + ' MB', 1);
@@ -473,7 +473,7 @@ $('btnComSh').onclick = function () {
   if (!COM.blob) return;
   if (HAS_FILE_BRIDGE) { comToAndroid().then(function (s) { window.INMAndroid.fileShare(s.id); }, function (e) { toast('Erro: ' + e.message); }); return; }
   var f = null; try { f = new File([COM.blob], COM.name, { type: COM.type }); } catch (e) { }
-  if (f && navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: 'Inglês na Marra' }).catch(function () { }); return; }
+  if (f && navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: 'Idiomas na Marra' }).catch(function () { }); return; }
   toast('Este navegador não compartilha arquivo: baixe o vídeo e mande pelo WhatsApp.'); $('btnComDl').onclick();
 };
 initInvite();

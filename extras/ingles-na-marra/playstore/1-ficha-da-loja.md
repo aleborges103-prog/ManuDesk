@@ -1,20 +1,21 @@
-# Ficha da loja (pt-BR) — Inglês na Marra
+# Ficha da loja (pt-BR) — Idiomas na Marra
 
-**Nome do app (≤30):** Inglês na Marra
+**Nome do app (≤30):** Idiomas na Marra
+
+(Até a 2.7 o nome era "Inglês na Marra". O pacote continua br.inglesnamarra.app — o Play não deixa trocar o pacote, e isso não aparece pro aluno.)
 
 **Descrição curta (≤80):**
 Inglês, espanhol, francês, russo, japonês e chinês. Errou? O robô te xinga!
 
 (Alternativa antiga, só inglês: "Aprenda inglês em lições rápidas. Errou? O robô ranzinza te xinga na hora!")
-(Nome alternativo possível no futuro: "Idiomas na Marra" — por enquanto o nome continua **Inglês na Marra**.)
 
 **Descrição completa (≤4000):**
 
-Cansou de app de inglês bonzinho? No Inglês na Marra quem te ensina é um robô ranzinza que não tem paciência nenhuma: acertou, ele elogia (de má vontade); errou, ele te xinga na hora, em áudio, às vezes até pelo seu nome. 🤖🤬
+Cansou de app de idioma bonzinho? No Idiomas na Marra (o antigo Inglês na Marra) quem te ensina é um robô ranzinza que não tem paciência nenhuma: acertou, ele elogia (de má vontade); errou, ele te xinga na hora, em áudio, às vezes até pelo seu nome. 🤖🤬
 
 Por trás da zoeira tem um curso de verdade, feito para brasileiros, todo em português:
 
-🌍 6 IDIOMAS DO ZERO (NOVO)
+🌍 6 IDIOMAS DO ZERO
 • Inglês, Espanhol, Francês, Russo, Japonês e Chinês (mandarim)
 • Escolha o idioma no começo e troque quando quiser no ⚙️ — o progresso de cada um fica guardado
 • Russo começa pelo alfabeto cirílico, japonês pelo hiragana e katakana, chinês pelo pinyin e os 4 tons
@@ -67,8 +68,10 @@ Bora aprender idioma na marra?
 **Site:** https://aleborges103-prog.github.io/ManuDesk/
 **Política de privacidade:** https://aleborges103-prog.github.io/ManuDesk/privacidade.html
 
-## Novidades da versão 2.7 (campo "Notas da versão" no Play Console, ≤500)
-Agora tem ESPANHOL, FRANCÊS, RUSSO, JAPONÊS e CHINÊS do zero, além do inglês! Escolha o idioma no ⚙️ (o progresso de cada um fica guardado). O robô troca de roupa em cada idioma, você pode colocar FOTO no perfil (câmera ou galeria) e ele pergunta antes de você sair do app.
+## Novidades da versão 2.8 (campo "Notas da versão" no Play Console, ≤500)
+Nome novo: o Inglês na Marra agora se chama IDIOMAS NA MARRA! Mesmo app, mesmo robô boca-suja, mesmo progresso: inglês, espanhol, francês, russo, japonês e chinês do zero. Nada muda na sua conta, só o nome e o ícone.
+
+(2.7: espanhol, francês, russo, japonês e chinês; robô com roupa por idioma; foto no perfil; pergunta antes de sair do app.)
 
 ## Arquivos gráficos (pasta playstore/assets e playstore/screenshots)
 - Ícone 512×512: `assets/icon-512.png`

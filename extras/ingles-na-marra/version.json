@@ -1,28 +1,28 @@
 {
  "app": {
-  "versionCode": 13,
-  "versionName": "2.7",
+  "versionCode": 15,
+  "versionName": "2.8",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarra.apk",
-  "size": 22047344,
-  "sha256": "55b81429549e4f36efcf59cf0a065234f4103d0e5b376cdb787223efa139b01c",
-  "notes": "Versão 2.7: agora tem ESPANHOL, FRANCÊS, RUSSO, JAPONÊS e CHINÊS do zero, além do inglês! Escolhe o idioma no ⚙️ (o progresso de cada um fica guardado). O robô troca de roupa em cada idioma, tu pode colocar FOTO no perfil (câmera ou galeria) e ele pergunta antes de tu fugir do app."
+  "size": 22055536,
+  "sha256": "d535426f38b1dbebadf608e8e1a9f5a6383cf98af2c1f45385b15468a7513fbf",
+  "notes": "Versão 2.8: o Inglês na Marra agora se chama IDIOMAS NA MARRA! Mesmo app, mesmo robô boca-suja, mesmo progresso — só o nome e o ícone mudaram. Inglês, espanhol, francês, russo, japonês e chinês do zero."
  },
  "admin": {
-  "versionCode": 7,
-  "versionName": "1.6",
+  "versionCode": 8,
+  "versionName": "1.7",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarraAdmin.apk",
-  "size": 160685,
-  "sha256": "32a4029ff47b486a52f797f8f4b4f002a7b91c8735016162c9f7fcff5a1e21b4",
-  "notes": "Painel: idioma de cada aluno, foto do perfil com botão Remover foto e contagem de denúncias."
+  "size": 168877,
+  "sha256": "625292bbecd741fe1487dd1c10ed2a92d06d4b6a4121f93d4b3779b8eef66f63",
+  "notes": "Painel agora se chama Idiomas na Marra Admin (só o nome mudou)."
  },
  "web": {
   "app": {
-   "v": 29939924,
+   "v": 29939971,
    "minCode": 5,
    "index": "web-app.json"
   },
   "admin": {
-   "v": 29939929,
+   "v": 29939971,
    "minCode": 7,
    "index": "web-admin.json"
   }

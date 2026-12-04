@@ -1,5 +1,5 @@
 /* Service worker: deixa o app offline (cache-first). Troque VERSION a cada publicação. */
-var VERSION = 'inm-v27';
+var VERSION = 'inm-v28';
 var CORE = ['./', 'index.html', 'app.js', 'data.js', 'config.js', 'supabase.js', 'qrcode.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'assets.json'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {

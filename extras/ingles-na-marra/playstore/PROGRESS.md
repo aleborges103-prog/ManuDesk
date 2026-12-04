@@ -45,3 +45,11 @@
 - [x] links: web is.gd/inglesnamarrav7 (pinned 85a6c2c), admin is.gd/inglesnamarraadmin10 (pinned ao commit seguinte, convite aponta pra v7; admin9 = 85a6c2c com convite antigo v4). is.gd/inglesnamarraapk e is.gd/inglesnamarraaab seguem main → já servem 2.7 (SHA do APK raw = version.json = 55b81429…; AAB raw = c4c1e11f…)
 - Cursos: en 8u/40l, es 8u/40l, fr 8u/40l, ru 9u/45l (3 de alfabeto), ja 9u/45l (3 de kana), zh 8u/40l (2 de pinyin/caracteres). Nenhuma unidade cortada.
 - Não testado em celular real: câmera/galeria (FileProvider, permissão), voltar preditivo Android 13+, reconhecimento de voz por idioma, voz do aparelho como reserva, upload de foto no Supabase real
+
+# Run 7 (2026-12-04 ~12:25 -03): renomear para "Idiomas na Marra" 2.8 + comercial novo
+- [ ] PARTE 1 renomear (ids internos ficam "inglesnamarra": applicationId br.inglesnamarra.app, keystore, Supabase, is.gd antigos)
+- [x] textos renomeados: web index/app/admin/manifest (sw inm-v28), strings.xml app+admin, canal do lembrete, Main.java admin (pasta Filmes/Idiomas na Marra), comercial.js (final do gerador), site gh-pages (local), ficha (nome 16, curta 75, completa 2735, notas 2.8 216), guia, segurança, convite, release-notes.json
+- Obs: admin APK estava em 1.6 vc7 (não 1.4 vc5) → admin vai pra 1.7 vc8
+- Obs: fala do robô "Hora de aprender inglês na marra" é só do curso de inglês (L=en) → mantida
+- [x] ícones novos (globo no peito, sem EN; admin com selo ADM) gen/icons28.py; versões app 2.8 vc15, admin 1.7 vc8, Play 2.8 vc16; testes 27/rem/promo/pvid/vidas/fases OK + novo test/run_test_28.py OK
+- [x] APK 2.8 vc15 (22.1 MB, label Idiomas na Marra), admin 1.7 vc8, AAB 2.8 vc16 (sha 812a64bf…, validate OK, sem REQUEST_INSTALL_PACKAGES). AAB em partes: playstore/build-aab-parte1.sh (às vezes trava no link) → parte1b-link → parte1c-codigo → parte2
