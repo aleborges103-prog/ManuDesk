@@ -1,4 +1,4 @@
-# Narração do comercial do gerador (base 3.0: idiomas, vidas, anúncio, foto, lembrete) + clipes de preço (pt-BR-AntonioNeural) para o gerador do painel admin.
+# Narração do comercial do gerador (base 3.1 = 3.0 + chat; base 3.0: idiomas, vidas, anúncio, foto, lembrete) + clipes de preço (pt-BR-AntonioNeural) para o gerador do painel admin.
 import sys, os, json, asyncio
 sys.path.insert(0, '/workspace/work/ingles-na-marra/comercial/build'); import edgepatch
 import edge_tts
@@ -10,6 +10,7 @@ NAR = [
  ('n4', 'Tu começa de graça, com cinco vidas. Cada erro custa uma.'),
  ('n5', 'Acabou as vidas? Vê um anúncio e ganha as cinco de volta, ou espera o tempo.'),
  ('n6', 'Tem foto no perfil e lembrete diário pro robô te cobrar!'),
+ ('n7', 'E agora tem chat: conversa com a galera, sem palavrão!'),  # base 3.1 (app 2.9.3)
 ]
 U = ['zero', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove']
 T = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa']

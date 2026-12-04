@@ -1,6 +1,7 @@
 #!/bin/bash
-# Base 3.0 do comercial do gerador (7 cenas, ~33,6 s). Ordem completa do zero:
-#   python3 capture.py   (telas reais do web/ com Supabase simulado; precisa de fontes CJK p/ japonês/chinês)
+# Base 3.1 do comercial do gerador (8 cenas = 3.0 + chat do app 2.9.3). Ordem completa do zero:
+#   python3 capture.py   (telas reais do web/ com Supabase simulado; precisa de fontes CJK p/ japonês/chinês; APAGA shots/)
+#   python3 capture_chat.py  (tela do chat 2.9.3 -> shots/k-chat.png; rodar DEPOIS do capture.py)
 #   python3 tts.py       (narração pt-BR-AntonioNeural + clipes de preço)   ;  python3 sprite.py (voz.mp3/voz.json do painel)
 #   python3 build_audio.py  (timeline.json + base_audio.wav + bed.wav)      ;  ./rebuild_base.sh (vídeo)
 set -e; cd /workspace/work/ingles-na-marra/comercial/cf; mkdir -p seg2; rm -f seg2/b*.mp4
@@ -11,4 +12,4 @@ ffmpeg -y -v error -i seg2/base_full.mp4 -i base_audio.wav -map 0:v -map 1:a -vf
 ffmpeg -y -v error -i bed.wav -c:a libmp3lame -b:a 128k -ac 1 -ar 44100 pub/bed.mp3
 ls -la pub/base.mp4
 ffmpeg -y -v error -i seg2/base_full.mp4 -i base_audio.wav -map 0:v -map 1:a -vf scale=720:1280 -c:v libvpx-vp9 -b:v 750k -deadline good -cpu-used 5 -row-mt 1 -threads 8 -c:a libopus -b:a 96k -ac 1 -shortest pub/base.webm
-# depois: atualizar base_dur/gain em pub/manifest.json com timeline.json e subir ?v= dos arquivos
+# depois: atualizar base_dur/gain em pub/manifest.json com timeline.json e subir ?v= dos arquivos (3.1 = ?v=31; backup da 3.0 em old/pre31)
