@@ -1,11 +1,11 @@
 {
  "app": {
-  "versionCode": 17,
-  "versionName": "2.9",
+  "versionCode": 19,
+  "versionName": "2.9.1",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarra.apk",
-  "size": 22092628,
-  "sha256": "4454be404cd884f21cbe87049a122fd761b650e798aab5c33bf4b3720b3f8121",
-  "notes": "Versão 2.9: o robô aprendeu xingamento manauara novo (\"Tu é abestado, é?\", \"Tu é leso, é?\", \"Tu bem dança boi\"...) e parou de falar de política. Mesmo app, mesmo progresso."
+  "size": 22030960,
+  "sha256": "dbdcaef4220df02626b0a6c278b6cc6ce9235a77f1a246beacad37df2c5c5121",
+  "notes": "Versão 2.9.1: o robô aposentou três falas (\"Nem com reza braba...\", a da Disney e a do \"seu mudo\" no \"Não posso falar agora\"). Mesmo app, mesmo progresso."
  },
  "admin": {
   "versionCode": 8,
@@ -17,7 +17,7 @@
  },
  "web": {
   "app": {
-   "v": 29940065,
+   "v": 29940080,
    "minCode": 5,
    "index": "web-app.json"
   },
