@@ -39,6 +39,12 @@ Respostas honestas para o build do Play (versionCode 6; atualizado para a 2.8, v
 - **Segurança dos dados muda**: acrescente a linha **Mensagens → Outras mensagens no app** (tabela abaixo). As mensagens ficam no Supabase e são apagadas junto com a conta.
 - Questionário de conteúdo: "Interação entre usuários" continua **Sim** (agora com chat).
 
+### Novo na 2.9.4 (versionCode 26): o chat vira PRIVADO (1:1)
+- A sala aberta da 2.9.3 saiu. A aba **💬 Chat** abre direto na **lista de alunos** (foto, primeiro nome, liga, busca por nome); quem já conversa com o aluno aparece no topo com as não lidas. Toca no nome → conversa **só entre os dois** (também dá pra abrir tocando num aluno de verdade no ranking da Liga). Sem permissão nova no Android.
+- **Mensagens privadas**: só remetente e destinatário veem (as mensagens só saem do servidor por funções que conferem quem pede; nenhuma tabela é lida direto). Texto até 300 caracteres; guarda as últimas 100 por conversa; apagadas junto com a conta.
+- **Política de UGC do Google Play** — tudo no app: regras na 1ª vez que abre o chat e numa linha fixa no topo de cada conversa; **filtro de palavrão** no servidor (vira ***); **links, telefone, e-mail e @perfil recusados**; 1 mensagem a cada 3 s e no máximo 20 conversas novas por dia (anti-spam); **"🚩 Denunciar"** em cada mensagem recebida (sai do ar na hora e vai pro admin) e **"🚩 Denunciar" o contato** no topo da conversa; **"🚫 Bloquear contato"** (o bloqueado não manda mais mensagem e quem bloqueou some da lista dele; desbloqueio no ⚙️); opção no ⚙️ **"Receber mensagens de qualquer aluno"** (desligada = só quem já conversou com ele); 3 alunos diferentes denunciando a mesma pessoa a silenciam automaticamente; **moderação pelo admin** (vê só o que foi denunciado, com poucas linhas de contexto; apagar, restaurar, resolver, silenciar aluno, desligar o chat).
+- **Segurança dos dados**: a linha **Mensagens → Outras mensagens no app** continua (agora mensagens privadas entre alunos). Coletado: Sim; Compartilhado: Não; Opcional; Funcionalidade do app. Nada muda nas outras linhas.
+
 ## B. Segurança dos dados (Data safety)
 
 **Visão geral**
@@ -60,7 +66,7 @@ Respostas honestas para o build do Play (versionCode 6; atualizado para a 2.8, v
 | Informações e desempenho do app → **Registros de falhas / Diagnóstico** (AdMob) | Sim | **Sim** (Google) | Opcional | Análise, Prevenção de fraudes |
 | IDs do dispositivo ou outros → **ID de publicidade / ID do dispositivo** (AdMob) | Sim | **Sim** (Google) | Opcional | Publicidade ou marketing, Análise, Prevenção de fraudes |
 | Fotos e vídeos → **Fotos** (foto do perfil, 2.7) | Sim | Não | **Opcional** | Funcionalidade do app, Personalização |
-| Mensagens → **Outras mensagens no app** (chat entre alunos, 2.9.3) | Sim | Não | **Opcional** (só quem escreve no chat) | Funcionalidade do app |
+| Mensagens → **Outras mensagens no app** (chat privado 1:1 entre alunos, 2.9.4; antes sala aberta na 2.9.3) | Sim | Não | **Opcional** (só quem escreve no chat) | Funcionalidade do app |
 
 O Supabase é **prestador de serviço** (processa em seu nome) → não conta como "compartilhado".
 
@@ -81,7 +87,7 @@ Também NÃO: localização precisa, contatos, arquivos, vídeos, e-mails/SMS, i
 - Discriminação / discurso de ódio: **Não**
 - Drogas, álcool, tabaco: **Não** (só vocabulário neutro, ex.: "cerveja" numa lição de restaurante; nada de incentivo)
 - Apostas/jogos de azar (simulados ou reais): **Não** (anúncio premiado ≠ aposta; nada de loot box)
-- Interação entre usuários / troca de conteúdo: **Sim** — desde a 2.9.3 há um **chat de texto aberto entre os alunos** (filtro de palavrão, links/telefone bloqueados, denunciar, bloquear, moderação do admin) e, desde a 2.7, **foto de perfil** vista pelos outros alunos na liga (denúncia de foto + remoção pelo admin).
+- Interação entre usuários / troca de conteúdo: **Sim** — desde a 2.9.4 há um **chat de texto privado (1:1) entre os alunos** (filtro de palavrão, links/telefone bloqueados, denunciar mensagem e contato, bloquear contato, moderação do admin; na 2.9.3 era uma sala aberta) e, desde a 2.7, **foto de perfil** vista pelos outros alunos na liga (denúncia de foto + remoção pelo admin).
 - Compartilha localização do usuário com outros: Não
 - Compras digitais dentro do app: **Não**
 - É navegador web / mecanismo de busca: Não

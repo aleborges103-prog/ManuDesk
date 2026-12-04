@@ -61,6 +61,7 @@ a.btn{text-decoration:none;display:inline-block}
 .cmsg.hidden{border-color:#ffd59a;background:#fffaf0}.cmsg.deleted{opacity:.6;background:#faf6f0}
 .cmsg .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .cmsg .hd b{color:var(--ink);font-size:15px}
+.cmsg .ctx{display:grid;gap:2px;border-left:3px solid var(--line);padding-left:8px;font-size:13px;color:var(--muted)}.cmsg .cx.cur{color:var(--ink);font-weight:800}.cmsg .cx small{font-size:11px}
 .cmsg .tx{font-weight:600;font-size:15px;overflow-wrap:anywhere;white-space:pre-wrap}
 .cmsg .uav{width:30px;height:30px;font-size:13px}
 .btn.wa{background:#25d366;box-shadow:0 3px 0 #1a9e4b}
@@ -108,7 +109,7 @@ a.btn{text-decoration:none;display:inline-block}
 
     <div class="card com" id="cCom">
       <h2>🎬 Gerar comercial</h2>
-      <p style="color:var(--muted);font-size:13px;font-weight:600;margin:-4px 0 10px">Vídeo vertical (~55 s) mostrando como o app funciona (agora com o chat), com os <b>preços atuais</b> falados e na tela<span id="comPr"></span>. Leva cerca de 1 minuto (grava em tempo real): deixe esta tela aberta até terminar.</p>
+      <p style="color:var(--muted);font-size:13px;font-weight:600;margin:-4px 0 10px">Vídeo vertical (~55 s) mostrando como o app funciona (agora com o chat no privado), com os <b>preços atuais</b> falados e na tela<span id="comPr"></span>. Leva cerca de 1 minuto (grava em tempo real): deixe esta tela aberta até terminar.</p>
       <div class="row" style="align-items:center"><button class="btn" id="btnCom">🎬 Gerar comercial</button></div>
       <div id="comRun" style="display:none"><div class="bar"><i id="comBar"></i></div><div class="st" id="comSt"></div></div>
       <video id="comVid" controls playsinline preload="metadata" style="display:none"></video>
@@ -124,15 +125,18 @@ a.btn{text-decoration:none;display:inline-block}
     </div>
 
     <div class="card" id="cardChat">
-      <h2>💬 Moderação do chat</h2>
-      <p style="margin:0 0 10px;color:var(--muted);font-size:14px">Sala aberta pros alunos logados. Palavrão vira *** e links/telefone/e-mail são recusados no servidor. Com 3 denúncias de alunos diferentes a mensagem sai do ar sozinha e aparece aqui. <b>Apagar</b> tira do ar, <b>Restaurar</b> volta e zera as denúncias, <b>Silenciar aluno</b> impede de mandar mensagem.</p>
+      <h2>💬 Moderação do chat privado</h2>
+      <p style="margin:0 0 10px;color:var(--muted);font-size:14px">O chat agora é <b>no privado</b> (1:1): o aluno escolhe outro em <b>Alunos</b> ou na Liga e conversa só com ele. Palavrão vira *** e links/telefone/e-mail são recusados no servidor. Aqui aparecem <b>só as mensagens e os contatos denunciados</b> (com algumas linhas da conversa como contexto); as conversas sem denúncia não aparecem pra ninguém. Denunciada sai do ar na hora; 3 alunos diferentes denunciando a mesma pessoa a silenciam sozinha. <b>Apagar</b> tira de vez, <b>Restaurar</b> volta pra conversa (e a denúncia deixa de contar), <b>Silenciar aluno</b> impede de mandar mensagem.</p>
       <div class="row">
         <div><label for="chatOn">Chat dos alunos</label><select id="chatOn"><option value="1">Ligado</option><option value="0">Desligado</option></select></div>
         <button class="btn" id="btnChatOn">Salvar</button>
-        <div><label for="chatMode">Mostrar</label><select id="chatMode"><option value="reported">Denunciadas / fora do ar</option><option value="all">Todas as recentes</option></select></div>
         <button class="btn sec" id="btnChatLoad">Atualizar</button>
       </div>
-      <div class="users" id="chatMsgs" style="margin-top:12px"></div>
+      <h2 style="margin-top:14px;font-size:15px">🚩 Mensagens denunciadas</h2>
+      <div class="users" id="chatMsgs"></div>
+      <h2 style="margin-top:14px;font-size:15px">🚩 Contatos denunciados</h2>
+      <p style="margin:-4px 0 8px;color:var(--muted);font-size:13px">O aluno tocou em <b>Denunciar</b> no topo da conversa. Aparecem as últimas 5 mensagens daquela conversa como contexto. <b>Resolver</b> tira a denúncia da contagem.</p>
+      <div class="users" id="chatUsers"></div>
       <h2 style="margin-top:14px;font-size:15px">🔇 Alunos silenciados</h2>
       <div class="users" id="chatMuted"></div>
     </div>
@@ -272,35 +276,45 @@ async function start() {
   view('vPanel');
   loadStats(); loadStore(); loadUsers(); loadChat();
 }
-/* ---------- 2.9.3: moderação do chat ---------- */
-var CHST = { ok: ['no', 'no ar'], hidden: ['trial', 'escondida (denúncias)'], deleted: ['off', 'apagada'] };
+/* ---------- 2.9.4: moderação do chat privado (só denunciadas) ---------- */
+var CHST = { ok: ['no', 'restaurada'], hidden: ['trial', 'fora do ar (denunciada)'], deleted: ['off', 'apagada'] };
 function chatAva(u) { return /^https:\/\//.test(u.avatar || '') ? '<img class="uav" src="' + esc(u.avatar) + '" alt="">' : '<span class="uav">' + esc(String(u.name || '?').charAt(0).toUpperCase()) + '</span>'; }
+function hm(iso) { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
 async function loadChat() {
   try {
-    var d = await rpc('admin_chat_list', { p_mode: $('chatMode').value });
+    var d = await rpc('admin_dm_list');
     $('chatOn').value = d.on ? '1' : '0';
     $('chatMsgs').innerHTML = d.msgs.length ? d.msgs.map(function (m) {
-      var st = CHST[m.status] || ['no', m.status];
-      return '<div class="cmsg ' + esc(m.status) + '" data-id="' + m.id + '" data-uid="' + esc(m.uid) + '"><div class="hd">' + chatAva(m) + '<b>' + esc(m.name) + '</b><span>@' + esc(m.apelido || '') + ' · ' + esc(m.email || '') + '</span><span>' + new Date(m.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '</span>' +
-        '<span class="tag ' + st[0] + '">' + st[1] + '</span>' + (m.reports ? '<span class="tag off">🚩 ' + m.reports + ' denúncia' + (m.reports > 1 ? 's' : '') + '</span>' : '') + (m.muted ? '<span class="tag off">🔇 silenciado</span>' : '') + (m.adm ? '<span class="tag on">admin</span>' : '') + '</div>' +
-        '<div class="tx">' + esc(m.body) + '</div><div class="acts">' +
+      var st = CHST[m.status] || ['no', m.status], f = m.from || {}, t = m.to || {};
+      var ctx = (m.ctx || []).map(function (c) { return '<div class="cx' + (c.cur ? ' cur' : '') + '"><b>' + esc(c.mine ? f.name : t.name) + ':</b> ' + esc(c.body) + ' <small>' + hm(c.at) + '</small></div>'; }).join('');
+      return '<div class="cmsg ' + esc(m.status) + '" data-id="' + m.id + '" data-uid="' + esc(f.uid) + '"><div class="hd">' + chatAva(f) + '<b>' + esc(f.name) + '</b><span>@' + esc(f.apelido || '') + ' · ' + esc(f.email || '') + '</span><span>→ ' + esc(t.name || '') + ' (@' + esc(t.apelido || '') + ')</span><span>' + hm(m.at) + '</span>' +
+        '<span class="tag ' + st[0] + '">' + st[1] + '</span><span class="tag off">🚩 ' + m.reports + ' denúncia' + (m.reports > 1 ? 's' : '') + '</span>' + (f.muted ? '<span class="tag off">🔇 silenciado</span>' : '') + (f.adm ? '<span class="tag on">admin</span>' : '') + '</div>' +
+        '<div class="tx">' + esc(m.body) + '</div><div class="ctx">' + ctx + '</div><div class="acts">' +
         (m.status !== 'deleted' ? '<button class="btn bad sm" data-c="del">🗑 Apagar</button>' : '') +
-        (m.status !== 'ok' || m.reports ? '<button class="btn ok sm" data-c="ok">↩ Restaurar</button>' : '') +
-        (m.adm ? '' : m.muted ? '<button class="btn sec sm" data-c="unmute">🔊 Tirar silêncio</button>' : '<button class="btn sec sm" data-c="mute">🔇 Silenciar aluno</button>') + '</div></div>';
-    }).join('') : '<p style="color:var(--muted);margin:0">' + ($('chatMode').value === 'all' ? 'Nenhuma mensagem ainda.' : 'Nenhuma mensagem denunciada. 👍') + '</p>';
+        (m.status !== 'ok' ? '<button class="btn ok sm" data-c="ok">↩ Restaurar</button>' : '') +
+        (f.adm ? '' : f.muted ? '<button class="btn sec sm" data-c="unmute">🔊 Tirar silêncio</button>' : '<button class="btn sec sm" data-c="mute">🔇 Silenciar aluno</button>') + '</div></div>';
+    }).join('') : '<p style="color:var(--muted);margin:0">Nenhuma mensagem denunciada. 👍</p>';
+    $('chatUsers').innerHTML = (d.users || []).length ? d.users.map(function (r) {
+      var tg = r.target || {}, rp = r.reporter || {};
+      var ctx = (r.ctx || []).map(function (c) { return '<div class="cx' + (c.mine ? ' cur' : '') + '"><b>' + esc(c.mine ? tg.name : rp.name) + ':</b> ' + esc(c.body) + ' <small>' + hm(c.at) + '</small></div>'; }).join('') || '<div class="cx">(sem mensagens entre eles)</div>';
+      return '<div class="cmsg' + (r.cleared ? ' deleted' : ' hidden') + '" data-uid="' + esc(tg.uid) + '" data-rep="' + esc(rp.uid) + '"><div class="hd">' + chatAva(tg) + '<b>' + esc(tg.name) + '</b><span>@' + esc(tg.apelido || '') + ' · ' + esc(tg.email || '') + '</span><span>denunciado por ' + esc(rp.name || '') + ' (@' + esc(rp.apelido || '') + ')</span><span>' + hm(r.at) + '</span>' +
+        '<span class="tag ' + (r.cleared ? 'no">resolvida' : 'off">🚩 aberta') + '</span>' + (tg.muted ? '<span class="tag off">🔇 silenciado</span>' : '') + (tg.adm ? '<span class="tag on">admin</span>' : '') + '</div><div class="ctx">' + ctx + '</div><div class="acts">' +
+        (r.cleared ? '' : '<button class="btn ok sm" data-c="resolve">✔ Resolver</button>') +
+        (tg.adm ? '' : tg.muted ? '<button class="btn sec sm" data-c="unmute">🔊 Tirar silêncio</button>' : '<button class="btn sec sm" data-c="mute">🔇 Silenciar aluno</button>') + '</div></div>';
+    }).join('') : '<p style="color:var(--muted);margin:0">Nenhum contato denunciado. 👍</p>';
     $('chatMuted').innerHTML = d.muted.length ? d.muted.map(function (u) { return '<div class="cmsg" data-uid="' + esc(u.uid) + '"><div class="hd"><b>' + esc(u.name) + '</b><span>@' + esc(u.apelido || '') + ' · ' + esc(u.email || '') + '</span><button class="btn sec sm" data-c="unmute" style="margin-left:auto">🔊 Tirar silêncio</button></div></div>'; }).join('') : '<p style="color:var(--muted);margin:0">Ninguém silenciado.</p>';
   } catch (e) { fail(e); }
 }
 $('btnChatLoad').onclick = loadChat;
-$('chatMode').onchange = loadChat;
 $('btnChatOn').onclick = async function () { try { await rpc('admin_chat_toggle', { p_on: $('chatOn').value === '1' }); toast($('chatOn').value === '1' ? 'Chat ligado.' : 'Chat desligado.'); loadChat(); } catch (e) { fail(e); } };
 $('cardChat').addEventListener('click', async function (ev) {
   var b = ev.target.closest('button[data-c]'); if (!b) return;
   var box = b.closest('.cmsg'), id = box.dataset.id ? +box.dataset.id : null, uid = box.dataset.uid, c = b.dataset.c;
   try {
-    if (c === 'del') { if (!confirm('Apagar esta mensagem do chat?')) return; await rpc('admin_chat_set', { p_id: id, p_status: 'deleted' }); toast('Mensagem apagada.'); }
-    else if (c === 'ok') { await rpc('admin_chat_set', { p_id: id, p_status: 'ok' }); toast('Mensagem restaurada.'); }
+    if (c === 'del') { if (!confirm('Apagar esta mensagem denunciada?')) return; await rpc('admin_dm_set', { p_id: id, p_status: 'deleted' }); toast('Mensagem apagada.'); }
+    else if (c === 'ok') { await rpc('admin_dm_set', { p_id: id, p_status: 'ok' }); toast('Mensagem restaurada.'); }
     else if (c === 'mute') { if (!confirm('Silenciar este aluno no chat? Ele continua usando o app, só não manda mensagem.')) return; await rpc('admin_chat_mute', { p_user: uid, p_on: true }); toast('Aluno silenciado.'); }
+    else if (c === 'resolve') { await rpc('admin_dm_resolve_user', { p_reporter: box.dataset.rep, p_target: uid }); toast('Denúncia resolvida.'); }
     else if (c === 'unmute') { await rpc('admin_chat_mute', { p_user: uid, p_on: false }); toast('Silêncio retirado.'); }
     loadChat();
   } catch (e) { fail(e); }
@@ -429,7 +443,7 @@ $('users').onclick = async function (ev) {
 /* ---------- Convidar alunos ---------- */
 var INV = {
   apk: 'https://is.gd/idiomasnamarraapk',
-  web: 'https://is.gd/idiomasnamarra2',
+  web: 'https://is.gd/idiomasnamarra3',
   msg: function () { return 'Aprende idiomas na marra! 💪 Inglês, espanhol, francês, russo, japonês e chinês, com um robô que te xinga. Baixa o app aqui: ' + INV.apk + ' — é grátis (com vidas ❤️); no Premium as vidas são infinitas e sem anúncios. iPhone/PC: ' + INV.web; }
 };
 function copyText(t) {

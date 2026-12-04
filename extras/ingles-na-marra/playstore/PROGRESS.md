@@ -75,3 +75,9 @@
 - [x] app: aba 💬 Chat (regras na 1ª vez, Denunciar/Bloquear em cada msg, ⚙️ Bloqueados no chat); admin: card 💬 Moderação do chat
 - [x] testes: backend_chat_test.py, chat_live_ui_test.py (Supabase real), 27 e 28 OK; APK 2.9.3 vc23, AAB 2.9.3 vc24 (validate OK, target 36)
 - [x] ficha (CHAT DA GALERA + notas 2.9.3), Segurança dos dados (+ Mensagens → Outras mensagens no app), site/privacidade.html (fonte; publicar no gh-pages quando o dono liberar)
+
+# Run 2.9.4 (2026-12-04 ~19:00 -03): chat vira PRIVADO (1:1)
+- [x] migration 013_chat_privado.sql aplicada (dm_messages/dm_reports/dm_user_reports/dm_prefs + dm_ping por aluno no Realtime; RPCs dm_home, dm_unread, dm_students, dm_get, dm_send, dm_report, dm_report_user, dm_set_open, block_chat_user, admin_dm_list/set/resolve_user; sala aberta do 012 desligada)
+- [x] decisão do usuário: sem código de amigo e sem pedido de amizade; aba 💬 Chat abre direto na lista de alunos (conversas no topo, não lidas), conversa com Denunciar + Bloquear contato no topo
+- [x] testes: backend_dm_test.py, dm_live_ui_test.py (Supabase real, em fases), dm_mock_ui_test.py; APK 2.9.4 vc25, AAB 2.9.4 vc26 (validate OK, target 36)
+- [x] ficha (CHAT NO PRIVADO + notas 2.9.4), Segurança dos dados (2.9.4), site/privacidade.html (fonte; gh-pages NÃO publicado, aguardando o dono)

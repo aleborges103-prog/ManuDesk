@@ -1,11 +1,11 @@
 {
  "app": {
-  "versionCode": 23,
-  "versionName": "2.9.3",
+  "versionCode": 25,
+  "versionName": "2.9.4",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarra.apk",
-  "size": 22035056,
-  "sha256": "545b098c49daefabc949337743b3b2b61cdefafd3b7b905128656231507c4302",
-  "notes": "Versão 2.9.3: 💬 Chat da galera! Converse com outros alunos numa sala aberta. Palavrão vira ***, links e telefone não passam, e cada mensagem tem Denunciar e Bloquear. Mesmo app, mesmo progresso."
+  "size": 22039152,
+  "sha256": "8d20434baf575e80d58350b70af4defab748dae5d7d32266fa63e07aa2bf64aa",
+  "notes": "Versão 2.9.4: 💬 o Chat agora é no privado! Toca no nome de um aluno (na lista do Chat ou na Liga) e conversa só vocês dois. Palavrão vira ***, links e telefone não passam, e tem Denunciar e Bloquear contato. Mesmo app, mesmo progresso."
  },
  "admin": {
   "versionCode": 8,
@@ -13,16 +13,16 @@
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarraAdmin.apk",
   "size": 168877,
   "sha256": "ac0bef8bdfbfd08a69e343b2d387de427d75f8d1266c0503445cb0daaeae8667",
-  "notes": "Painel ganhou o card 💬 Moderação do chat: apagar, restaurar, silenciar aluno e ligar/desligar o chat."
+  "notes": "Painel: 💬 Moderação do chat privado mostra só as mensagens e os contatos denunciados (com um pouco da conversa como contexto): apagar, restaurar, resolver, silenciar aluno e ligar/desligar o chat."
  },
  "web": {
   "app": {
-   "v": 29940298,
+   "v": 29940371,
    "minCode": 5,
    "index": "web-app.json"
   },
   "admin": {
-   "v": 29940318,
+   "v": 29940377,
    "minCode": 7,
    "index": "web-admin.json"
   }

@@ -376,7 +376,7 @@ function scrollToCurrent() { var n = document.querySelector('#map .node.cur'), s
 function show(id) {
   document.querySelectorAll('.screen').forEach(function (s) { s.classList.toggle('on', s.id === id); });
   var tab = id === 'home' || id === 'liga' || id === 'chat' || id === 'perfil';
-  if (id !== 'chat' && typeof CHAT !== 'undefined' && CHAT && (CHAT.poll || CHAT.ch)) chatStop();
+  if (id !== 'chat' && typeof DM !== 'undefined' && DM && DM.poll) chatStop();
   $('nav').classList.toggle('on', tab);
   document.querySelectorAll('#nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.go === id); });
 }
@@ -785,7 +785,7 @@ function renderSet() {
   $('spInfo').textContent = SR.supported() ? (Date.now() < (S.noSpeak || 0) ? 'Pausado até ' + new Date(S.noSpeak).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Fale em ' + LN() + ' no microfone') : 'Indisponível neste navegador (use o Chrome ou o app)';
   $('setAcc').textContent = ME ? ME.apelido + (EMAIL ? ' · ' + EMAIL : '') : '—';
   $('setLang').textContent = (CMETA[LANG] || {}).flag + ' ' + (CMETA[LANG] || {}).name;
-  renderRem();
+  renderRem(); renderDmOpen();
   if (window.AndroidUpdate) { $('setUpdRow').style.display = ''; try { $('setVer').textContent = window.AndroidUpdate.info(); } catch (e) {} }
 }
 $('swSpeak').onclick = function () { S.set.speak = !(S.set.speak !== false); if (S.set.speak) S.noSpeak = 0; save(); renderSet(); };
@@ -900,6 +900,7 @@ window.__back = function () {
   if ($('fase').classList.contains('on')) { $('btnFQuit').onclick(); return true; }
   if ($('faseEnd').classList.contains('on')) { $('btnFeOk').onclick(); return true; }
   if ($('result').classList.contains('on')) { $('btnResOk').onclick(); return true; }
+  if ($('chat').classList.contains('on') && DM.view === 'thread') { dmBack(); return true; }
   if ($('liga').classList.contains('on') || $('chat').classList.contains('on') || $('perfil').classList.contains('on') || $('assinar').classList.contains('on')) { goTab('home'); return true; }
   /* tela inicial: APK 2.7+ pergunta antes de fechar (ponte AndroidApp); APK antigo fecha direto como antes */
   if (window.AndroidApp && window.AndroidApp.exit) { confirmExit('app', function () { try { window.AndroidApp.exit(); } catch (e) {} }); return true; }
@@ -994,7 +995,7 @@ function deleteMyAccount() {
 async function logout() {
   stopRobot(); try { await sb.auth.signOut(); } catch (e) {}
   try { localStorage.removeItem('inm_last_uid'); } catch (e) {}
-  ME = null; UID = null; S = fresh(); KEY = 'inm_v1_x';
+  dmStopAll(); ME = null; UID = null; S = fresh(); KEY = 'inm_v1_x';
   showAuthForm(); setAuthMode('in');
 }
 
@@ -1045,6 +1046,7 @@ async function onLogin(user, interactive) {
     toast('Sem internet: usando o progresso salvo no aparelho.');
   }
   enterApp(interactive);
+  dmStart();
 }
 var syncT = null;
 function syncCourse() { if (sb && UID) sb.from('profiles').update({ course: LANG }).eq('id', UID).then(function () {}, function () {}); }
@@ -1224,13 +1226,15 @@ async function renderLiga() {
       if (down && rows[i - 1] && !(rows[i - 1].pos > n - 3)) h += '<div class="zone down">⬇ Zona de rebaixamento</div>';
       var medal = r.pos === 1 ? '🥇' : r.pos === 2 ? '🥈' : r.pos === 3 ? '🥉' : r.pos;
       var av = r.bot ? '<span class="lav bot">🤖</span>' : '<span class="lav' + (r.avatar && !r.me && r.uid ? ' rep" data-uid="' + esc(r.uid) + '" data-nm="' + esc(r.name) : '') + '">' + avaInner(r.avatar, r.name) + '</span>';
-      h += '<div class="rk' + (up ? ' up' : down ? ' down' : '') + (r.me ? ' me' : '') + (r.bot ? ' bot' : '') + '"><span class="ps">' + medal + '</span>' + av + '<span class="nm">' + esc(r.name) + (r.me ? ' (tu)' : '') + '</span><span class="xp">' + r.xp + ' XP</span></div>';
+      var tap = !r.bot && !r.me && r.uid;
+      h += '<div class="rk' + (up ? ' up' : down ? ' down' : '') + (r.me ? ' me' : '') + (r.bot ? ' bot' : '') + (tap ? ' tap" data-dm="' + esc(r.uid) + '" data-nm="' + esc(r.name) + '" data-av="' + esc(r.avatar || '') : '') + '"><span class="ps">' + medal + '</span>' + av + '<span class="nm">' + esc(r.name) + (r.me ? ' (tu)' : '') + '</span><span class="xp">' + r.xp + ' XP</span>' + (tap ? '<span class="rkdm">💬</span>' : '') + '</div>';
       if (up && r.pos === 3 && n > 6) h += '<div style="border-top:2px dashed var(--line);margin:8px 0"></div>';
     });
-    h += '</div><p class="muted" style="text-align:center">🤖 = robô rival (completa o grupo quando tem pouca gente). Robôs não ganham troféu.<br>Foto imprópria? Toca nela pra denunciar.</p>';
+    h += '</div><p class="muted" style="text-align:center">🤖 = robô rival (completa o grupo quando tem pouca gente). Robôs não ganham troféu.<br>Toca num aluno pra mandar mensagem no privado 💬. Foto imprópria? Toca na foto pra denunciar.</p>';
   }
   body.innerHTML = h;
-  body.querySelectorAll('.lav.rep').forEach(function (b) { b.onclick = function () { reportPhoto(b.dataset.uid, b.dataset.nm); }; });
+  body.querySelectorAll('.lav.rep').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); reportPhoto(b.dataset.uid, b.dataset.nm); }; });
+  body.querySelectorAll('.rk.tap').forEach(function (b) { b.onclick = function () { openChat(b.dataset.dm, { uid: b.dataset.dm, name: b.dataset.nm, avatar: b.dataset.av || null }); }; });
   if ($('lgRobot')) { $('lgRobot').innerHTML = ROBOT_SVG; $('btnLgGo').onclick = function () { goTab('home'); $('btnGo').click(); }; }
   tickCd(); clearInterval(cdTimer); cdTimer = setInterval(tickCd, 1000);
 }
@@ -1528,10 +1532,13 @@ function reportPhoto(uid, nm) {
   });
 }
 
-/* ================= 2.9.3: CHAT DA GALERA (sala aberta) =================
-   Mensagens só pela RPC (get_chat / send_chat). O Realtime avisa numa tabela-sinal (chat_ping) e o app busca de novo;
-   sem Realtime, faz polling. Filtro de palavrão aqui é só prévia: quem manda de verdade é o servidor. */
-var CHAT = { ch: null, live: false, poll: null, msgs: [], busy: false, again: false, on: true, muted: false, lastSend: 0, sig: '' };
+/* ================= 2.9.4: CHAT PRIVADO (1:1) =================
+   A aba 💬 Chat abre direto na lista de alunos (foto + busca): primeiro quem já conversa contigo (última mensagem, não lidas),
+   depois todos os outros. Toca no nome → conversa 1:1, com "Denunciar" e "Bloquear contato" no topo.
+   Tudo pelas RPCs dm_* (013). O Realtime avisa numa linha-sinal só do aluno (dm_ping, sem texto) e o app busca de novo;
+   sem Realtime, polling (4 s com a conversa aberta). Filtro de palavrão aqui é só prévia: quem manda de verdade é o servidor. */
+var DM = { view: 'list', peer: null, P: null, home: null, studs: null, q: '', more: false, msgs: [], can: true, why: null, blocked: false,
+  on: true, muted: false, open: true, ch: null, live: false, poll: null, upoll: null, busy: false, again: false, lastSend: 0, sig: '', unread: 0, err: '' };
 var CHAT_RE = /^(porra|pora|porah|poha|pohra|caralh[a-z]*|karalh[a-z]*|carai|caraio|krl|crl|merd[a-z]*|fod[a-z]*|fud[a-z]*|fdp|vtnc|tnc|pqp|vsf|vtc|kct|cacete|caceta|put(a|as|o|os|inha|inhas|aria|arias|ao|eiro|eiros|ona)|[a-z]*daputa|buc?et[a-z]*|bct|cu|cus|cuz(ao|oes|inho|uda)|arombad[a-z]*|aronbad[a-z]*|bost(a|as|inha)|xoxot[a-z]*|xota|xotas|xereca|piroc[a-z]*|punhet[a-z]*|bronh[a-z]*|siririca|boquet[a-z]*|vagabund[a-z]*|desgracad[a-z]*|escrot[a-z]*|corn(o|os|ao|uda|udo)|chifrud[a-z]*|piranha|piranhas|vadia[a-z]*|babaca[a-z]*|otari[a-z]*|imbecil[a-z]*|viad(o|os|inho|inhos|a|as)|bichona|traveco[a-z]*|sapatao|retard|retards|retarded|retardad(o|a|os|as)|mongoloid[a-z]*|[a-z]*fuck[a-z]*|fuk|fuking|fcking|shit|shits|shity|shitty|bulshit|bullshit|bitch[a-z]*|bastard[a-z]*|ashole[a-z]*|asshole[a-z]*|ass|asses|arse|dick|dicks|dickhead|cock|cocks|cocksucker|cunt[a-z]*|pusy|pussy|pussies|whore[a-z]*|slut[a-z]*|wank[a-z]*|twat[a-z]*|nigger|niggers|nigga|niggas|stfu)$/;
 function foldTxt(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
 function chatBad(w) {
@@ -1554,92 +1561,201 @@ function chatBlockReason(t) {
   return null;
 }
 var CHAT_ERR = { muito_rapido: 'Calma! Uma mensagem a cada 3 segundos.', sem_links: 'Link não pode no chat.', sem_dados_pessoais: 'Nada de telefone, e-mail ou @ no chat. Protege teus dados!',
-  msg_invalida: 'Mensagem vazia ou grande demais (máx. 300 letras).', chat_silenciado: 'Tu foi silenciado no chat pelo admin.', chat_desligado: 'O chat está desligado agora.', alvo_invalido: 'Não dá pra fazer isso contigo mesmo.', msg_inexistente: 'Essa mensagem já saiu do ar.' };
+  msg_invalida: 'Mensagem vazia ou grande demais (máx. 300 letras).', chat_silenciado: 'Tu foi silenciado no chat pelo admin.', chat_desligado: 'O chat está desligado agora.',
+  alvo_invalido: 'Não dá pra fazer isso.', msg_inexistente: 'Essa mensagem já saiu do ar.', nao_disponivel: 'Não dá pra mandar mensagem pra esse aluno.',
+  nao_recebe: 'Esse aluno só recebe mensagem de quem já conversou com ele.', muitas_conversas: 'Calma! No máximo 20 conversas novas por dia.' };
 function chatErr(e) { var m = String((e && e.message) || e || ''), k = Object.keys(CHAT_ERR).filter(function (x) { return m.indexOf(x) >= 0; })[0]; return k ? CHAT_ERR[k] : errMsg(e); }
+function netErr(e) { return /fetch|network/i.test(String(e && e.message)); }
 function chatTime(iso) {
   var d = new Date(iso), hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + hm;
 }
-function openChat() {
-  show('chat'); renderChat(); chatLoad(); chatLive();
-  if (!localStorage.getItem('inm_chat_rules')) setTimeout(function () { $('mChatRules').classList.add('on'); }, 250);
+function dmSub(u) { return shield(u.league || 0, 16) + ' ' + lgName(u.league || 0) + (u.course && CMETA[u.course] ? ' · ' + CMETA[u.course].flag : '') + (u.adm ? ' <span class="cadm">admin</span>' : ''); }
+function dmOn() { return $('chat').classList.contains('on'); }
+
+/* ---------- abrir / navegar ---------- */
+function openChat(peer, P) {
+  show('chat');
+  if (peer) { dmOpen(peer, P); } else if (DM.view === 'thread' && DM.peer) { dmOpen(DM.peer, DM.P); } else { dmView(); }
+  dmLive();
+  if (!localStorage.getItem('inm_dm_rules')) setTimeout(function () { $('mChatRules').classList.add('on'); }, 250);
 }
-function chatStop() {
-  clearInterval(CHAT.poll); CHAT.poll = null;
-  if (CHAT.ch) { try { sb.removeChannel(CHAT.ch); } catch (e) {} CHAT.ch = null; } CHAT.live = false;
+function dmView() {
+  DM.view = 'list'; DM.peer = null; DM.sig = '';
+  $('dmLists').style.display = ''; $('dmThread').style.display = 'none';
+  $('chatTitle').textContent = '💬 Chat';
+  renderDm(); dmLoad();
 }
-function chatLive() {
+function dmOpen(uid, P) {
+  DM.view = 'thread'; DM.peer = uid; DM.P = P || DM.P && DM.P.uid === uid && DM.P || null; DM.msgs = []; DM.can = true; DM.why = null; DM.blocked = false; DM.sig = ''; DM.shown = false; DM.err = '';
+  $('dmLists').style.display = 'none'; $('dmThread').style.display = '';
+  $('chatIn').value = ''; $('chatNote').textContent = '';
+  renderDm(); dmLoad();
+}
+function dmBack() { dmView(); }
+$('dmBack').onclick = dmBack;
+var dmQT = null;
+$('dmQ').oninput = function () { clearTimeout(dmQT); var v = this.value; dmQT = setTimeout(function () { DM.q = v.trim(); DM.studs = null; dmLoad(); }, 300); };
+
+/* ---------- Realtime / polling / bolinha ---------- */
+function chatStop() { clearInterval(DM.poll); DM.poll = null; }
+function dmLive() {
   if (!sb || !UID) return;
-  if (!CHAT.ch) {
+  if (!DM.ch) {
     try {
-      CHAT.ch = sb.channel('inm-chat').on('postgres_changes', { event: '*', schema: 'public', table: 'chat_ping' }, function () { chatLoad(); })
-        .subscribe(function (st) { CHAT.live = st === 'SUBSCRIBED'; if (CHAT.live) chatLoad(); chatPollSet(); });
-    } catch (e) { CHAT.ch = null; CHAT.live = false; }
+      DM.ch = sb.channel('inm-dm-' + UID).on('postgres_changes', { event: '*', schema: 'public', table: 'dm_ping', filter: 'user_id=eq.' + UID }, function () { dmUnread(); if (dmOn()) dmLoad(); })
+        .subscribe(function (st) { DM.live = st === 'SUBSCRIBED'; if (DM.live && dmOn()) dmLoad(); dmPollSet(); });
+    } catch (e) { DM.ch = null; DM.live = false; }
   }
-  chatPollSet();
+  dmPollSet();
 }
-function chatPollSet() {  /* sem Realtime: a cada 4 s; com Realtime: rede de segurança a cada 30 s */
-  clearInterval(CHAT.poll);
-  CHAT.poll = setInterval(function () { if (!$('chat').classList.contains('on')) { chatStop(); return; } if (!document.hidden) chatLoad(); }, CHAT.live ? 30000 : 4000);
+function dmPollSet() {  /* com a aba aberta: 4 s sem Realtime (30 s com); fora da aba, a bolinha confere a cada 60 s sem Realtime */
+  clearInterval(DM.poll); DM.poll = null;
+  if (dmOn()) DM.poll = setInterval(function () { if (!dmOn()) { dmPollSet(); return; } if (!document.hidden) dmLoad(); }, DM.live ? 30000 : 4000);
+  clearInterval(DM.upoll); DM.upoll = setInterval(function () { if (UID && !document.hidden && !dmOn() && !DM.live) dmUnread(); }, 60000);
 }
-async function chatLoad() {
+function dmStopAll() { chatStop(); clearInterval(DM.upoll); DM.upoll = null; if (DM.ch) { try { sb.removeChannel(DM.ch); } catch (e) {} DM.ch = null; } DM.live = false; DM.home = null; DM.studs = null; DM.view = 'list'; DM.peer = null; dmBadge(0); }
+async function dmUnread() {
   if (!sb || !UID) return;
-  if (CHAT.busy) { CHAT.again = true; return; }
-  CHAT.busy = true;
-  try {
-    var r = await rpc('get_chat'); CHAT.on = r.on !== false; CHAT.muted = !!r.muted; CHAT.msgs = r.msgs || []; CHAT.err = '';
-  } catch (e) { CHAT.err = /fetch|network/i.test(String(e && e.message)) ? 'Sem internet. O chat precisa de conexão.' : chatErr(e); }
-  CHAT.busy = false; if ($('chat').classList.contains('on')) renderChat();
-  if (CHAT.again) { CHAT.again = false; chatLoad(); }
+  try { dmBadge(await rpc('dm_unread')); } catch (e) {}
 }
-function renderChat() {
-  var L = $('chatList'), atBottom = L.scrollHeight - L.scrollTop - L.clientHeight < 80;
-  var sig = JSON.stringify([CHAT.on, CHAT.muted, CHAT.err, CHAT.msgs.map(function (m) { return [m.id, m.rep]; })]);
-  $('chatSt').textContent = CHAT.live ? '● ao vivo' : '';
-  var off = !CHAT.on && !(ME && ME.is_admin);
-  $('chatIn').disabled = $('btnChatSend').disabled = off || CHAT.muted;
-  $('chatIn').placeholder = off ? 'Chat desligado pelo admin' : CHAT.muted ? 'Tu foi silenciado no chat' : 'Escreve aí…';
-  if (sig === CHAT.sig && L.children.length) return;
-  CHAT.sig = sig;
-  var h = '<div class="crule">💬 Sala aberta pra todos os alunos. Respeito: nada ofensivo, nada de dados pessoais.</div>';
-  if (CHAT.err && !CHAT.msgs.length) h += '<div class="cempty">' + esc(CHAT.err) + '</div>';
+function dmBadge(n) {
+  DM.unread = n || 0; var b = document.querySelector('#nav button[data-go="chat"]'); if (!b) return;
+  var d = b.querySelector('.ndot'); if (!d) { d = document.createElement('span'); d.className = 'ndot'; b.appendChild(d); }
+  d.textContent = n > 9 ? '9+' : n || ''; d.style.display = n > 0 ? '' : 'none';
+}
+function dmStart() { if (!sb || !UID) return; dmUnread(); dmLive(); }
+
+/* ---------- carregar ---------- */
+async function dmLoad() {
+  if (!sb || !UID) return;
+  if (DM.busy) { DM.again = true; return; }
+  DM.busy = true;
+  var v = DM.view, peer = DM.peer;
+  try {
+    if (v === 'thread') {
+      var r = await rpc('dm_get', { p_peer: peer });
+      if (DM.view === 'thread' && DM.peer === peer) { DM.P = r.peer || DM.P; DM.msgs = r.msgs || []; DM.can = !!r.can; DM.why = r.why; DM.blocked = !!r.blocked; DM.on = r.on !== false; DM.muted = !!r.muted; DM.err = ''; }
+      dmUnread();
+    } else {
+      var q = DM.q, both = await Promise.all([rpc('dm_home'), rpc('dm_students', { p_q: q, p_offset: 0 })]);
+      DM.home = both[0]; DM.on = DM.home.on !== false; DM.muted = !!DM.home.muted; DM.open = DM.home.open !== false; dmBadge(DM.home.unread); DM.err = '';
+      if (DM.q === q) { DM.studs = both[1] || []; DM.more = (both[1] || []).length === 40; }
+    }
+  } catch (e) { DM.err = netErr(e) ? 'Sem internet. O chat precisa de conexão.' : chatErr(e); }
+  DM.busy = false; if (dmOn()) renderDm();
+  if (DM.again) { DM.again = false; dmLoad(); }
+}
+async function dmMore() {
+  var b = $('dmMoreBtn'); if (b) b.disabled = true;
+  try { var l = await rpc('dm_students', { p_q: DM.q, p_offset: (DM.studs || []).length }); DM.studs = (DM.studs || []).concat(l || []); DM.more = (l || []).length === 40; DM.sig = ''; renderDm(); }
+  catch (e) { toast(chatErr(e)); if (b) b.disabled = false; }
+}
+
+/* ---------- desenhar ---------- */
+function dmMatch(u, q) { q = foldTxt(q); return !q || foldTxt(u.name).indexOf(q) >= 0 || foldTxt(u.apelido).indexOf(q) >= 0; }
+function renderDm() {
+  $('chatSt').textContent = DM.live ? '● ao vivo' : '';
+  if (DM.view === 'thread') return renderThread();
+  var L = $('dmList'), h = '';
+  var off = DM.home && DM.home.on === false && !(ME && ME.is_admin);
+  var cv = DM.home ? (DM.home.convs || []).filter(function (c) { return dmMatch(c, DM.q); }) : null, st = DM.studs, seen = {};
+  (cv || []).forEach(function (c) { seen[c.uid] = 1; });
+  var rest = st ? st.filter(function (u) { return !seen[u.uid]; }) : null;
+  var sig = JSON.stringify([off, DM.q, DM.err, DM.more, cv && cv.map(function (c) { return [c.uid, c.unread, c.last && c.last.at, c.avatar]; }), rest && rest.map(function (u) { return [u.uid, u.avatar, u.league]; })]);
+  if (sig === DM.sig && L.children.length) return; DM.sig = sig;
+  if (off) h += '<div class="cempty" style="margin:0 auto">🔇 O chat está desligado agora. Volta mais tarde.</div>';
+  if (DM.err && !cv) h += '<div class="cempty">' + esc(DM.err) + '</div>';
+  else if (!cv || !rest) h += '<div class="cempty">Carregando…</div>';
+  else {
+    if (cv.length) {
+      h += '<div class="dmsec">💬 Tuas conversas</div>';
+      cv.forEach(function (c) {
+        var last = c.last ? (c.last.me ? 'Tu: ' : '') + c.last.body : '';
+        h += '<button class="dmrow' + (c.unread ? ' new' : '') + '" data-uid="' + esc(c.uid) + '"><span class="lav">' + avaInner(c.avatar, c.name) + '</span><span class="dmi"><b>' + esc(c.name) + '</b><small>' + esc(last) + '</small></span>' +
+          '<span class="dmr"><small>' + (c.last ? chatTime(c.last.at) : '') + '</small>' + (c.unread ? '<i class="dmu">' + (c.unread > 9 ? '9+' : c.unread) + '</i>' : '') + '</span></button>';
+      });
+    }
+    if (rest.length) {
+      h += '<div class="dmsec">👥 ' + (DM.q ? 'Alunos' : 'Todos os alunos') + '</div>';
+      rest.forEach(function (u) {
+        h += '<button class="dmrow" data-uid="' + esc(u.uid) + '"><span class="lav">' + avaInner(u.avatar, u.name) + '</span><span class="dmi"><b>' + esc(u.name) + '</b><small>' + dmSub(u) + '</small></span><span class="dmgo">💬</span></button>';
+      });
+      if (DM.more) h += '<button class="btn sec" id="dmMoreBtn" style="margin:6px auto">Ver mais alunos</button>';
+    }
+    if (!cv.length && !rest.length) h += '<div class="cempty">' + (DM.q ? 'Ninguém com esse nome.' : 'Nenhum aluno por aqui ainda.') + '</div>';
+  }
+  L.innerHTML = h;
+  if ($('dmMoreBtn')) $('dmMoreBtn').onclick = dmMore;
+}
+$('dmList').onclick = function (ev) {
+  var b = ev.target.closest('.dmrow'); if (!b) return;
+  var uid = b.dataset.uid, P = null, all = ((DM.home && DM.home.convs) || []).concat(DM.studs || []);
+  for (var i = 0; i < all.length; i++) if (all[i].uid === uid) { P = all[i]; break; }
+  dmOpen(uid, P);
+};
+function renderThread() {
+  var P = DM.P || { name: '…' }, L = $('chatList'), atBottom = L.scrollHeight - L.scrollTop - L.clientHeight < 80;
+  $('chatTitle').textContent = '🔒 Privado';
+  $('dmPeer').innerHTML = '<span class="lav">' + avaInner(P.avatar, P.name) + '</span><span class="dmi"><b>' + esc(P.name) + '</b><small>' + (P.uid ? dmSub(P) : '') + '</small></span>';
+  $('dmActs').style.display = P.uid ? '' : 'none'; $('dmBlk').style.display = DM.blocked ? 'none' : '';
+  var off = !DM.on && !(ME && ME.is_admin), lock = off || DM.muted || !DM.can;
+  $('chatIn').disabled = $('btnChatSend').disabled = lock;
+  $('chatIn').placeholder = off ? 'Chat desligado pelo admin' : DM.muted ? 'Tu foi silenciado no chat' : DM.blocked ? 'Tu bloqueou esse aluno' : !DM.can ? 'Não dá pra mandar mensagem' : 'Mensagem pra ' + (P.name || '') + '…';
+  var sig = JSON.stringify(['t', DM.peer, DM.on, DM.muted, DM.can, DM.why, DM.blocked, DM.err, P.name, DM.msgs.map(function (m) { return [m.id, m.seen]; })]);
+  if (sig === DM.sig && L.children.length) return;
+  DM.sig = sig;
+  var h = '<div class="crule">🔒 Conversa privada: só vocês dois veem. Palavrão vira ***. Nada de telefone, e-mail ou link.</div>';
+  if (DM.err && !DM.msgs.length) h += '<div class="cempty">' + esc(DM.err) + '</div>';
   else if (off) h += '<div class="cempty">🔇 O chat está desligado agora. Volta mais tarde.</div>';
-  else if (!CHAT.msgs.length) h += '<div class="cempty">Ninguém falou nada ainda.<br>Manda o primeiro “oi”!</div>';
-  var lastDay = '';
-  CHAT.msgs.forEach(function (m) {
+  else if (DM.blocked) h += '<div class="cempty">🚫 Tu bloqueou ' + esc(P.name) + '.<br><button class="btn sec" id="dmUnblk" style="margin-top:10px">Desbloquear</button></div>';
+  else if (!DM.msgs.length) h += '<div class="cempty">' + (DM.can ? 'Manda o primeiro “oi” pra ' + esc(P.name) + '!' : esc(CHAT_ERR[DM.why] || CHAT_ERR.nao_disponivel)) + '</div>';
+  var lastDay = '', lastMine = null;
+  DM.msgs.forEach(function (m) { if (m.me) lastMine = m.id; });
+  DM.msgs.forEach(function (m) {
     var d = new Date(m.at).toDateString();
     if (d !== lastDay) { lastDay = d; h += '<div class="cday">' + (d === new Date().toDateString() ? 'Hoje' : new Date(m.at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })) + '</div>'; }
-    h += '<div class="cm' + (m.me ? ' me' : '') + '" data-id="' + m.id + '"><span class="lav">' + avaInner(m.avatar, m.name) + '</span><div class="cb"><div class="cn">' + esc(m.name) + (m.adm ? ' <span class="cadm">admin</span>' : '') + ' <small>' + chatTime(m.at) + '</small></div><div class="ct">' + esc(m.body) + '</div>' +
-      (m.me ? '' : '<div class="ca"><button data-a="rep" data-id="' + m.id + '"' + (m.rep ? ' disabled>🚩 Denunciado' : '>🚩 Denunciar') + '</button><button data-a="blk" data-uid="' + esc(m.uid) + '" data-nm="' + esc(m.name) + '">🚫 Bloquear</button></div>') + '</div></div>';
+    h += '<div class="cm pm' + (m.me ? ' me' : '') + '" data-id="' + m.id + '"><div class="cb"><div class="ct">' + esc(m.body) + '</div><div class="cn"><small>' + chatTime(m.at) + (m.me && m.id === lastMine && m.seen ? ' · visto' : '') + '</small></div>' +
+      (m.me ? '' : '<div class="ca"><button data-a="rep" data-id="' + m.id + '">🚩 Denunciar</button></div>') + '</div></div>';
   });
+  if (DM.msgs.length && !DM.can && !DM.blocked && !off) h += '<div class="cempty" style="margin:8px auto 0">' + esc(CHAT_ERR[DM.why] || CHAT_ERR.nao_disponivel) + '</div>';
   L.innerHTML = h;
-  if (atBottom || !CHAT.shown) { L.scrollTop = L.scrollHeight; CHAT.shown = true; }
+  if ($('dmUnblk')) $('dmUnblk').onclick = async function () { try { await rpc('unblock_chat_user', { p_target: DM.peer }); toast('Desbloqueado.'); DM.sig = ''; dmLoad(); } catch (e) { toast(chatErr(e)); } };
+  if (atBottom || !DM.shown) { L.scrollTop = L.scrollHeight; DM.shown = true; }
 }
 $('chatList').onclick = function (ev) {
-  var b = ev.target.closest('button[data-a]'); if (!b) return;
-  if (b.dataset.a === 'rep') {
-    ask('Denunciar esta mensagem? Com 3 denúncias ela sai do ar e o admin vai olhar.', async function () {
-      try { await rpc('report_chat', { p_id: +b.dataset.id }); toast('Denúncia enviada. Valeu!'); chatLoad(); } catch (e) { toast(chatErr(e)); }
-    });
-  } else {
-    ask('Bloquear ' + b.dataset.nm + '? Tu não vai mais ver as mensagens dessa pessoa. Dá pra desbloquear no ⚙️.', async function () {
-      try { await rpc('block_chat_user', { p_target: b.dataset.uid }); toast(b.dataset.nm + ' bloqueado.'); chatLoad(); } catch (e) { toast(chatErr(e)); }
-    });
-  }
+  var b = ev.target.closest('button[data-a="rep"]'); if (!b) return;
+  ask('Denunciar esta mensagem? Ela sai da conversa na hora e vai pro admin olhar.', async function () {
+    try { await rpc('dm_report', { p_id: +b.dataset.id }); toast('Denúncia enviada. Valeu!'); DM.sig = ''; dmLoad(); } catch (e) { toast(chatErr(e)); }
+  });
 };
+$('dmRep').onclick = function () {
+  var P = DM.P || {}, uid = DM.peer; if (!uid) return;
+  ask('Denunciar ' + (P.name || 'este aluno') + '? O admin vai olhar a conversa de vocês. Se quiser, bloqueia também.', async function () {
+    try { await rpc('dm_report_user', { p_target: uid }); toast('Denúncia enviada. Valeu! O admin vai olhar.'); } catch (e) { toast(chatErr(e)); }
+  });
+};
+$('dmBlk').onclick = function () {
+  var P = DM.P || {}; if (!DM.peer) return;
+  ask('Bloquear contato ' + (P.name || 'este aluno') + '? Ele não vai mais conseguir te mandar mensagem e tu some da lista dele. Dá pra desbloquear no ⚙️.', async function () {
+    try { await rpc('block_chat_user', { p_target: DM.peer }); toast((P.name || 'Contato') + ' bloqueado.'); DM.home = null; DM.studs = null; dmBack(); } catch (e) { toast(chatErr(e)); }
+  });
+};
+
+/* ---------- mandar ---------- */
 async function chatSend() {
   var inp = $('chatIn'), raw = inp.value.replace(/\s+/g, ' ').trim(), note = $('chatNote');
-  if (!raw) return;
+  if (!raw || !DM.peer) return;
   if (raw.length > 300) { toast(CHAT_ERR.msg_invalida); return; }
   var why = chatBlockReason(raw); if (why) { toast(CHAT_ERR[why]); return; }
-  var wait = 3000 - (Date.now() - CHAT.lastSend); if (wait > 0) { toast('Calma! Espera ' + Math.ceil(wait / 1000) + ' s.'); return; }
+  var wait = 3000 - (Date.now() - DM.lastSend); if (wait > 0) { toast('Calma! Espera ' + Math.ceil(wait / 1000) + ' s.'); return; }
   var b = $('btnChatSend'); b.disabled = true;
   try {
-    var r = await rpc('send_chat', { p_body: raw }); CHAT.lastSend = Date.now(); inp.value = ''; note.textContent = '';
+    var r = await rpc('dm_send', { p_peer: DM.peer, p_body: raw }); DM.lastSend = Date.now(); inp.value = ''; note.textContent = '';
     if (r && r.body && r.body !== raw) toast('Palavrão vira *** aqui, viu?');
-    CHAT.shown = false; await chatLoad();
+    DM.shown = false; DM.home = null; await dmLoad();
   } catch (e) { toast(chatErr(e)); }
-  b.disabled = false; renderChat(); try { inp.focus(); } catch (e) {}
+  b.disabled = false; renderDm(); try { inp.focus(); } catch (e) {}
 }
 $('btnChatSend').onclick = chatSend;
 $('chatIn').onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); chatSend(); } };
@@ -1648,21 +1764,33 @@ $('chatIn').oninput = function () {
   n.textContent = why ? '⚠️ ' + CHAT_ERR[why] : chatClean(v) !== v ? '⚠️ Palavrão vai sair como ***' : v.length > 240 ? v.length + '/300' : '';
 };
 $('btnChatRules').onclick = function () { $('mChatRules').classList.add('on'); };
-$('btnChatRulesOk').onclick = function () { try { localStorage.setItem('inm_chat_rules', '1'); } catch (e) {} $('mChatRules').classList.remove('on'); };
+$('btnChatRulesOk').onclick = function () { try { localStorage.setItem('inm_dm_rules', '1'); } catch (e) {} $('mChatRules').classList.remove('on'); };
+
+/* ---------- ⚙️: bloqueados + receber de qualquer aluno ---------- */
 async function renderBlocks() {
   var box = $('blkList'); box.innerHTML = '<p class="muted">Carregando…</p>';
   try {
     var l = await rpc('my_chat_blocks');
     box.innerHTML = l.length ? l.map(function (u) { return '<div class="blk"><span class="lav">' + avaInner(u.avatar, u.name) + '</span><span class="nm">' + esc(u.name) + (u.apelido && u.apelido !== u.name ? ' <small class="muted">@' + esc(u.apelido) + '</small>' : '') + '</span><button class="btn sec" data-uid="' + esc(u.uid) + '" style="flex:none;padding:7px 12px;font-size:13px">Desbloquear</button></div>'; }).join('') : '<p class="muted">Ninguém bloqueado. Paz e amor.</p>';
-  } catch (e) { box.innerHTML = '<p class="muted">' + esc(/fetch|network/i.test(String(e && e.message)) ? 'Sem internet.' : chatErr(e)) + '</p>'; }
+  } catch (e) { box.innerHTML = '<p class="muted">' + esc(netErr(e) ? 'Sem internet.' : chatErr(e)) + '</p>'; }
 }
 $('blkList').onclick = async function (ev) {
   var b = ev.target.closest('button[data-uid]'); if (!b) return; b.disabled = true;
-  try { await rpc('unblock_chat_user', { p_target: b.dataset.uid }); toast('Desbloqueado.'); renderBlocks(); CHAT.sig = ''; } catch (e) { b.disabled = false; toast(chatErr(e)); }
+  try { await rpc('unblock_chat_user', { p_target: b.dataset.uid }); toast('Desbloqueado.'); renderBlocks(); DM.sig = ''; DM.home = null; DM.studs = null; } catch (e) { b.disabled = false; toast(chatErr(e)); }
 };
 $('btnBlocks').onclick = function () { $('mBlocks').classList.add('on'); renderBlocks(); };
 $('btnBlkClose').onclick = function () { $('mBlocks').classList.remove('on'); };
-document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && $('chat').classList.contains('on')) chatLoad(); });
+function renderDmOpen() {
+  var s = $('swDmOpen'); if (!s) return;
+  s.classList.toggle('on', DM.open !== false);
+  if (sb && UID) rpc('dm_home').then(function (h) { DM.home = h; DM.open = h.open !== false; s.classList.toggle('on', DM.open); }, function () {});
+}
+$('swDmOpen').onclick = async function () {
+  var nv = !(DM.open !== false), s = this; s.classList.toggle('on', nv);
+  try { DM.open = await rpc('dm_set_open', { p_open: nv }); toast(nv ? 'Qualquer aluno pode te mandar mensagem.' : 'Só quem já conversou contigo pode te mandar mensagem.'); }
+  catch (e) { s.classList.toggle('on', !nv); toast(netErr(e) ? 'Sem internet.' : chatErr(e)); }
+};
+document.addEventListener('visibilitychange', function () { if (!document.hidden && UID) { if (dmOn()) dmLoad(); else dmUnread(); } });
 
 /* ================= v2.1: FASES ESPECIAIS (história + mini-jogos + mistério) ================= */
 var FZ = window.FASES || [], FS = null;
@@ -2028,6 +2156,6 @@ setInterval(function () { // contador de espera ao vivo no mapa (sem redesenhar 
 document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && ONLINE_OK) refreshMe().then(function () { checkExpiry(false); if ($('home').classList.contains('on')) renderHome(); }); });
 if ($('btnUpd')) $('btnUpd').onclick = function () { try { window.AndroidUpdate.check(); toast('Procurando atualização…'); } catch (e) {} };
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
-window.__INM = { chatClean: chatClean, chatBlockReason: chatBlockReason, openChat: openChat, CHAT: function () { return CHAT; }, setCourse: setCourse, LANG: function () { return LANG; }, PG: PG, latCanon: latCanon, C: function () { return C; }, COURSES: COURSES, confirmExit: confirmExit, openLangPick: openLangPick, robotSVG: robotSVG, openPhoto: openPhoto, renderPerfil: renderPerfil, startLesson: function (u, l) { startLesson(u, l); }, syncNow: function () { var p = { by: S.by, course: S.course, done: S.done }; return p; }, clipsOf: clipsOf, remCfg: function () { return REM ? remCfg() : null; }, renderRem: renderRem, openRemAsk: openRemAsk, shouldAskRem: shouldAskRem, padDay: padDay, renderPromo: renderPromo, playPromoVideo: playPromoVideo, vidOk: vidOk, pvidCfg: pvidCfg, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
+window.__INM = { chatClean: chatClean, chatBlockReason: chatBlockReason, openChat: openChat, dmOpen: dmOpen, dmView: dmView, DM: function () { return DM; }, setCourse: setCourse, LANG: function () { return LANG; }, PG: PG, latCanon: latCanon, C: function () { return C; }, COURSES: COURSES, confirmExit: confirmExit, openLangPick: openLangPick, robotSVG: robotSVG, openPhoto: openPhoto, renderPerfil: renderPerfil, startLesson: function (u, l) { startLesson(u, l); }, syncNow: function () { var p = { by: S.by, course: S.course, done: S.done }; return p; }, clipsOf: clipsOf, remCfg: function () { return REM ? remCfg() : null; }, renderRem: renderRem, openRemAsk: openRemAsk, shouldAskRem: shouldAskRem, padDay: padDay, renderPromo: renderPromo, playPromoVideo: playPromoVideo, vidOk: vidOk, pvidCfg: pvidCfg, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
 
 })();

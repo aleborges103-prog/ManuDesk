@@ -52,10 +52,10 @@ Por trás da zoeira tem um curso de verdade, feito para brasileiros, todo em por
 • Tire uma foto ou escolha da galeria; ela aparece no seu perfil e na liga
 • Viu foto imprópria? Denuncie com um toque
 
-💬 CHAT DA GALERA
-• Converse com outros alunos numa sala aberta, dentro do app
+💬 CHAT NO PRIVADO
+• Toque no nome de outro aluno e converse só vocês dois, dentro do app
 • Palavrão vira ***, links e telefone não passam
-• Denuncie ou bloqueie quem passar do ponto com um toque
+• Denuncie ou bloqueie o contato com um toque; dá pra receber mensagem só de quem você já conversou
 
 🔔 LEMBRETE DIÁRIO
 • O robô te cutuca no horário que você escolher para não perder a sequência
@@ -72,6 +72,9 @@ Bora aprender idioma na marra?
 **E-mail de contato:** aleborges103@gmail.com
 **Site:** https://aleborges103-prog.github.io/ManuDesk/
 **Política de privacidade:** https://aleborges103-prog.github.io/ManuDesk/privacidade.html
+
+## Novidades da versão 2.9.4 (campo "Notas da versão" no Play Console, ≤500)
+Novo: 💬 o Chat agora é no privado! Toque no nome de um aluno (na lista do Chat ou na Liga) e converse só vocês dois. Palavrão vira ***, links e telefone não passam, e tem Denunciar e Bloquear contato. Mesmo app, mesmo progresso.
 
 ## Novidades da versão 2.9.3 (campo "Notas da versão" no Play Console, ≤500)
 Novo: 💬 Chat da galera! Converse com outros alunos numa sala aberta dentro do app. Palavrão vira ***, links e telefone não passam, e cada mensagem tem Denunciar e Bloquear. Mesmo app, mesmo progresso.

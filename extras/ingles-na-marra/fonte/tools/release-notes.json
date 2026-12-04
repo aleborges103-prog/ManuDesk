@@ -1,4 +1,4 @@
 {
- "app": "Versão 2.9.3: 💬 Chat da galera! Converse com outros alunos numa sala aberta. Palavrão vira ***, links e telefone não passam, e cada mensagem tem Denunciar e Bloquear. Mesmo app, mesmo progresso.",
- "admin": "Painel ganhou o card 💬 Moderação do chat: apagar, restaurar, silenciar aluno e ligar/desligar o chat."
+ "app": "Versão 2.9.4: 💬 o Chat agora é no privado! Toca no nome de um aluno (na lista do Chat ou na Liga) e conversa só vocês dois. Palavrão vira ***, links e telefone não passam, e tem Denunciar e Bloquear contato. Mesmo app, mesmo progresso.",
+ "admin": "Painel: 💬 Moderação do chat privado mostra só as mensagens e os contatos denunciados (com um pouco da conversa como contexto): apagar, restaurar, resolver, silenciar aluno e ligar/desligar o chat."
 }
