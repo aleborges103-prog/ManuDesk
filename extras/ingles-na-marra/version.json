@@ -22,7 +22,7 @@
    "index": "web-app.json"
   },
   "admin": {
-   "v": 29940001,
+   "v": 29940160,
    "minCode": 7,
    "index": "web-admin.json"
   }

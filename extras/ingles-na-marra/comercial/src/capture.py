@@ -1,243 +1,144 @@
-# Captura telas REAIS do app (web/) em Chromium headless, com o Supabase 100% simulado (nenhuma chamada à nuvem).
-import asyncio, json, os, re, subprocess, sys, time, base64
+# Comercial do gerador do admin (base 3.0, app 2.9.2): telas REAIS do web/ local em Chromium headless.
+# Supabase simulado (test/mock_supabase.js), perfil fictício "Nina" (foto = ilustração gerada, servida em localhost).
+# Toda rede externa é bloqueada. AndroidAds é um stub que NUNCA carrega nem mostra anúncio (só faz o botão "Ver anúncio" aparecer);
+# a recarga depois do "anúncio" é simulada chamando o callback de recompensa do app (nenhum anúncio é carregado ou clicado).
+import asyncio, subprocess, sys, time, json, os, re
 from playwright.async_api import async_playwright
-ROOT = '/workspace/work/ingles-na-marra'; WEB = ROOT + '/web'; OUT = ROOT + '/comercial/cf/shots'; PORT = 8793
+ROOT = '/workspace/work/ingles-na-marra'; WEB = ROOT + '/web'; CF = ROOT + '/comercial/cf'; OUT = CF + '/shots'; PORT = 8811
 os.makedirs(OUT, exist_ok=True)
-UID = '11111111-2222-3333-4444-555555555555'
-NOW = time.time()
-def iso(t): return time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(t))
-def b64(d): return base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip('=')
-JWT = b64({'alg': 'HS256', 'typ': 'JWT'}) + '.' + b64({'sub': UID, 'exp': int(NOW) + 86400 * 30, 'role': 'authenticated', 'aud': 'authenticated', 'email': 'joao@exemplo.com'}) + '.sig'
-USER = {'id': UID, 'aud': 'authenticated', 'role': 'authenticated', 'email': 'joao@exemplo.com', 'user_metadata': {'apelido': 'joaozinho', 'first_name': 'João'}, 'app_metadata': {}, 'created_at': iso(NOW - 3600)}
-SESSION = {'access_token': JWT, 'token_type': 'bearer', 'expires_in': 86400 * 30, 'expires_at': int(NOW) + 86400 * 30, 'refresh_token': 'rt', 'user': USER}
-ME = {'id': UID, 'apelido': 'joaozinho', 'first_name': 'João', 'xp_total': 240, 'v1_claimed': True, 'league': 0, 'trophies': [], 'last_result': None, 'is_admin': False,
-      'progress': None, 'streak': 3, 'pontos': 75, 'pontos_cfg': {'p1': 25, 'p2': 15, 'p3': 5, 'meta': 100},
-      'sub': {'active': False, 'plan': None, 'expires_at': None, 'had': False, 'last_plan': None}}
-LIVES = {'unlimited': False, 'lives': 5, 'max': 5, 'refill_at': None, 'outs_today': 0, 'wait_min': None, 'next_wait_min': 30, 'base_min': 30, 'step_min': 5, 'reset': 'daily', 'ads': True, 'ad_unit': '', 'ads_left': None, 'now': iso(NOW)}
-ME['lives'] = LIVES  # 2.2: grátis com vidas (sem teste de 7 dias)
-STORE = {'plans': [{'id': 'mensal', 'name': 'Mensal', 'months': 1, 'price': 9.90}, {'id': 'semestral', 'name': 'Semestral', 'months': 6, 'price': 49.90}, {'id': 'anual', 'name': 'Anual', 'months': 12, 'price': 89.90}],
-         'pix_key': '', 'pix_name': '', 'pix_city': 'Manaus', 'whatsapp': ''}
-LEAGUE = {'league': 0, 'now': iso(NOW), 'ends_at': iso(NOW + 2 * 86400 + 7 * 3600 + 1234), 'rows': [
-    {'pos': 1, 'name': 'joaozinho', 'xp': 310, 'me': True}, {'pos': 2, 'name': 'Zé Bitola', 'xp': 255, 'bot': True}, {'pos': 3, 'name': 'mari.sp', 'xp': 190},
-    {'pos': 4, 'name': 'Kevin do Wi-Fi', 'xp': 150, 'bot': True}, {'pos': 5, 'name': 'lucas_mao', 'xp': 120}, {'pos': 6, 'name': 'Lurdinha Bot', 'xp': 95, 'bot': True},
-    {'pos': 7, 'name': 'bia.rj', 'xp': 60}, {'pos': 8, 'name': 'Marcão Volts', 'xp': 30, 'bot': True}, {'pos': 9, 'name': 'Chip Chopp', 'xp': 10, 'bot': True}]}
-CORS = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS'}
-
-async def sb_route(route):
-    rq = route.request; u = rq.url
-    if rq.method == 'OPTIONS': return await route.fulfill(status=204, headers=CORS)
-    def js(o, st=200): return route.fulfill(status=st, headers={**CORS, 'content-type': 'application/json'}, body=json.dumps(o))
-    m = re.search(r'/rest/v1/rpc/(\w+)', u)
-    if m:
-        fn = m.group(1)
-        if fn == 'get_me': return await js(ME)
-        if fn == 'get_store': return await js(STORE)
-        if fn == 'get_lives': return await js(dict(LIVES, now=iso(time.time())))
-        if fn == 'lose_life':
-            LIVES['lives'] = max(1, LIVES['lives'] - 1); return await js(dict(LIVES, now=iso(time.time())))
-        if fn == 'get_league': return await js(LEAGUE)
-        if fn == 'add_xp':
-            a = json.loads(rq.post_data or '{}').get('amount', 0); ME['xp_total'] += a
-            return await js({'xp_total': ME['xp_total'], 'added': a, 'cap_left': 100})
-        if fn == 'apelido_disponivel': return await js(True)
-        return await js(None)
-    if '/auth/v1/user' in u: return await js(USER)
-    if '/auth/v1/' in u: return await js(SESSION)
-    return await route.fulfill(status=204, headers=CORS)
-
-INIT = """
-window.__mockHeard = null; window.__mockPartial = '...'; window.__mockDelay = 500;
-window.AndroidSpeech = { available: function(){ return true; },
-  start: function(){ setTimeout(function(){ __sr.state('ready'); __sr.partial(window.__mockPartial); }, 100);
-                     if (window.__mockDelay < 1e6) setTimeout(function(){ __sr.final(window.__mockHeard || []); }, window.__mockDelay); },
-  stop: function(){}, cancel: function(){}, copy: function(t){},
-  ttsAvailable: function(){ return false; }, say: function(t){ setTimeout(function(){ __tts.done(); }, 150); }, ttsStop: function(){} };
-window.__rq = []; (function(){ var r = Math.random; Math.random = function(){ return window.__rq.length ? window.__rq.shift() : r(); }; })();
-"""
-
-def seed(logged):
-    today = time.strftime('%Y-%-m-%-d', time.localtime(NOW)); yday = time.strftime('%Y-%-m-%-d', time.localtime(NOW - 86400))
-    st = {'done': {'0.0': True}, 'xp': 240, 'streak': 3, 'lastDay': yday, 'hearts': 5, 'heartTs': int(NOW * 1000), 'mistakes': {}, 'daily': {'day': today, 'xp': 10},
-          'set': {'xing': True, 'vol': 90, 'speak': True}, 'pendXp': 0, 'noSpeak': 0}
-    s = "localStorage.setItem('inm_v1_migrated','x');"
-    if logged:
-        s += "localStorage.setItem('inm-auth', %s); localStorage.setItem('inm_v2_%s', %s);" % (json.dumps(json.dumps(SESSION)), UID, json.dumps(json.dumps(st)))
-    return "if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded','1'); " + s + " }"
-
-async def shot(pg, name, wait=0):
-    if wait: await pg.wait_for_timeout(wait)
-    await pg.screenshot(path=f'{OUT}/{name}.png'); print('shot', name, flush=True)
-
+for f in os.listdir(OUT): os.remove(os.path.join(OUT, f))
+MOCK = open(ROOT + '/test/mock_supabase.js').read().replace('teste@inmteste.dev', 'nina@exemplo.com').replace("name: 'testador'", "name: 'nina_marrenta'")
+AVATAR = open(CF + '/assets30/avatar.jpg', 'rb').read()
+AV_URL = 'https://eieuwzacnpjddmcgstzz.supabase.co/storage/v1/object/public/avatars/u-test.jpg?v=1'  # https como no app real; atendido localmente pelo router (nada sai pra rede)
+INIT = """window.__rq = []; (function(){ var r = Math.random; Math.random = function(){ return window.__rq.length ? window.__rq.shift() : r(); }; })();
+window.__played = []; (function(){ var op = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function(){ window.__played.push(this.src); return op.call(this); }; })();
+window.__mockInit = function (M) { M.me.first_name = 'Nina'; M.me.apelido = 'nina_marrenta'; M.me.xp_total = 420; M.me.streak = 6; M.me.avatar_url = '%s'; };
+window.AndroidPhoto = { available: function(){ return true; } };
+window.__adCalls = [];
+window.AndroidAds = { available: function(){ return true; }, preload: function(u){ window.__adCalls.push('preload'); }, show: function(u){ window.__adCalls.push('SHOW'); } };
+window.__remOn = false;
+window.AndroidRemind = { config: function(){ return JSON.stringify({on: window.__remOn, h: 19, m: 0, perm: window.__remOn ? 'granted' : 'ask'}); },
+  setTime: function(){}, setOn: function(v){ window.__remOn = !!v; }, practiced: function(){}, setName: function(){}, setCourse: function(){},
+  requestPermission: function(){ setTimeout(function(){ window.__rem.perm && window.__rem.perm('granted'); }, 50); }, test: function(){ return true; }, openSettings: function(){} };
+try{localStorage.setItem('inm_rem_asked','1');}catch(e){}
+(function(){ var d=new Date(); try{localStorage.setItem('inm_promo_hide', d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate());}catch(e){} })();""" % AV_URL
+VW, VH, DPR = 412, 915, 2
+META = {'texts': {}, 'insults': {}}
+BOX = """(sel) => { const e=document.querySelector(sel); if(!e) return null; const a=e.getBoundingClientRect(); return [a.left*2,a.top*2,a.right*2,a.bottom*2]; }"""
+async def shot(pg, name, wait=250):
+    await pg.wait_for_timeout(wait); await pg.screenshot(path=f'{OUT}/{name}.png')
+    META['texts'][name] = await pg.evaluate("() => document.body.innerText")
+    print('shot', name, flush=True)
+async def find_ex(pg, test, n=80):
+    for _ in range(n):
+        e = await pg.evaluate("() => { const L=__INM.LS(); const e=L.q[L.pos]; return {type:e.type, it:e.it, opts:e.opts||null}; }")
+        if test(e): return e
+        await pg.evaluate("() => __INM.skipEx()"); await pg.wait_for_timeout(90)
+    return None
+SHORT = lambda e: e['type'] in ('mc_en2pt', 'mc_pt2en') and e['opts'] and len(e['it']['en'][0]) <= 14 and max(len(o) for o in e['opts']) <= 16
 async def main():
     srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT)], cwd=WEB, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(1); errs = []
+    time.sleep(1); errs = []; blocked = []
     try:
         async with async_playwright() as p:
-            b = await p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required', '--mute-audio'])
-            async def mkctx(logged):
-                ctx = await b.new_context(viewport={'width': 412, 'height': 915}, device_scale_factor=2, is_mobile=True, has_touch=True, locale='pt-BR', timezone_id='America/Manaus')
-                await ctx.add_init_script(INIT); await ctx.add_init_script(seed(logged))
-                await ctx.route('https://eieuwzacnpjddmcgstzz.supabase.co/**', sb_route)
-                pg = await ctx.new_page()
-                pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
-                pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
+            b = await p.chromium.launch(args=['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--lang=pt-BR'], env=dict(os.environ, LANG='pt_BR.UTF-8', LANGUAGE='pt_BR', LC_ALL='pt_BR.UTF-8'))
+            async def mkpage():
+                ctx = await b.new_context(viewport={'width': VW, 'height': VH}, device_scale_factor=DPR, is_mobile=True, has_touch=True, locale='pt-BR', timezone_id='America/Manaus')
+                await ctx.add_init_script(INIT)
+                async def router(route):
+                    u = route.request.url
+                    if u.split('?')[0] == AV_URL.split('?')[0]: return await route.fulfill(status=200, content_type='image/jpeg', body=AVATAR)
+                    if u.startswith(f'http://localhost:{PORT}/'):
+                        path = u.split('?')[0]
+                        if path.endswith('/supabase.js'): return await route.fulfill(status=200, content_type='application/javascript', body=MOCK)
+                        return await route.continue_()
+                    blocked.append(u); return await route.abort()
+                await ctx.route('**/*', router)
+                pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+                await pg.goto(f'http://localhost:{PORT}/index.html')
+                await pg.wait_for_selector('#home.on', timeout=15000); await pg.wait_for_timeout(900)
                 return ctx, pg
-            # ---- 1) cadastro (deslogado)
-            ctx, pg = await mkctx(False)
-            await pg.goto(f'http://localhost:{PORT}/index.html'); await pg.wait_for_selector('#authBox', state='visible', timeout=15000)
-            await pg.click('#tabUp'); await pg.fill('#fName', 'João'); await pg.fill('#fNick', 'joaozinho'); await pg.fill('#fEmail', 'joao@exemplo.com'); await pg.fill('#fPass', 'senha123')
-            await pg.evaluate("document.activeElement && document.activeElement.blur()")
-            await shot(pg, 'a-cadastro', 300)
+            async def pick(pg, c):
+                await pg.wait_for_selector('#mLang.on', timeout=5000); await pg.click(f'.lpb[data-c="{c}"]'); await pg.wait_for_timeout(2600)
+            async def lesson(pg, test=SHORT):
+                for _ in range(12):   # recomeça se a fala de abertura citar o nome antigo do app
+                    await pg.evaluate("() => __INM.startLesson(0,0)"); await pg.wait_for_timeout(600)
+                    if not re.search(r'(?i)na\s+marra', await pg.text_content('#lessonSay') or ''): break
+                ex = await find_ex(pg, test)
+                await pg.evaluate("() => { const L=__INM.LS(); L.pos=(L.pos+L.q.length-1)%L.q.length; __INM.skipEx(); const t=document.getElementById('toast'); if(t) t.classList.remove('on'); }")
+                await pg.wait_for_timeout(1100)
+                return ex
+            # 1) seletor dos 6 idiomas
+            ctx, pg = await mkpage()
+            await pg.wait_for_selector('#mLang.on', timeout=5000); await pg.wait_for_timeout(600)
+            await shot(pg, 'p-picker', 300)
+            META['box_langs'] = {c: await pg.evaluate(BOX, f'.lpb[data-c="{c}"]') for c in ['en', 'es', 'fr', 'ru', 'ja', 'zh']}
+            await pg.evaluate("() => { const c=document.querySelector('#mLang .card'); c.scrollTop = c.scrollHeight; }")
+            await shot(pg, 'p-picker2', 300)
+            META['box_langs2'] = {c: await pg.evaluate(BOX, f'.lpb[data-c="{c}"]') for c in ['en', 'es', 'fr', 'ru', 'ja', 'zh']}
             await ctx.close()
-            # ---- 2) logado
-            ctx, pg = await mkctx(True)
-            await pg.goto(f'http://localhost:{PORT}/index.html')
-            await pg.wait_for_selector('#home.on', timeout=20000); await pg.wait_for_timeout(1500)
-            await pg.evaluate("document.getElementById('homeSay').textContent = 'Cadastrou, é? Agora não tem volta, seu mula.'")
+            # 2) lições em 3 idiomas (pergunta na tela)
+            for c in ['es', 'ja', 'ru']:
+                ctx, pg = await mkpage(); await pick(pg, c)
+                ex = await lesson(pg); META['l_' + c] = ex
+                await shot(pg, 'l-' + c, 700)
+                await ctx.close()
+            # 3) 5 erros = 5 vidas: cada erro com um xingamento novo do robô (texto + áudio reais do app)
+            plan = [('fr', 'insult73', 5), ('ja', 'insult74', 4), ('zh', 'insult75', 3), ('es', 'insult76', 2), ('ru', 'insult77', 1)]
+            for i, (c, key, lives) in enumerate(plan):
+                ctx, pg = await mkpage(); await pick(pg, c)
+                await pg.evaluate("(n) => { __mock.lv.lives=n; return __INM.refreshLives(); }", lives); await pg.wait_for_timeout(300)
+                ex = await lesson(pg)
+                await shot(pg, f'w{i+1}-q', 500)
+                lk = 'pt' if ex['type'] == 'mc_en2pt' else 'en'
+                target = ex['it'][lk][0]; wr = sorted([o for o in ex['opts'] if o != target], key=len)[0]
+                info = {'lang': c, 'item': ex['it'], 'wrong': wr, 'box_wrong': await pg.evaluate(BOX, f'.opt[data-v="{wr}"]'), 'box_check': await pg.evaluate(BOX, '#btnCheck'),
+                        'box_hearts': await pg.evaluate(BOX, '#lHearts'), 'hearts_before': await pg.text_content('#lHearts')}
+                await pg.click(f'.opt[data-v="{wr}"]'); await shot(pg, f'w{i+1}-sel', 200)
+                idx = await pg.evaluate("(k) => __INM.clipsOf('insult').findIndex(c => c.a.indexOf(k+'.mp3')>=0)", key); n = await pg.evaluate("() => __INM.clipsOf('insult').length")
+                assert idx >= 0, key
+                await pg.evaluate("(v) => { window.__played=[]; window.__rq=[0.9, v]; }", (idx + 0.5) / n)
+                await pg.click('#btnCheck'); await pg.wait_for_timeout(1400)
+                info['say'] = await pg.text_content('#lessonSay'); info['played'] = await pg.evaluate("() => window.__played"); info['hearts_after'] = await pg.text_content('#lHearts')
+                info['box_say'] = await pg.evaluate(BOX, '#lessonSay')
+                await shot(pg, f'w{i+1}-errou', 300)
+                META['insults'][key] = info
+                if i == len(plan) - 1:
+                    # sem vidas: modal real (esperar / ver anúncio / assinar). Fala do robô: gameover03.
+                    gi = await pg.evaluate("() => __INM.clipsOf('gameover').findIndex(c => /gameover03/.test(c.a))"); gn = await pg.evaluate("() => __INM.clipsOf('gameover').length")
+                    await pg.evaluate("(v) => { window.__played=[]; window.__rq=[v]; }", (gi + 0.5) / gn)
+                    await pg.click('#btnNext'); await pg.wait_for_timeout(1200)
+                    if not await pg.evaluate("() => document.getElementById('mHearts').classList.contains('on')"):
+                        await pg.evaluate("(v) => { window.__rq=[v]; __INM.openHearts(true); }", (gi + 0.5) / gn); await pg.wait_for_timeout(1200)
+                    await pg.wait_for_timeout(1300)
+                    META['out'] = {'title': await pg.text_content('#ghTitle'), 'say': await pg.text_content('#ghSay'), 'txt': await pg.inner_text('#ghTxt'),
+                                   'ad_btn': await pg.text_content('#btnGhAd'), 'sub_btn': await pg.text_content('#btnGhSub'), 'wait_btn': await pg.text_content('#btnGhWait'),
+                                   'played': await pg.evaluate("() => window.__played"),
+                                   'box_ad': await pg.evaluate(BOX, '#btnGhAd'), 'box_wait': await pg.evaluate(BOX, '#btnGhWait'), 'box_sub': await pg.evaluate(BOX, '#btnGhSub'), 'box_clock': await pg.evaluate(BOX, '.ghclock')}
+                    await shot(pg, 'h-out', 200)
+                    # recompensa simulada (o app recebe "anúncio fechado com recompensa"): NENHUM anúncio é carregado/mostrado
+                    ri = await pg.evaluate("() => __INM.clipsOf('refill').findIndex(c => /refill02/.test(c.a))"); rn = await pg.evaluate("() => __INM.clipsOf('refill').length")
+                    await pg.evaluate("(v) => { window.__rq=[v]; window.__ads.ev('closed','1'); }", (ri + 0.5) / rn); await pg.wait_for_timeout(700)
+                    META['refill'] = {'say': await pg.text_content('#ghSay'), 'txt': await pg.inner_text('#ghTxt'), 'lives': await pg.evaluate("() => __mock.lv.lives")}
+                    await shot(pg, 'h-refill', 100)
+                    META['ad_calls'] = await pg.evaluate("() => window.__adCalls")
+                await ctx.close()
+            # 4) perfil com foto + lembrete diário
+            ctx, pg = await mkpage(); await pick(pg, 'es')
+            await pg.evaluate("() => __INM.goTab('perfil')"); await pg.wait_for_timeout(1500)
+            await shot(pg, 'f-perfil', 300)
+            META['box_avatar'] = await pg.evaluate("""() => { const im=[...document.querySelectorAll('#perfilBody img')].find(i=>/avatar/.test(i.src)); if(!im) return null; const a=im.getBoundingClientRect(); return [a.left*2,a.top*2,a.right*2,a.bottom*2]; }""")
+            await pg.evaluate("() => __INM.goTab('home')"); await pg.wait_for_timeout(1200)
             await shot(pg, 'b-home', 300)
-            # lição 2 da unidade 1
-            await pg.click('.node[data-u="0"][data-l="1"]'); await pg.wait_for_timeout(900)
-            types = await pg.evaluate("window.__INM.LS().q.map(e => e.type)"); print('types', types)
-            wrong_done = speak_done = False; n = 0; seen_types = set()
-            while await pg.evaluate("document.getElementById('lesson').classList.contains('on')") and n < 40 and not (wrong_done and speak_done and len(seen_types) >= 6):
-                n += 1
-                ex = await pg.evaluate("(() => { const L = window.__INM.LS(); const e = L.q[L.pos]; return {type:e.type, it:e.it||null, opts:e.opts||null, tiles:e.tiles||null}; })()")
-                t = ex['type']
-                if t not in seen_types:
-                    seen_types.add(t); await shot(pg, 'x-' + t, 450)
-                if not wrong_done and ex['opts']:
-                    await shot(pg, 'c-licao', 400)
-                    lang = 'pt' if t in ('mc_en2pt', 'tiles_en2pt') else 'en'; target = ex['it'][lang][0]
-                    v = [o for o in ex['opts'] if o != target][0]
-                    await pg.click(f'.opt[data-v="{v}"]'); await shot(pg, 'c-licao-sel', 150)
-                    await pg.evaluate("window.__rq = [0.1, 0.1, 0.94]")
-                    await pg.click('#btnCheck'); await pg.wait_for_timeout(1500)
-                    say = await pg.text_content('#lessonSay'); print('insult:', say)
-                    if not say.startswith('Ô João! Se burrice'):
-                        await pg.evaluate("""() => { const t = 'Ô João! Se burrice desse dinheiro, tu tava rico!'; document.getElementById('lessonSay').textContent = t; document.getElementById('shSub').textContent = '“' + t + '”'; }""")
-                    await shot(pg, 'd-errou', 100)
-                    wrong_done = True; await pg.click('#btnNext'); await pg.wait_for_timeout(500); continue
-                if t == 'speak' and not speak_done:
-                    await shot(pg, 'e-fala', 500)
-                    target = ex['it']['en'][0]
-                    await pg.evaluate("h => { window.__mockHeard = [h]; window.__mockPartial = h + '…'; window.__mockDelay = 2e6; }", target.rstrip('?!.'))
-                    await pg.click('#micBtn'); await shot(pg, 'e-fala-ouvindo', 600)
-                    await pg.evaluate("h => { window.__rq = [0.1, 0.05]; __sr.final([h]); }", target.rstrip('?!.'))
-                    await pg.wait_for_timeout(900)
-                    print('praise:', await pg.text_content('#lessonSay'))
-                    await shot(pg, 'e-fala-certo', 300)
-                    speak_done = True; await pg.click('#btnNext'); await pg.wait_for_timeout(500); continue
-                # responde certo e segue
-                if t == 'match':
-                    for bt in await pg.query_selector_all('.match .tile[data-side=en]'):
-                        i = await bt.get_attribute('data-id'); await bt.click(); await pg.click(f'.match .tile[data-side=pt][data-id="{i}"]'); await pg.wait_for_timeout(80)
-                elif t == 'speak':
-                    await pg.evaluate("h => { window.__mockHeard = [h]; window.__mockDelay = 400; }", ex['it']['en'][0]); await pg.click('#micBtn'); await pg.wait_for_timeout(800)
-                else:
-                    lang = 'pt' if t in ('mc_en2pt', 'tiles_en2pt') else 'en'; target = ex['it'][lang][0]
-                    if ex['opts']: await pg.click(f'.opt[data-v="{target}"]')
-                    elif ex['tiles']:
-                        used = set()
-                        for w in re.sub(r'[?!.,]', '', target).split(' '):
-                            for i, tl in enumerate(ex['tiles']):
-                                if tl == w and i not in used: used.add(i); await pg.click(f'#bank .tile[data-i="{i}"]'); break
-                    else: await pg.fill('#inp', target.lower().rstrip('?!.'))
-                    await pg.click('#btnCheck')
-                await pg.wait_for_timeout(600)
-                if 'on' in (await pg.evaluate("document.getElementById('sheet').className")): await pg.click('#btnNext'); await pg.wait_for_timeout(350)
-            # ---------------- FASE ESPECIAL (unidade 1) ----------------
-            done = {'0.%d' % l: True for l in range(5)}
-            await pg.evaluate("d => { __INM.setS('done', d); __INM.setS('hearts', 5); __INM.goTab('home'); __INM.renderHome(); }", done)
-            await pg.wait_for_timeout(600)
-            await pg.evaluate("() => { const n = document.querySelector('.fnode.cur') || document.querySelector('.fnode'); const sc = document.getElementById('homeScroll'); sc.scrollTop = n.offsetTop - 330; }")
-            await pg.evaluate("document.getElementById('homeSay').textContent = 'Fase especial liberada. Vê se não passa vergonha, João.'")
-            await shot(pg, 'i-mapa-fase', 400)
-            await pg.click('.fnode.cur', force=True); await pg.wait_for_timeout(1700)
-            await shot(pg, 'j-fase-intro', 200)
-            async def cur():
-                return await pg.evaluate("() => { const F = __INM.FS(); if (!F) return null; return {i: F.i, k: F.F.scenes[F.i] && F.F.scenes[F.i].k, sc: F.F.scenes[F.i]}; }")
-            async def btn():
-                await pg.wait_for_selector('#fBtn:visible:not([disabled])', timeout=6000); await pg.click('#fBtn'); await pg.wait_for_timeout(250)
-            for guard in range(40):
-                if await pg.evaluate("() => document.getElementById('faseEnd').classList.contains('on')"): break
-                c = await cur(); sc = c['sc']; k = c['k']
-                if k in ('story', 'listen', 'solve'):
-                    q = sc.get('q') or sc
-                    if 'opts' in q: await pg.click('#fx .opt[data-v="%s"]' % q['opts'][q['ok']].replace('"', '\\"')); await pg.wait_for_timeout(250)
-                    if k == 'solve': await shot(pg, 'j-solve', 300)
-                    await btn()
-                elif k == 'memory':
-                    await shot(pg, 'j-memoria0', 300)
-                    for n_, (e, p_, *_r) in enumerate(sc['pairs']):
-                        cards = await pg.query_selector_all('#mGrid .mc'); ie = ip = None
-                        for idx, cd in enumerate(cards):
-                            f = await cd.query_selector('.front'); cls = await f.get_attribute('class'); txt = (await f.inner_text()).strip()
-                            if txt == e and 'en' in cls: ie = idx
-                            if txt == p_ and 'pt' in cls: ip = idx
-                        await cards[ie].click(); await cards[ip].click(); await pg.wait_for_timeout(350)
-                        if n_ == 2: await shot(pg, 'j-memoria', 100)
-                    await btn()
-                elif k == 'scramble':
-                    w = sc['word'].upper(); used = set()
-                    for ci, ch in enumerate(w):
-                        for t in await pg.query_selector_all('#sBank .tile'):
-                            kk = await t.get_attribute('data-k'); txt = (await t.inner_text()).strip()
-                            if txt == ch and kk not in used and 'ghost' not in (await t.get_attribute('class')):
-                                used.add(kk); await t.click(); break
-                        if ci == 3: await shot(pg, 'j-cadeado', 150)
-                    await pg.wait_for_timeout(500); await shot(pg, 'j-cadeado-ok', 100)
-                    await btn()
-                elif k == 'build':
-                    words = re.sub(r'[?!.,]', '', sc['en']).split(' '); used = set()
-                    for w in words:
-                        for t in await pg.query_selector_all('#bBank .tile'):
-                            i = await t.get_attribute('data-i')
-                            if (await t.inner_text()).strip() == w and i not in used and 'ghost' not in (await t.get_attribute('class')):
-                                used.add(i); await t.click(); break
-                    await pg.click('#fBtn'); await pg.wait_for_timeout(200); await btn()
-                elif k == 'rush':
-                    await pg.click('#fBtn'); pairs = {pp[0]: pp[1] for pp in sc['pairs']}
-                    for j in range(sc['need']):
-                        w = (await pg.inner_text('#rWord')).strip()
-                        if j == 3: await shot(pg, 'j-corrida', 50)
-                        await pg.click('#rOpts .ro[data-v="%s"]' % pairs[w]); await pg.wait_for_timeout(60)
-                    await btn()
-                elif k == 'speak':
-                    await pg.evaluate("h => { window.__mockHeard = [h]; window.__mockDelay = 400; }", sc['en'].lower().rstrip('?!.'))
-                    await pg.click('#fMic'); await pg.wait_for_timeout(900); await btn()
-                else: raise Exception('cena ' + k)
-            await pg.wait_for_selector('#faseEnd.on', timeout=6000); await pg.wait_for_timeout(1300)
-            await shot(pg, 'j-misterio', 100)
-            await pg.click('#btnFeOk'); await pg.wait_for_timeout(500)
-            # corrida (fase 2) só pra captura
-            await pg.evaluate("d => { __INM.setS('done', d); __INM.setS('hearts', 5); __INM.renderHome(); }", {**done, **{'1.%d' % l: True for l in range(5)}})
-            await pg.evaluate("() => __INM.startFase(1)"); await pg.wait_for_timeout(300)
-            for guard in range(10):
-                c = await cur()
-                if c['k'] == 'rush': break
-                sc = c['sc']; q = sc.get('q') or sc
-                if 'opts' in q: await pg.click('#fx .opt[data-v="%s"]' % q['opts'][q['ok']].replace('"', '\\"')); await pg.wait_for_timeout(200)
-                await btn()
-            c = await cur(); sc = c['sc']; await pg.click('#fBtn'); pairs = {pp[0]: pp[1] for pp in sc['pairs']}
-            for j in range(3):
-                w = (await pg.inner_text('#rWord')).strip(); await pg.click('#rOpts .ro[data-v="%s"]' % pairs[w]); await pg.wait_for_timeout(250)
-            await shot(pg, 'j-corrida', 50)
-            await pg.evaluate("() => { document.getElementById('btnFQuit').click(); }"); await pg.wait_for_timeout(200)
-            await pg.evaluate("() => { const b = document.getElementById('askYes'); if (b) b.click(); }"); await pg.wait_for_timeout(500)
-            # ---------------- LIGA + PONTOS ----------------
-            await pg.evaluate("window.__INM.goTab('liga')"); await pg.wait_for_timeout(1500)
-            await shot(pg, 'f-liga', 200)
-            await pg.evaluate("() => { const b = document.getElementById('ligaBody'); const p = b.querySelector('.pts'); b.scrollTop = p.offsetTop - 120; }")
-            await shot(pg, 'f-liga-pontos', 300)
-            await pg.evaluate("window.__INM.goTab('home')"); await pg.wait_for_timeout(400)
-            await pg.evaluate("window.__INM.openWeek({kind:'promo', from:0, to:1, pos:1, n:9, xp:640, medal:'ouro', pontos:25, saldo:100, meta:100})"); await pg.wait_for_timeout(1300)
-            await pg.evaluate("document.getElementById('wkSay').textContent = 'Primeiro lugar, João? Tá roubando, só pode.'")
-            await shot(pg, 'g-trofeu', 200)
-            await pg.evaluate("() => { const r = {meta:100, meses:1, saldo:0, free_until: new Date(Date.now()+37*864e5).toISOString()}; document.getElementById('mWeek').classList.remove('on'); __INM.openGift(r); }")
-            await pg.wait_for_timeout(1300)
-            await shot(pg, 'k-mes-gratis', 100)
+            await pg.evaluate("() => __INM.openRemAsk()"); await pg.wait_for_timeout(700)
+            await shot(pg, 'f-rem', 200)
+            META['box_rem_yes'] = await pg.evaluate(BOX, '#btnRemYes')
             await ctx.close(); await b.close()
     finally:
         srv.terminate()
-    print('errors:', errs[:10])
+    META['errors'] = errs; META['blocked'] = sorted(set(re.sub(r'\?.*', '', u) for u in blocked)); META['avatar_local'] = AV_URL
+    META['old_name_in_screen'] = {k: bool(re.search(r'ingl[eê]s\s+na\s+marra', v, re.I)) for k, v in META['texts'].items()}
+    json.dump(META, open(CF + '/capture_meta.json', 'w'), ensure_ascii=False, indent=1)
+    show = {k: v for k, v in META.items() if k != 'texts'}
+    print(json.dumps(show, ensure_ascii=False, indent=1)[:7000])
 asyncio.run(main())

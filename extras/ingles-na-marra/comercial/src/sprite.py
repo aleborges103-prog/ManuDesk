@@ -8,7 +8,6 @@ def load(p):
 T = json.load(open('texts.json'))
 names = [k for k, t in T['vox']]
 clips = {k: load('vox/%s.mp3' % k) for k in names}
-clips['robo_greet'] = load('/workspace/work/ingles-na-marra/web/audio/robo/greet01.mp3')
 # efeitos (mesmos do comercial)
 def tone(f, d, kind='square', amp=.3):
     tt = np.arange(int(d * SR)) / SR
@@ -39,6 +38,6 @@ p.stdin.write(y.tobytes()); p.stdin.close(); p.wait()
 # confere alinhamento no decodificado
 d = np.frombuffer(subprocess.check_output(['ffmpeg', '-v', 'error', '-i', 'pub/voz.mp3', '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-']), np.float32)
 lag = np.argmax(np.correlate(d[:SR * 3], y[:SR * 2], 'valid')) / SR
-json.dump({'sr': SR, 'clips': meta, 'texts': dict(T['vox']) | {'robo_greet': 'Bora, seu mula. Hora de aprender inglês na marra.'}}, open('pub/voz.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+json.dump({'sr': SR, 'clips': meta, 'texts': dict(T['vox'])}, open('pub/voz.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print('clips', len(meta), 'dur %.1fs' % (len(y) / SR), 'decoded lag %.4fs' % lag, os.path.getsize('pub/voz.mp3'))
-for k in ['e_intro', 'p_mensal', 'r9', 'c90', 'r49', 'r89', 'e_pix', 'e_cta', 'robo_greet', 'h9e', 'r99', 'c99']: print(k, meta[k][1])
+for k in ['e_intro', 'p_mensal', 'r9', 'c90', 'r49', 'r89', 'e_pix', 'e_cta', 'h9e', 'r99', 'c99']: print(k, meta[k][1])

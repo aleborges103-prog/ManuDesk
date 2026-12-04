@@ -1,4 +1,4 @@
-# Comercial "como funciona" (1080x1920, 30 fps): base (11 cenas) desenhada aqui; o final de preços vem do drawEnd (pub/comercial.js) no Chromium.
+# Comercial do gerador do admin (1080x1920, 30 fps): base 3.0 (7 cenas) desenhada aqui; o final de preços vem do drawEnd (pub/comercial.js) no Chromium.
 # python3 render.py <frame_ini> <frame_fim> <saida.mp4>   |   python3 render.py still <t> ...
 import sys, json, math, os, subprocess, random
 from functools import lru_cache
@@ -202,109 +202,110 @@ def confetti(frame, k, cx, cy):
         pts = [(x + r * math.cos(a + q), y + r * 0.5 * math.sin(a + q)) for q in (0, 1.6, 3.14, 4.7)]
         d.polygon(pts, fill=c)
 
-# ---------------------------------------------------------------- cenas (coordenadas das capturas 824x1830)
+# ---------------------------------------------------------------- cenas (coordenadas das capturas 824x1830; caixas em capture_meta.json)
+META = json.load(open(CF + '/capture_meta.json'))
+def bx(b): return ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, (b[2] - b[0]) / 2, (b[3] - b[1]) / 2)
 def phone_in(u, d=0.38):
     k = clamp(u / d); return PCY + (H - PCY + PH * 0.6) * (1 - back(k)) if k < 1 else PCY
 def out_x(u, D, d=0.22): return -W * 1.1 * ease_in(clamp((u - (D - d)) / d))
 def cap(f, lines, u, start, end, size=118, rot=-2.0, top=70):
     if u < start or (end is not None and u >= end): return
     lines_pop(f, lines, W / 2, top, u, start, end, size=size, rot=rot)
-def highlight(f, x, y, hw, hh, u, t0):
+def highlight(f, x, y, hw, hh, u, t0, color=YEL):
     if u < t0: return
     k = clamp((u - t0) / 0.25); r = (0.6 + 0.4 * back(k)) * (1 + 0.04 * math.sin(u * 12))
-    ImageDraw.Draw(f).rounded_rectangle([x - hw * r, y - hh * r, x + hw * r, y + hh * r], 26, outline=YEL, width=10)
+    ImageDraw.Draw(f).rounded_rectangle([x - hw * r, y - hh * r, x + hw * r, y + hh * r], 26, outline=color, width=10)
+def hl_box(f, b, u, t0, cx, cy, pad=10):
+    x, y, hw, hh = bx(b); X, Y = scr2frame(x, y, cx, cy); s = SW / 824
+    highlight(f, X, Y, hw * s + pad, hh * s + pad, u, t0)
+def badge(f, text, cx, cy, u, t0, t1=None, size=110, rot=-6):
+    if u < t0 or (t1 is not None and u >= t1): return
+    pop(f, caption_img((text,), size), cx, cy, u, t0, t1, rot=rot)
 
 def s_hook(f, u, D, T):
     k = clamp((u - (D - 0.25)) / 0.25)
-    rob = icon(440); bob = math.sin(u * 14) * 6
-    put_center(f, rob, W / 2, 1300 + bob + 1300 * ease_in(k), back(clamp(u / 0.35)), rot=math.sin(u * 22) * 4)
-    lines_pop(f, ['COMO FUNCIONA O', '*INGLÊS NA MARRA?* [e:🤔]'], W / 2, 260 - 1200 * ease_in(k), u, 0.05, None, size=150)
-    if u > 2.0:
-        pop(f, caption_img(('OLHA SÓ! [e:👀]',), 110), W / 2, 1720 + 600 * ease_in(k), u, 2.0, rot=3)
-def s_cadastro(f, u, D, T):
-    tp = SC['cadastro']['tap']; cy = phone_in(u)
-    c = content_swap('a-cadastro', 'b-home', (u - tp - 0.1) / 0.3)
-    cx = PCX + out_x(u, D); place_phone(f, phone(c), cx, cy)
-    tap(f, *scr2frame(412, 1290, cx, cy), (u - tp) / 0.35)
-    if u > tp + 0.45: x, y = scr2frame(412, 537, cx, cy); highlight(f, x, y, 300, 40, u, tp + 0.45)
-    cap(f, ['BAIXA E CRIA A CONTA:', '*É DE GRAÇA!* [e:🎁]'], u, 0.1, D, size=124)
+    put_center(f, icon(460), W / 2, 1180 + math.sin(u * 5) * 10 + 1300 * ease_in(k), back(clamp((u - 0.05) / 0.4)), rot=math.sin(u * 3) * 3)
+    lines_pop(f, ['IDIOMAS NA *MARRA*'], W / 2, 230 - 1200 * ease_in(k), u, 0.05, None, size=150)
+    pop(f, caption_img(('o app de idiomas', 'que *te xinga!* [e:🤬]'), 96), W / 2, 1640 + 600 * ease_in(k), u, 1.0, rot=2)
+def s_idiomas(f, u, D, T):
+    hl = SC['idiomas']['hl']; cy = phone_in(u); cx = PCX + out_x(u, D)
+    place_phone(f, phone_of('p-picker'), cx, cy)
+    i = max([j for j, h in enumerate(hl) if u >= h] or [-1])
+    if i >= 0:
+        c = ['en', 'es', 'fr', 'ru', 'ja', 'zh'][i]; hl_box(f, META['box_langs'][c], u, hl[i], cx, cy, 6)
+    cap(f, ['*6 IDIOMAS* [e:🌎]', 'PRA ESCOLHER'], u, 0.1, D, size=128)
 def s_licoes(f, u, D, T):
-    sc = SC['licoes']; a, b = sc['sw1'], sc['sw2']; cy = phone_in(u)
-    c = content_swap('b-home', 'x-listen_pick', (u - a) / 0.3) if u < b else content_swap('x-listen_pick', 'x-match', (u - b) / 0.3)
-    cx = PCX + out_x(u, D); place_phone(f, phone(c), cx, cy)
-    tap(f, *scr2frame(607, 1637, cx, cy), (u - sc['tap']) / 0.35)
-    cap(f, ['LIÇÕES *RAPIDINHAS*', 'COM ÁUDIO EM *INGLÊS* [e:🎧]'], u, 0.1, D, size=118)
-def s_licao(f, u, D, T):
-    sc = SC['licao']; t1, t2 = sc['tap1'], sc['tap2']; cy = phone_in(u); cx = PCX
-    place_phone(f, phone_of('c-licao' if u < t1 + 0.05 else 'c-licao-sel'), cx, cy)
-    tap(f, *scr2frame(412, 872, cx, cy), (u - t1) / 0.35); tap(f, *scr2frame(412, 1750, cx, cy), (u - t2) / 0.35)
-    cap(f, ['MAS SE TU', '*ERRAR...* [e:😬]'], u, 0.1, D + 0.2, size=140)
-def s_errou(f, u, D, T):
-    sc = SC['errou']; shake = math.sin(u * 70) * 22 * clamp(1 - u / 0.45)
-    place_phone(f, phone_of('d-errou'), PCX + shake, PCY, 1.0, rot=shake * 0.06)
-    flash(f, RED, 0.35 * clamp(1 - u / 0.3))
-    b = bubble_img('“Ô João! Se burrice desse dinheiro, tu tava rico!”', 'ROBÔ:', size=60)
-    pop(f, b, W / 2, 60 + b.height / 2, u, sc['r1'] - 0.15, None)
-def s_nome(f, u, D, T):
-    k = ease_io(u / 0.6); s = 1 + 0.75 * k
-    fx, fy = scr2frame(412, 200, PCX, PCY, 1)
-    cy = PCY + (1060 - (PCY + (fy - PCY) * s)) * k; cx = PCX - (fx - PCX) * (s - 1)
-    place_phone(f, phone_of('d-errou'), cx + out_x(u, D), cy, s)
-    cap(f, ['O ROBÔ TE XINGA', 'PELO *TEU NOME!* [e:😱]'], u, 0.05, D, size=124)
-def s_fala(f, u, D, T):
-    sc = SC['fala']; s1, s2 = sc['sw1'], sc['sw2']; cy = phone_in(u)
-    name = 'e-fala' if u < s1 else 'e-fala-ouvindo' if u < s2 else 'e-fala-certo'
-    cx = PCX + out_x(u, D); place_phone(f, phone_of(name), cx, cy)
-    tap(f, *scr2frame(412, 645, cx, cy), (u - s1 + 0.05) / 0.35)
-    if s1 <= u < s2:  # anel pulsando no microfone
-        x, y = scr2frame(412, 645, cx, cy); r = 130 + 25 * math.sin(u * 10)
-        ImageDraw.Draw(f, 'RGBA').ellipse([x - r, y - r, x + r, y + r], outline=(255, 255, 255, 150), width=8)
-    if u >= s2: flash(f, GREEN, 0.25 * clamp(1 - (u - s2) / 0.3))
-    if u < s2 + 0.2:
-        cap(f, ['FALA EM *VOZ ALTA:*', 'O ROBÔ *CONFERE* [e:🎤]'], u, 0.1, s2 + 0.2, size=118)
+    sc = SC['licoes']; a, b = sc['sw1'], sc['sw2']; cy = phone_in(u); cx = PCX + out_x(u, D)
+    c = content_swap('l-es', 'l-ja', (u - a) / 0.25) if u < b else content_swap('l-ja', 'l-ru', (u - b) / 0.25)
+    place_phone(f, phone(c), cx, cy)
+    nm = 'ESPANHOL [e:🇪🇸]' if u < a + 0.12 else 'JAPONÊS [e:🇯🇵]' if u < b + 0.12 else 'RUSSO [e:🇷🇺]'
+    cap(f, ['LIÇÃO *RAPIDINHA*', 'COM *ÁUDIO* [e:🎧]'], u, 0.1, D, size=120)
+    put_center(f, caption_img((nm,), 84, stroke=9), W / 2, 1830, 1.0, rot=0)
+def s_vidas(f, u, D, T):
+    m = SC['vidas']['m']; cy = phone_in(u); cx = PCX + out_x(u, D); M_ = META['insults']['insult73']
+    place_phone(f, phone_of('w1-q' if u < m + 0.6 else 'w1-sel'), cx, cy)
+    hx, hy = scr2frame(762, 62, cx, cy)
+    if u > 0.6:
+        r = 70 + 10 * math.sin(u * 10); ImageDraw.Draw(f).ellipse([hx - r, hy - r, hx + r, hy + r], outline=YEL, width=10)
+    if u >= m + 0.45: tap(f, *scr2frame(*bx(M_['box_wrong'])[:2], cx, cy), (u - m - 0.45) / 0.35)
+    cap(f, ['COMEÇA *GRÁTIS* [e:🎁]', 'COM *5 VIDAS* [e:❤️]'], u, 0.1, m, size=124)
+    cap(f, ['CADA ERRO', '*CUSTA 1 VIDA* [e:💔]'], u, m, D, size=128)
+INS_NAME = {'insult73': 'w1', 'insult74': 'w2', 'insult75': 'w3', 'insult76': 'w4', 'insult77': 'w5'}
+def s_erros(f, u, D, T):
+    sub = SC['erros']['sub']; i = max(j for j, s in enumerate(sub) if u >= s['a']); s = sub[i]; v = u - s['a']; w = INS_NAME[s['k']]
+    M_ = META['insults'][s['k']]; tp = s['tap'] - s['a']
+    if i == 0: c = screen(w + '-sel') if v < tp + 0.05 else screen(w + '-errou')
     else:
-        b = bubble_img('“Nem tu acreditou nessa, né?”', 'ROBÔ:', size=60)
-        pop(f, b, W / 2, 70 + b.height / 2, u, s2 + 0.25, D)
-def s_fase(f, u, D, T):
-    tp = SC['fase']['tap']; cy = phone_in(u); m = 2.55
-    c = content_swap('i-mapa-fase', 'j-fase-intro', (u - tp - 0.12) / 0.3)
-    cx = PCX + out_x(u, D); place_phone(f, phone(c), cx, cy)
-    if u < tp + 0.1:
-        x, y = scr2frame(412, 750, cx, cy); r = 150 + 18 * math.sin(u * 9)
-        if u > 0.5: ImageDraw.Draw(f, 'RGBA').ellipse([x - r, y - r, x + r, y + r], outline=YEL + (230,), width=10)
-    tap(f, *scr2frame(412, 750, cx, cy), (u - tp) / 0.35)
-    cap(f, ['TERMINOU A UNIDADE?', 'LIBERA A *FASE ESPECIAL!*'], u, 0.1, m, size=118)
-    cap(f, ['UMA HISTÓRIA', 'COM *MISTÉRIO...* [e:🔎]'], u, m, D, size=130)
-def s_jogos(f, u, D, T):
-    sc = SC['jogos']; m1, m2, m3, sol = sc['m1'], sc['m2'], sc['m3'], sc['sol']; cy = phone_in(u)
-    seq = [(0, 'j-memoria0'), (m1 - 0.1, 'j-memoria'), (m2 - 0.1, 'j-cadeado'), (m2 + 0.3, 'j-cadeado-ok'), (m3 - 0.1, 'j-corrida'), (m3 + 0.75, 'j-solve'), (sol, 'j-misterio')]
-    i = max(j for j, (t0, _) in enumerate(seq) if u >= t0)
-    if i == 0: c = screen(seq[0][1])
-    else: c = content_swap(seq[i - 1][1], seq[i][1], (u - seq[i][0]) / 0.18, 'fade' if seq[i][1] in ('j-cadeado-ok', 'j-misterio') else 'slide')
-    cx = PCX + out_x(u, D); place_phone(f, phone(c), cx, cy)
-    if u >= sol: confetti(f, u - sol, W / 2, 1300); flash(f, YEL, 0.3 * clamp(1 - (u - sol) / 0.3))
-    cap(f, ['E *JOGUINHOS!* [e:🎮]'], u, 0.1, m1, size=140, rot=2)
-    cap(f, ['*MEMÓRIA* [e:🧠]'], u, m1, m2, size=150)
-    cap(f, ['*CADEADO* [e:🔒]'], u, m2, m3, size=150, rot=2)
-    cap(f, ['CORRIDA CONTRA', 'O *RELÓGIO!* [e:⏰]'], u, m3, sol, size=130)
-    cap(f, ['MISTÉRIO', '*RESOLVIDO!* [e:🎉]'], u, sol, D, size=140, rot=2)
-def s_liga(f, u, D, T):
-    sw = SC['liga']['sw']; cy = phone_in(u)
-    c = content_swap('f-liga', 'g-trofeu', (u - sw) / 0.18, 'fade')
-    place_phone(f, phone(c), PCX + out_x(u, D), cy)
-    if u >= sw: confetti(f, u - sw, W / 2, 1300); flash(f, YEL, 0.3 * clamp(1 - (u - sw) / 0.3))
-    cap(f, ['TODA SEMANA', 'TEM *LIGA!* [e:🔥]'], u, 0.1, sw, size=140)
-    cap(f, ['VALENDO', '*TROFÉU!* [e:🏆]'], u, sw, D, size=140)
-def s_pontos(f, u, D, T):
-    sw = SC['pontos']['sw']; cy = phone_in(u)
-    c = content_swap('f-liga-pontos', 'k-mes-gratis', (u - sw) / 0.25, 'fade')
-    cx = PCX + out_x(u, D); place_phone(f, phone(c), cx, cy)
-    if 0.7 < u < sw: x, y = scr2frame(412, 385, cx, cy); highlight(f, x, y, 315, 75, u, 0.7)
-    if u >= sw: confetti(f, u - sw, W / 2, 1300); flash(f, YEL, 0.3 * clamp(1 - (u - sw) / 0.3))
-    cap(f, ['FICOU NO PÓDIO?', 'GANHA *PONTOS!* [e:⭐]'], u, 0.1, sw, size=130)
-    cap(f, ['JUNTOU 100 =', '*1 MÊS GRÁTIS!* [e:🎁]'], u, sw, D + 0.3, size=130)
-FN = {'hook': s_hook, 'cadastro': s_cadastro, 'licoes': s_licoes, 'licao': s_licao, 'errou': s_errou, 'nome': s_nome, 'fala': s_fala,
-      'fase': s_fase, 'jogos': s_jogos, 'liga': s_liga, 'pontos': s_pontos}
+        prev = INS_NAME[sub[i - 1]['k']]
+        c = content_swap(prev + '-errou', w + '-sel', v / 0.18) if v < tp + 0.05 else screen(w + '-errou')
+    shake = math.sin(u * 70) * 20 * clamp(1 - (v - tp) / 0.4) if v >= tp else 0
+    place_phone(f, phone(c), PCX + shake + out_x(u, D), PCY, 1.0, rot=shake * 0.05)
+    if v < tp + 0.05: tap(f, *scr2frame(*bx(M_['box_check'])[:2], PCX, PCY), (v - tp + 0.12) / 0.35)
+    if v >= tp: flash(f, RED, 0.35 * clamp(1 - (v - tp) / 0.3))
+    if v >= tp + 0.1:
+        b = bubble_img('“' + M_['say'].strip() + '”', 'ROBÔ:', size=58)
+        pop(f, b, W / 2, 50 + b.height / 2, v, tp + 0.1, None)
+        hx, hy = scr2frame(740, 62, PCX, PCY)
+        pop(f, caption_img(('-1 [e:💔]',), 92, stroke=9), hx - 40, hy + 150, v, tp + 0.15, None, rot=-8)
+    if i == len(sub) - 1 and v >= tp + 0.4:
+        pop(f, caption_img(('*0 VIDAS!* [e:😵]',), 120), W / 2, 1720, v, tp + 0.4, D - s['a'] + 0.05, rot=4)
+def s_semvidas(f, u, D, T):
+    sc = SC['semvidas']; ad, rf, wt = sc['ad'], sc['rf'], sc['wt']; cx = PCX + out_x(u, D); cy = PCY; O = META['out']
+    name = 'h-out' if u < rf or u >= wt else 'h-refill'
+    if rf <= u < rf + 0.2: c = content_swap('h-out', 'h-refill', (u - rf) / 0.2, 'fade')
+    elif wt <= u < wt + 0.2: c = content_swap('h-refill', 'h-out', (u - wt) / 0.2, 'fade')
+    else: c = screen(name)
+    place_phone(f, phone(c), cx, cy)
+    if ad <= u < rf: hl_box(f, O['box_ad'], u, ad, cx, cy, 8)
+    if u >= wt: hl_box(f, O['box_clock'], u, wt, cx, cy, 14); hl_box(f, O['box_wait'], u, wt + 0.15, cx, cy, 8)
+    if rf <= u < wt: confetti(f, u - rf, W / 2, 1200); flash(f, (255, 200, 210), 0.3 * clamp(1 - (u - rf) / 0.3))
+    cap(f, ['ACABOU AS *VIDAS?* [e:😵]'], u, 0.1, ad, size=124)
+    cap(f, ['VÊ UM *ANÚNCIO* [e:🎬]'], u, ad, rf, size=130)
+    cap(f, ['*+5 VIDAS!* [e:❤️]'], u, rf, wt, size=150, rot=2)
+    cap(f, ['OU *ESPERA* O TEMPO [e:⏳]'], u, wt, D, size=118)
+NOTIF = None
+def notif_img():
+    global NOTIF
+    if NOTIF is not None: return NOTIF
+    w, h = 600, 210; im = Image.new('RGBA', (w + 20, h + 24), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle([8, 12, w + 8, h + 12], 34, fill=(0, 0, 0, 70)); d.rounded_rectangle([0, 0, w, h], 34, fill=(250, 250, 252, 255), outline=(220, 222, 228, 255), width=2)
+    im.alpha_composite(icon(44), (24, 20)); d.text((80, 42), 'Idiomas na Marra · agora', font=mont(22, 'Bold'), fill=(110, 114, 124), anchor='lm')
+    rb = emoji_img('🤖', 34); im.alpha_composite(rb, (24, 72))
+    d.text((66, 90), 'Ô Nina, cadê tu?', font=mont(30, 'ExtraBold'), fill=INK, anchor='lm')
+    body = ['Teu espanhol tá mofando aí. Bora fazer uma', 'lição antes que eu enferruje de tédio.']
+    for j, l in enumerate(body): d.text((24, 135 + j * 34), l, font=mont(23, 'SemiBold'), fill=(70, 74, 84), anchor='lm')
+    NOTIF = im; return im
+def s_extras(f, u, D, T):
+    sc = SC['extras']; rm, nt = sc['rm'], sc['nt']; cy = phone_in(u); cx = PCX
+    c = content_swap('f-perfil', 'f-rem', (u - rm) / 0.25) if u < nt else screen('f-rem')
+    place_phone(f, phone(c), cx, cy)
+    if 0.35 <= u < rm: hl_box(f, META['box_avatar'], u, 0.35, cx, cy, 16)
+    if u >= nt:
+        k = clamp((u - nt) / 0.35); ny = scr2frame(412, 40, cx, cy)[1] + 110 - 300 * (1 - back(k))
+        put_center(f, notif_img(), W / 2, ny, 1.0)
+    cap(f, ['*FOTO* NO PERFIL [e:📸]'], u, 0.1, rm, size=124)
+    cap(f, ['*LEMBRETE* DIÁRIO [e:⏰]'], u, rm, D + 0.3, size=124)
+FN = {'hook': s_hook, 'idiomas': s_idiomas, 'licoes': s_licoes, 'vidas': s_vidas, 'erros': s_erros, 'semvidas': s_semvidas, 'extras': s_extras}
 BASE = TL['base']; NBASE = int(math.ceil(BASE * FPS - 1e-6))   # quadros 0..NBASE-1 = base; daí em diante = final (Chromium)
 def frame_at(T):
     f = background(T)

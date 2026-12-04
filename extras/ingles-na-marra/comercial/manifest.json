@@ -2,14 +2,14 @@
  "v": 2,
  "w": 1080,
  "h": 1920,
- "base_dur": 39.7311,
+ "base_dur": 33.6186,
  "base": {
   "mp4": {
-   "file": "base.mp4?v=28",
+   "file": "base.mp4?v=30",
    "type": "video/mp4"
   },
   "webm": {
-   "file": "base.webm?v=28",
+   "file": "base.webm?v=30",
    "type": "video/webm"
   }
  },
@@ -20,13 +20,13 @@
  "bg": "bg.jpg",
  "icon": "icon.png?v=28",
  "voz": {
-  "json": "voz.json",
-  "mp3": "voz.mp3"
+  "json": "voz.json?v=30",
+  "mp3": "voz.mp3?v=30"
  },
- "bed": "bed.mp3?v=28",
+ "bed": "bed.mp3?v=30",
  "gain": {
-  "voice": 1.3335,
-  "sfx": 1.0668,
+  "voice": 1.3032,
+  "sfx": 1.0425,
   "duck": 0.45
  }
 }
