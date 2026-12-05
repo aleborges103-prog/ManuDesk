@@ -76,12 +76,43 @@
         box(s.face_ok, 'rosto verificado', 'casais:semface') + box(s.banidos, 'e-mails banidos', 'seguranca:banidos') +
         box(s.pag_aguardando, 'pagamentos em aberto', 'pagamentos') + box(s.denuncias_abertas, 'denúncias abertas', 'denuncias') + box(U.money(s.receita_mes), 'recebido no mês', '') + box(U.money(s.receita_total), 'recebido no total', '') +
         box(s.posts, 'postagens', 'conteudo:posts') + box(s.comentarios, 'comentários', 'conteudo:comentarios') + box(s.lives_agora, 'lives agora', 'conteudo:lives') + box(s.curtidas, 'curtidas', '') + box(s.seguidores, 'seguidas', '') + box(s.mensagens, 'mensagens', '') +
-        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + box(s.filtro_7d, 'bloqueios de número (7 dias)', 'seguranca:filtro') + '</div>';
+        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + box(s.filtro_7d, 'bloqueios de número (7 dias)', 'seguranca:filtro') + '</div>' + cardLinks();
+      ligarLinks(mn);
       U.$$('[data-go]', mn).forEach(function (d) {
         if (!d.dataset.go) return;
         d.onclick = function () { var p = d.dataset.go.split(':'); if (p[0] === 'casais' && p[1]) S.filtroCasais = p[1]; if (p[0] === 'conteudo' && p[1]) S.conteudo = p[1]; if (p[0] === 'seguranca' && p[1]) S.seg = p[1]; abrir(p[0]); };
       });
     }).catch(falha(mn));
+  }
+
+  /* ================= LINKS PARA DIVULGAR ================= */
+  var LINKS = [
+    ['and', '🤖 App para Android (baixar APK)', 'https://is.gd/fireloveapk'],
+    ['ios', '🍎 App para iPhone e PC (abrir no navegador)', 'https://is.gd/firelove'],
+    ['aand', '🛠️ Painel ADM Android (APK)', 'https://is.gd/fireloveadmapk'],
+    ['aios', '🛠️ Painel ADM iPhone e PC', 'https://is.gd/fireloveadm']
+  ];
+  var MSG_DIV = 'Conheça o FireLove 🔥😈 a rede social só para casais (18+).\n\n🤖 Android: https://is.gd/fireloveapk\n🍎 iPhone e PC: https://is.gd/firelove\n\nNo iPhone, abra no Safari e toque em Compartilhar → Adicionar à Tela de Início.';
+  function abrirUrl(u) { if (NATIVE && FLNative.abrir) FLNative.abrir(u); else window.open(u, '_blank'); }
+  function cardLinks() {
+    var h = '<div class="card" style="margin-top:12px"><b>📲 Links do app para enviar e baixar</b>';
+    LINKS.forEach(function (l, i) {
+      if (i === 2) h += '<div class="mu sm" style="margin-top:10px">Só para você (administrador):</div>';
+      h += '<div style="margin-top:8px"><div class="sm">' + l[1] + '</div><div class="mu sm" style="word-break:break-all">' + l[2] + '</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="s" data-lk="cp" data-u="' + l[2] + '">Copiar</button>' +
+        '<button class="s" data-lk="ab" data-u="' + l[2] + '">' + (l[0].indexOf('and') >= 0 ? 'Baixar' : 'Abrir') + '</button></div></div>';
+    });
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><button class="s p" id="lkwa">💬 Enviar no WhatsApp</button><button class="s" id="lksh">↗️ Compartilhar</button><button class="s" id="lkcp">📋 Copiar mensagem</button></div></div>';
+    return h;
+  }
+  function ligarLinks(mn) {
+    U.$$('[data-lk]', mn).forEach(function (b) { b.onclick = function () { if (b.dataset.lk === 'cp') copiar(b.dataset.u, 'Link copiado!'); else abrirUrl(b.dataset.u); }; });
+    U.$('#lkwa', mn).onclick = function () { abrirUrl('https://wa.me/?text=' + encodeURIComponent(MSG_DIV)); };
+    U.$('#lkcp', mn).onclick = function () { copiar(MSG_DIV, 'Mensagem copiada!'); };
+    U.$('#lksh', mn).onclick = function () {
+      if (navigator.share) navigator.share({ title: 'FireLove', text: MSG_DIV }).catch(function () {});
+      else abrirUrl('https://wa.me/?text=' + encodeURIComponent(MSG_DIV));
+    };
   }
 
   /* ================= CASAIS ================= */
