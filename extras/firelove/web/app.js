@@ -797,7 +797,7 @@
         var o = r.data, cc = Pix.copiaECola(pc, Number(o.valor), o.txid);
         sb.rpc('fl_save_copia_cola', { p_id: o.id, p_cc: cc }).then(function () {});
         carregando(false);
-        telaPix({ id: o.id, valor: o.valor, plano_nome: o.plano_nome, txid: o.txid, copia_cola: cc, recebedor: pc.nome });
+        telaPix({ id: o.id, valor: o.valor, plano_nome: o.plano_nome, txid: o.txid, copia_cola: cc, recebedor: pc.nome, status: 'pendente' });
       });
     }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
   }
@@ -809,14 +809,16 @@
       '<p class="mu sm" style="margin:0 0 6px">Abra o app do seu banco → PIX → <b>Pix Copia e Cola</b> (ou leia o QR Code):</p><div class="cc-txt">' + U.esc(o.copia_cola) + '</div>' +
       '<button class="b" id="pcp">📋 Copiar código PIX</button>' +
       '<button class="b b2" id="pja">✅ Já paguei</button><p class="mu sm" id="pst" style="text-align:center">Depois de pagar, toque em "Já paguei". O Premium é liberado assim que o pagamento for conferido.</p>' +
-      '<p class="mu sm" style="text-align:center">Código do pedido: ' + U.esc(o.txid) + '</p>', { titulo: 'Pagar com PIX', aoFechar: function () { clearInterval(tm); } });
+      '<div id="pcomp"></div><p class="mu sm" style="text-align:center">Código do pedido: ' + U.esc(o.txid) + '</p>', { titulo: 'Pagar com PIX', aoFechar: function () { clearInterval(tm); } });
     U.$('#pcp', m.el).onclick = function () { copiar(o.copia_cola, 'Código PIX copiado!'); };
     U.$('#pja', m.el).onclick = function () {
       sb.rpc('fl_informar_pago', { p_id: o.id }).then(function (r) {
         if (r.error) return aviso(FL.erro(r.error));
         U.$('#pja', m.el).remove(); U.$('#pst', m.el).innerHTML = '⏳ Recebemos o aviso. Assim que o pagamento for conferido, o Premium é liberado (vocês podem fechar esta tela).';
+        o.status = 'aguardando'; blocoComprovante(U.$('#pcomp', m.el), o);
       });
     };
+    if (o.status === 'aguardando') { U.$('#pja', m.el).remove(); U.$('#pst', m.el).innerHTML = '⏳ Vocês já avisaram o pagamento. Assim que for conferido, o Premium é liberado.'; blocoComprovante(U.$('#pcomp', m.el), o); }
     var n = 0;
     tm = setInterval(function () {
       n++;
@@ -829,15 +831,89 @@
       if (n > 360) clearInterval(tm);
     }, 5000);
   }
+  /* ---------- Comprovante: anexar ao pedido + mandar no WhatsApp do FireLove ----------
+     O número vem de fl_settings.whatsapp (configurado pelo ADM; não passa pelo filtro de números porque não é
+     conteúdo de usuário). Celular: share sheet com a imagem (Web Share API) / no APK direto para o WhatsApp;
+     sem suporte: abre https://wa.me/<número>?text=<mensagem> e o casal anexa a imagem na conversa. */
+  function msgComprovante(o) {
+    return 'Olá! Segue o comprovante do PIX do FireLove.\nCasal: ' + (S.me && S.me.apelido || '') + '\nPlano: ' + o.plano_nome + '\nValor: ' + U.money(o.valor) + '\nPedido: ' + o.txid;
+  }
+  function linkWhats(num, o) { return 'https://wa.me/' + num + '?text=' + encodeURIComponent(msgComprovante(o)); }
+  function abrirLink(url) {
+    if (NATIVE && FLNative.abrir) { try { FLNative.abrir(url); return; } catch (e) {} }
+    var w = window.open(url, '_blank'); if (!w) location.href = url;
+  }
+  function blobBase64(b) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(String(r.result).split(',')[1] || ''); }; r.onerror = function () { rej(new Error('Não consegui ler o arquivo.')); }; r.readAsDataURL(b); }); }
+  function blocoComprovante(el, o) {
+    if (!el) return;
+    el.innerHTML = '<div class="vazio"><span class="spin"></span></div>';
+    sb.from('fl_settings').select('whatsapp').eq('id', 1).maybeSingle().then(function (r) {
+      var num = r.data && r.data.whatsapp && /^[0-9]{10,15}$/.test(r.data.whatsapp) ? r.data.whatsapp : null, arq = null;
+      el.innerHTML = '<div class="card" style="margin:10px 0 0;text-align:center"><b>🧾 Comprovante</b>' +
+        '<p class="mu sm" style="margin:6px 0">' + (num ? 'Mandem o print/foto do comprovante do banco no WhatsApp do FireLove para agilizar a liberação.' : 'Anexem o print/foto do comprovante do banco para agilizar a liberação.') + '</p>' +
+        '<input type="file" id="cfa" accept="image/*,application/pdf" style="display:none">' +
+        '<button class="b b2" id="cesc">' + (num ? '📲 Enviar comprovante no WhatsApp' : '📎 Anexar comprovante') + '</button>' +
+        '<div id="cok" class="mu sm"></div><button class="b" id="cenv" style="display:none">📤 Enviar agora no WhatsApp</button>' +
+        (num ? '<button class="lnk" id="cwa" style="color:var(--c)">Abrir só a conversa no WhatsApp (sem imagem)</button>' : '') + '</div>';
+      var fi = U.$('#cfa', el);
+      U.$('#cesc', el).onclick = function () { fi.value = ''; fi.click(); };
+      if (num) U.$('#cwa', el).onclick = function () { abrirLink(linkWhats(num, o)); };
+      fi.onchange = function () {
+        var f = fi.files && fi.files[0]; if (!f) return;
+        if (f.size > 15 * 1024 * 1024) return aviso('Arquivo grande demais. Use um print da tela do comprovante.');
+        var pdf = f.type === 'application/pdf';
+        U.$('#cok', el).innerHTML = '<span class="spin"></span> Preparando...';
+        (pdf ? Promise.resolve(f) : FL.reduzir(f, 1600, 0.85)).then(function (b) {
+          if (pdf && b.size > 6 * 1024 * 1024) throw new Error('PDF grande demais (máximo 6 MB). Mande um print da tela.');
+          arq = new File([b], 'comprovante-' + o.txid + (pdf ? '.pdf' : '.jpg'), { type: pdf ? 'application/pdf' : 'image/jpeg' });
+          U.$('#cok', el).innerHTML = '<span class="spin"></span> Anexando ao pedido...';
+          if (num) { U.$('#cenv', el).style.display = ''; U.$('#cesc', el).textContent = '🔁 Escolher outro comprovante'; }
+          var path = S.me.id + '/' + o.id + '-' + Date.now().toString(36) + (pdf ? '.pdf' : '.jpg');
+          return sb.storage.from('fl-comprovantes').upload(path, arq, { contentType: arq.type, upsert: false }).then(function (u) {
+            if (u.error) throw u.error;
+            return sb.rpc('fl_set_comprovante', { p_id: o.id, p_path: path });
+          }).then(function (x) {
+            if (x.error) throw x.error;
+            U.$('#cok', el).innerHTML = '✅ Comprovante anexado ao pedido.' + (num ? ' Agora toque em "Enviar agora no WhatsApp".' : '');
+          });
+        }).catch(function (e) { U.$('#cok', el).innerHTML = '⚠️ ' + U.esc(FL.erro(e)) + (arq && num ? ' (dá para enviar no WhatsApp mesmo assim)' : ''); });
+      };
+      if (num) U.$('#cenv', el).onclick = function () {
+        if (!arq) return toast('Escolha o comprovante primeiro.');
+        var txt = msgComprovante(o);
+        if (NATIVE && FLNative.compartilharArquivo) {
+          blobBase64(arq).then(function (b64) { if (!FLNative.compartilharArquivo(b64, arq.type, num, txt)) abrirLink(linkWhats(num, o)); });
+          return;
+        }
+        var dados = { files: [arq], text: txt };
+        if (navigator.canShare && navigator.share && navigator.canShare({ files: [arq] })) {
+          navigator.share(dados).then(function () {}, function (e) {
+            if (e && e.name === 'AbortError') return;
+            aviso('Não deu para compartilhar a imagem daqui. Vamos abrir a conversa: anexe o comprovante (📎) no WhatsApp.').then(function () { abrirLink(linkWhats(num, o)); });
+          });
+          toast('Escolha o WhatsApp e a conversa do FireLove (+' + num + ').');
+          return;
+        }
+        abrirLink(linkWhats(num, o));
+        toast('Abrimos a conversa do FireLove. Anexe o comprovante (📎) no WhatsApp.');
+      };
+    });
+  }
   function meusPagamentos() {
     var mn = casca('Meus pagamentos', '<div class="vazio"><span class="spin"></span></div>', { voltar: true, semAviso: true });
     sb.from('fl_payments').select('*').eq('user_id', S.me.id).order('created_at', { ascending: false }).limit(50).then(function (r) {
       var l = r.data || [], tg = { pendente: 'w', aguardando: 'w', pago: 'ok', cancelado: 'g', estornado: 'e' }, nm = { pendente: 'Aguardando pagamento', aguardando: 'Em conferência', pago: 'Pago', cancelado: 'Cancelado', estornado: 'Estornado' };
       mn.innerHTML = l.length ? l.map(function (p) {
         return '<div class="card"><div class="between"><b>' + U.esc(p.plano_nome) + ' · ' + U.money(p.valor) + '</b><span class="tag ' + tg[p.status] + '">' + nm[p.status] + '</span></div><div class="mu sm">' + U.dataHora(p.created_at) + ' · pedido ' + U.esc(p.txid) + '</div>' +
-          (p.status === 'pendente' && p.copia_cola ? '<button class="s" data-cc="' + U.esc(p.id) + '" style="margin-top:8px">Ver código PIX</button>' : '') + '</div>';
+          (p.status === 'pendente' && p.copia_cola ? '<button class="s" data-cc="' + U.esc(p.id) + '" style="margin-top:8px">Ver código PIX</button>' : '') +
+          (p.status === 'aguardando' ? (p.comprovante ? '<div class="mu sm">📎 Comprovante anexado</div>' : '') + '<button class="s" data-cp="' + U.esc(p.id) + '" style="margin-top:8px">📲 Enviar comprovante</button>' : '') + '</div>';
       }).join('') : '<div class="vazio">Nenhum pagamento ainda.</div>';
-      U.$$('[data-cc]', mn).forEach(function (b) { b.onclick = function () { var p = l.filter(function (x) { return x.id === b.dataset.cc; })[0]; telaPix({ id: p.id, valor: p.valor, plano_nome: p.plano_nome, txid: p.txid, copia_cola: p.copia_cola }); }; });
+      U.$$('[data-cc]', mn).forEach(function (b) { b.onclick = function () { var p = l.filter(function (x) { return x.id === b.dataset.cc; })[0]; telaPix({ id: p.id, valor: p.valor, plano_nome: p.plano_nome, txid: p.txid, copia_cola: p.copia_cola, status: p.status }); }; });
+      U.$$('[data-cp]', mn).forEach(function (b) { b.onclick = function () {
+        var p = l.filter(function (x) { return x.id === b.dataset.cp; })[0];
+        var m = modal('<p style="margin:0">Plano <b>' + U.esc(p.plano_nome) + '</b> · <b>' + U.money(p.valor) + '</b></p><p class="mu sm">Pedido ' + U.esc(p.txid) + '</p><div id="pcomp"></div>', { titulo: 'Comprovante do PIX', aoFechar: function () { meusPagamentos(); } });
+        blocoComprovante(U.$('#pcomp', m.el), p);
+      }; });
     });
   }
 
@@ -855,3 +931,5 @@
   window.FL_APP = { S: S, iniciar: iniciar };
   iniciar();
 })();
+/* APK: avisa o atualizador que esta versão do app abriu sem erro (senão ele volta para a versão instalada) */
+try { if (window.FLNative && FLNative.pronto) FLNative.pronto(); } catch (e) {}

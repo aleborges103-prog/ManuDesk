@@ -93,7 +93,10 @@ var FL = (function () {
       return D.sb.storage.from(FL_CFG.bucket).list(pa + '/' + dono, { limit: 1000 }).then(function (r) {
         return D.apagarArquivos((r.data || []).map(function (f) { return pa + '/' + dono + '/' + f.name; }));
       }).catch(function () {});
-    }));
+    }).concat([D.sb.storage.from('fl-comprovantes').list(dono, { limit: 1000 }).then(function (r) {   /* 1.2: comprovantes de PIX */
+      var l = (r.data || []).map(function (f) { return dono + '/' + f.name; });
+      return l.length ? D.sb.storage.from('fl-comprovantes').remove(l) : null;
+    }).catch(function () {})]));
   };
   var cache = {};
   D.urls = function (paths) {

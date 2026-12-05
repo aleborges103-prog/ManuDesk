@@ -1,7 +1,7 @@
 /* FireLove — Painel do administrador (APK Android e web/iPhone). Só contas em fl_admins. */
 (function () {
   var sb = FL.init('admin');
-  var S = { tab: 'inicio', filtroCasais: 'todos', busca: '', filtroPag: 'abertos', filtroDen: 'aberta', conteudo: 'posts', seg: 'prints', emails: {} };
+  var S = { tab: /^#(inicio|casais|conteudo|denuncias|seguranca|pagamentos|planos|ajustes)$/.test(location.hash) ? location.hash.slice(1) : 'inicio', filtroCasais: 'todos', busca: '', filtroPag: 'abertos', filtroDen: 'aberta', conteudo: 'posts', seg: 'prints', emails: {} };
   var root = document.createElement('div'); root.id = 'root'; document.body.appendChild(root);
   var app = function (h) { root.innerHTML = h; };
   var ABAS = [['inicio', '📊', 'Início'], ['casais', '💞', 'Casais'], ['conteudo', '📰', 'Conteúdo'], ['denuncias', '⚠️', 'Denúncias'], ['seguranca', '🛡️', 'Segurança'], ['pagamentos', '💰', 'Pagam.'], ['planos', '👑', 'Planos'], ['ajustes', '⚙️', 'Ajustes']];
@@ -36,6 +36,7 @@
       return sb.rpc('fl_is_admin').then(function (x) {
         if (x.data !== true) { sb.auth.signOut(); aviso('Esta conta não é de administrador.'); return telaAcesso(); }
         S.logado = true; abrir(S.tab);
+        vigiarPagamentos(); ativarAvisosAparelho();
       });
     }).catch(function (e) { aviso(FL.erro(e)); telaAcesso(); });
   }
@@ -381,17 +382,133 @@
           var tg = { pendente: 'g', aguardando: 'w', pago: 'ok', cancelado: 'g', estornado: 'e' }[p.status];
           return '<div class="card"><div class="between"><b>' + U.esc(p.apelido || 'casal excluído') + '</b><span class="tag ' + tg + '">' + NOMEPG[p.status] + '</span></div>' +
             '<div>' + U.esc(p.plano_nome) + ' · <b>' + U.money(p.valor) + '</b> · ' + p.dias + ' dias</div><div class="mu sm">Pedido ' + U.esc(p.txid) + ' · PIX manual</div>' +
-            '<div class="mu sm">Criado ' + U.dataHora(p.created_at) + (p.informado_em ? ' · avisou pagamento ' + U.dataHora(p.informado_em) : '') + (p.pago_em ? ' · pago ' + U.dataHora(p.pago_em) : '') + '</div>' + (p.obs ? '<div class="mu sm">' + U.esc(p.obs) + '</div>' : '') +
+            '<div class="mu sm">Criado ' + U.dataHora(p.created_at) + (p.informado_em ? ' · avisou pagamento ' + U.dataHora(p.informado_em) : '') + (p.comprovante_em ? ' · 📎 comprovante ' + U.dataHora(p.comprovante_em) : '') + (p.pago_em ? ' · pago ' + U.dataHora(p.pago_em) : '') + '</div>' + (p.obs ? '<div class="mu sm">' + U.esc(p.obs) + '</div>' : '') +
             '<div class="wrap" style="margin-top:8px">' + (p.status === 'pendente' || p.status === 'aguardando' ? '<button class="s p" data-ok="' + p.id + '">✓ Confirmar pagamento</button><button class="s" data-cn="' + p.id + '">Cancelar</button>' : '') +
-            (p.status === 'pago' ? '<button class="s r" data-es="' + p.id + '">Estornar</button>' : '') + '</div></div>';
+            (p.status === 'pago' ? '<button class="s r" data-es="' + p.id + '">Estornar</button>' : '') +
+            (p.comprovante ? '<button class="s" data-cv="' + p.id + '">📎 Ver comprovante</button>' : '') + '</div></div>';
         }).join('') + '</div>' : '<div class="vazio">Nenhum pagamento.</div>';
         var pg = function (id) { return todos.filter(function (x) { return x.id === id; })[0]; };
         U.$$('[data-ok]').forEach(function (bt) { bt.onclick = function () { var p = pg(bt.dataset.ok); dlg('Confirmar ' + U.money(p.valor) + ' de ' + (p.apelido || '') + '?\n\nConfira no seu banco se o PIX (pedido ' + p.txid + ') caiu. O Premium de ' + p.dias + ' dias é liberado na hora.', 'Confirmar e liberar').then(function (ok) { if (ok) sb.rpc('fl_confirm_payment', { p_id: p.id }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Pago! Premium liberado.'); abaPagamentos(); }); }); }; });
         U.$$('[data-cn]').forEach(function (bt) { bt.onclick = function () { dlg('Cancelar este pedido?', 'Cancelar pedido', true, 'Voltar').then(function (ok) { if (ok) sb.rpc('fl_cancel_payment', { p_id: bt.dataset.cn, p_estornar: false }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); abaPagamentos(); }); }); }; });
+        U.$$('[data-cv]').forEach(function (bt) { bt.onclick = function () { verComprovante(pg(bt.dataset.cv)); }; });
         U.$$('[data-es]').forEach(function (bt) { bt.onclick = function () { var p = pg(bt.dataset.es); dlg('Marcar como estornado? Os ' + p.dias + ' dias de Premium deste pagamento são retirados. (A devolução do dinheiro você faz no seu banco.)', 'Estornar', true, 'Voltar').then(function (ok) { if (ok) sb.rpc('fl_cancel_payment', { p_id: p.id, p_estornar: true }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); abaPagamentos(); }); }); }; });
       };
       U.$('#bq').oninput = desenhar; desenhar();
     }).catch(falha(U.$('#lst')));
+  }
+
+  function verComprovante(p) {
+    if (!p || !p.comprovante) return;
+    carregando(true, 'Abrindo comprovante...');
+    sb.storage.from('fl-comprovantes').createSignedUrl(p.comprovante, 600).then(function (r) {
+      carregando(false);
+      if (r.error) throw r.error;
+      var url = r.data.signedUrl, pdf = /\.pdf$/i.test(p.comprovante);
+      var m = modal('<p class="mu sm" style="margin:0 0 8px">' + U.esc(p.apelido || '') + ' · ' + U.esc(p.plano_nome) + ' · ' + U.money(p.valor) + ' · pedido ' + U.esc(p.txid) + '<br>Enviado ' + U.dataHora(p.comprovante_em) + '</p>' +
+        (pdf ? '<button class="b" id="cvp">📄 Abrir PDF</button>' : '<img src="' + U.esc(url) + '" style="width:100%;border-radius:10px;background:#fff">'), { titulo: '📎 Comprovante' });
+      if (pdf) U.$('#cvp', m.el).onclick = function () { if (NATIVE && FLNative.abrir) FLNative.abrir(url); else window.open(url, '_blank'); };
+    }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+  }
+
+  /* ================= AVISO DE PAGAMENTO NOVO =================
+     Painel aberto (APK, web, iPhone): Supabase Realtime (UPDATE em fl_payments com status 'aguardando') + conferência
+     a cada 60 s. Mostra alerta na tela + som; no APK também notificação do Android (FLNative.notificar).
+     APK fechado: PagamentosJob nativo a cada ~15 min (token de aparelho registrado abaixo). */
+  var VISTOS = {}, somCtx = null, vigiando = false;
+  try { VISTOS = JSON.parse(SafeLS.getItem('fl-adm-vistos') || '{}') || {}; } catch (e) { VISTOS = {}; }
+  function marcarVisto(id) {
+    VISTOS[id] = Date.now();
+    var ks = Object.keys(VISTOS); if (ks.length > 200) ks.sort(function (a, b) { return VISTOS[a] - VISTOS[b]; }).slice(0, ks.length - 200).forEach(function (k) { delete VISTOS[k]; });
+    SafeLS.setItem('fl-adm-vistos', JSON.stringify(VISTOS));
+  }
+  function destravarSom() { try { if (!somCtx) { var C = window.AudioContext || window.webkitAudioContext; if (C) somCtx = new C(); } if (somCtx && somCtx.state === 'suspended') somCtx.resume(); } catch (e) {} }
+  ['touchstart', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, destravarSom, { passive: true }); });
+  function tocarSom() {
+    destravarSom(); if (!somCtx) return;
+    try {
+      [[880, 0], [1175, 0.18], [1568, 0.36]].forEach(function (n) {
+        var o = somCtx.createOscillator(), g = somCtx.createGain(), t = somCtx.currentTime + n[1];
+        o.type = 'sine'; o.frequency.value = n[0]; o.connect(g); g.connect(somCtx.destination);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+        o.start(t); o.stop(t + 0.32);
+      });
+    } catch (e) {}
+  }
+  function textoPagamento(p) { return '💰 Novo pagamento: ' + (p.apelido || 'casal') + ' – ' + U.money(p.valor) + ' (' + (p.plano_nome || '') + ')'; }
+  function novoPagamento(p, silencioso) {
+    if (!p || !p.id || p.status !== 'aguardando' || VISTOS[p.id]) return;
+    marcarVisto(p.id);
+    if (silencioso) return;
+    var txt = textoPagamento(p);
+    tocarSom();
+    if (NATIVE) { try { FLNative.alerta(); } catch (e) {} try { if (FLNative.notificar) FLNative.notificar(p.id, 'FireLove Admin', txt); } catch (e) {} }
+    else if (navigator.vibrate) { try { navigator.vibrate([200, 100, 200]); } catch (e) {} }
+    try { if (!NATIVE && window.Notification && Notification.permission === 'granted' && document.hidden) new Notification('FireLove Admin', { body: txt, icon: 'icon-admin-192.png' }); } catch (e) {}
+    var b = document.createElement('div');
+    b.className = 'alerta-pag'; b.innerHTML = '<b>' + U.esc(txt) + '</b><span class="mu sm">Toque para ver em Pagamentos</span>';
+    b.onclick = function () { b.remove(); S.filtroPag = 'aguardando'; abrir('pagamentos'); };
+    document.body.appendChild(b); setTimeout(function () { if (b.parentNode) b.remove(); }, 20000);
+    if (S.tab === 'pagamentos' && !document.querySelector('.mdl')) abaPagamentos();
+  }
+  function conferirPagamentos(silencioso) {
+    return sb.from('fl_payments').select('id,apelido,plano_nome,valor,status,informado_em').eq('status', 'aguardando')
+      .gt('informado_em', new Date(Date.now() - 3 * 864e5).toISOString()).order('informado_em', { ascending: true }).limit(50)
+      .then(function (r) { (r.data || []).forEach(function (p) { novoPagamento(p, silencioso); }); });
+  }
+  function vigiarPagamentos() {
+    if (vigiando) return; vigiando = true;
+    var primeira = !SafeLS.getItem('fl-adm-vistos');
+    conferirPagamentos(primeira).catch(function () {}).then(function () {   // 1ª vez neste aparelho: o que já estava aguardando não toca
+      SafeLS.setItem('fl-adm-vistos', JSON.stringify(VISTOS));
+      sb.channel('fl-adm-pagamentos').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'fl_payments', filter: 'status=eq.aguardando' },
+        function (ev) { novoPagamento(ev.new); }).subscribe();
+      setInterval(function () { if (S.logado) conferirPagamentos(false); }, 60000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden && S.logado) conferirPagamentos(false); });
+    });
+  }
+  window.flAbrirAba = function (t) { if (S.logado) { if (t === 'pagamentos') S.filtroPag = 'aguardando'; abrir(t); } else S.tab = t; };
+  window.flNotifMudou = function () { if (S.tab === 'ajustes') abaAjustes(); };
+  function avisosInfo() { try { return JSON.parse(FLNative.avisosInfo()); } catch (e) { return null; } }
+  /* APK admin: registra este celular para a checagem com o app fechado (token próprio, não o login) */
+  function ativarAvisosAparelho(forcar) {
+    if (!NATIVE || !FLNative.avisosAtivar) return Promise.resolve(false);
+    if (!forcar && FLNative.avisosToken()) return Promise.resolve(true);
+    return sb.rpc('fl_admin_device_register', { p_nome: 'Android ' + (FLNative.versao ? FLNative.versao() : '') }).then(function (r) {
+      if (r.error || !r.data) return false;
+      FLNative.avisosAtivar(r.data, FL_CFG.url, FL_CFG.key); return true;
+    });
+  }
+  function desativarAvisosAparelho() {
+    if (!NATIVE || !FLNative.avisosToken) return Promise.resolve();
+    var t = FLNative.avisosToken(); FLNative.avisosDesativar();
+    return t ? sb.rpc('fl_admin_device_revoke', { p_token: t }).then(function () {}, function () {}) : Promise.resolve();
+  }
+  function cardAvisos() {
+    if (NATIVE && FLNative.avisosInfo) {
+      var i = avisosInfo() || {};
+      return '<div class="card"><h3>🔔 Avisos de pagamento neste celular</h3>' +
+        '<p>' + (i.ativo ? (i.permitido ? '<span class="tag ok">Ligado</span>' : '<span class="tag e">Notificações bloqueadas no Android</span>') : '<span class="tag w">Desligado</span>') + '</p>' +
+        '<p class="mu sm">Com o painel aberto o aviso é na hora. Com o app fechado o Android confere a cada ~15 min (economia de bateria pode atrasar mais; se o aviso não vier, tire o FireLove Admin da otimização de bateria).' + (i.ultima ? ' Última conferência: ' + U.dataHora(i.ultima) + '.' : '') + '</p>' +
+        (i.ativo && !i.permitido ? '<button class="b" id="avp">Permitir notificações</button>' : '') +
+        (i.ativo ? '<button class="b b2" id="avt">Testar aviso</button><button class="b b3" id="avd">Desligar avisos</button>' : '<button class="b" id="ava">Ligar avisos</button>') + '</div>';
+    }
+    return '<div class="card"><h3>🔔 Avisos de pagamento</h3><p class="mu sm">Com este painel aberto, quando um casal tocar em "Já paguei" aparece um alerta na tela com som. Com o painel fechado não há aviso no iPhone/navegador — para isso use o APK do painel no Android.</p><button class="b b2" id="avs">🔊 Testar som</button>' +
+      (window.Notification && Notification.permission === 'default' ? '<button class="b" id="avn">Permitir notificações deste navegador</button>' : '') + '</div>';
+  }
+  function ligarCardAvisos() {
+    var on = function (id, fn) { var e = U.$(id); if (e) e.onclick = fn; };
+    on('#avp', function () { FLNative.pedirNotificacoes(); });
+    on('#avt', function () { FLNative.testarAviso(); toast('Aviso de teste enviado.'); });
+    on('#ava', function () { ativarAvisosAparelho(true).then(function (ok) { if (!ok) return aviso('Não consegui ligar os avisos agora.'); if (!(avisosInfo() || {}).permitido) FLNative.pedirNotificacoes(); toast('Avisos ligados.'); abaAjustes(); }); });
+    on('#avd', function () { desativarAvisosAparelho().then(function () { toast('Avisos desligados.'); abaAjustes(); }); });
+    on('#avs', function () { tocarSom(); });
+    on('#avn', function () { Notification.requestPermission().then(function () { abaAjustes(); }); });
+  }
+  function soDigitosWhats(v) {
+    var d = String(v || '').replace(/[^0-9]/g, '');
+    if (!d) return '';
+    if (d.length === 10 || d.length === 11) d = '55' + d;   // DDD + número: Brasil
+    return d;
   }
 
   /* ================= PLANOS ================= */
@@ -433,6 +550,10 @@
         '<label>Tipo da chave</label><select id="pt">' + Object.keys(Pix.TIPOS).map(function (k) { return '<option value="' + k + '"' + (c.pix_tipo === k ? ' selected' : '') + '>' + Pix.TIPOS[k] + '</option>'; }).join('') + '</select>' +
         '<label>Chave PIX</label><input id="pk" value="' + U.esc(c.pix_chave || '') + '"><label>Nome do recebedor (como no banco)</label><input id="pn" maxlength="25" value="' + U.esc(c.pix_nome || '') + '"><label>Cidade</label><input id="pc" maxlength="15" value="' + U.esc(c.pix_cidade || '') + '">' +
         '<button class="b" id="psv">Salvar PIX</button><button class="b b2" id="pts">Gerar PIX de teste (R$ 1,00)</button></div>' +
+        '<div class="card"><h3>📲 WhatsApp para comprovantes</h3><p class="mu sm">Depois do "Já paguei", o casal vê o botão "Enviar comprovante no WhatsApp" que abre a conversa com este número. Use DDD + número (DDI 55 é colocado sozinho). Deixe vazio para esconder o botão.</p>' +
+        '<label>WhatsApp (com DDD)</label><input id="wz" inputmode="tel" placeholder="(92) 99999-9999" value="' + U.esc(c.whatsapp ? '+' + c.whatsapp : '') + '">' +
+        '<div class="row"><button class="b" id="wzs">Salvar WhatsApp</button>' + (c.whatsapp ? '<button class="b b2" id="wzt">Testar link</button>' : '') + '</div></div>' +
+        cardAvisos() +
         '<div class="card"><h3>✅ Aprovação de novos casais</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="aa"' + (c.auto_aprovar ? ' checked' : '') + '>Aprovar automaticamente quem passar na verificação facial</label><p class="mu sm">Desligado (ou se o rosto não passar): o casal fica "pendente" até você aprovar em Casais.</p></div>' +
         '<div class="card"><h3>🔴 Lives</h3><label>Máximo de espectadores por live</label><div class="row"><input id="lm" type="number" min="1" max="20" value="' + (c.live_max || 6) + '"><button class="s p" id="lms" style="flex:0 0 auto">Salvar</button></div><p class="mu sm">Sem servidor pago, cada espectador recebe o vídeo direto do celular de quem transmite. Acima de 5–8 a live fica travando em celular/4G.</p></div>' +
         '<div class="card"><h3>🔐 Sua conta</h3><p class="mu">' + U.esc(S.user.email) + '</p><button class="b b2" id="ts">Trocar senha</button><button class="b b3" id="sa">Sair</button></div></div>';
@@ -449,10 +570,17 @@
         var m = modal('<p class="mu sm">Pague R$ 1,00 com o app do banco para conferir que cai na sua conta.</p><div class="qr"><img src="' + q.createDataURL(6, 2) + '"></div><div class="cc-txt">' + U.esc(cc) + '</div><button class="b" id="cp">📋 Copiar</button>', { titulo: 'PIX de teste' });
         U.$('#cp', m.el).onclick = function () { copiar(cc); };
       };
+      U.$('#wzs').onclick = function () {
+        var d = soDigitosWhats(U.$('#wz').value);
+        if (d && !/^[0-9]{12,15}$/.test(d)) return aviso('Número inválido. Digite DDD + número, ex.: (92) 99999-9999.');
+        sb.from('fl_settings').update({ whatsapp: d || null, updated_at: new Date().toISOString() }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast(d ? 'WhatsApp salvo.' : 'WhatsApp removido.'); abaAjustes(); });
+      };
+      if (U.$('#wzt')) U.$('#wzt').onclick = function () { var u = 'https://wa.me/' + c.whatsapp + '?text=' + encodeURIComponent('Teste do FireLove (comprovantes)'); if (NATIVE && FLNative.abrir) FLNative.abrir(u); else window.open(u, '_blank'); };
+      ligarCardAvisos();
       U.$('#aa').onchange = function () { sb.from('fl_settings').update({ auto_aprovar: U.$('#aa').checked }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Salvo.'); }); };
       U.$('#lms').onclick = function () { var v = parseInt(U.$('#lm').value, 10); if (!(v >= 1 && v <= 20)) return aviso('Use de 1 a 20.'); sb.from('fl_settings').update({ live_max: v }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Salvo.'); }); };
       U.$('#ts').onclick = novaSenha;
-      U.$('#sa').onclick = function () { dlg('Sair do painel?', 'Sair').then(function (ok) { if (ok) sb.auth.signOut().finally(telaAcesso); }); };
+      U.$('#sa').onclick = function () { dlg('Sair do painel? (os avisos de pagamento neste celular também param)', 'Sair').then(function (ok) { if (ok) desativarAvisosAparelho().then(function () { return sb.auth.signOut(); }).finally(function () { location.reload(); }); }); };
     }).catch(falha(mn));
   }
   function novaSenha() {
@@ -466,3 +594,5 @@
   sb.auth.onAuthStateChange(function (ev) { if (ev === 'PASSWORD_RECOVERY') setTimeout(novaSenha, 300); });
   sb.auth.getSession().then(function (r) { if (r.data && r.data.session) entrarPainel(); else telaAcesso(); }).catch(telaAcesso);
 })();
+/* APK: avisa o atualizador que esta versão do painel abriu sem erro (senão ele volta para a versão instalada) */
+try { if (window.FLNative && FLNative.pronto) FLNative.pronto(); } catch (e) {}
