@@ -1,0 +1,468 @@
+/* FireLove — Painel do administrador (APK Android e web/iPhone). Só contas em fl_admins. */
+(function () {
+  var sb = FL.init('admin');
+  var S = { tab: 'inicio', filtroCasais: 'todos', busca: '', filtroPag: 'abertos', filtroDen: 'aberta', conteudo: 'posts', seg: 'prints', emails: {} };
+  var root = document.createElement('div'); root.id = 'root'; document.body.appendChild(root);
+  var app = function (h) { root.innerHTML = h; };
+  var ABAS = [['inicio', '📊', 'Início'], ['casais', '💞', 'Casais'], ['conteudo', '📰', 'Conteúdo'], ['denuncias', '⚠️', 'Denúncias'], ['seguranca', '🛡️', 'Segurança'], ['pagamentos', '💰', 'Pagam.'], ['planos', '👑', 'Planos'], ['ajustes', '⚙️', 'Ajustes']];
+  window.voltarTela = function () { if (S.tab !== 'inicio' && S.logado) { abrir('inicio'); return true; } return false; };
+  var carreg = '<div class="vazio"><span class="spin"></span></div>';
+  var falha = function (mn) { return function (e) { if (mn) mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; }; };
+
+  /* ================= ACESSO ================= */
+  function telaAcesso() {
+    S.logado = false; document.body.classList.remove('comtabs');
+    app('<div class="hero"><div class="logo"><img src="icon-admin-192.png" class="logo-img" alt=""><h1>FireLove</h1><p>Painel do administrador</p></div><div class="card"><h3>Entrar</h3><label>E-mail</label><input id="ae" type="email" autocomplete="username"><label>Senha</label><input id="as" type="password" autocomplete="current-password"><button class="b" id="aok">Entrar</button><button class="lnk" id="aes" style="color:var(--c)">Esqueci / criar minha senha</button></div></div>');
+    U.$('#aok').onclick = function () {
+      carregando(true, 'Entrando...');
+      sb.auth.signInWithPassword({ email: U.$('#ae').value.trim(), password: U.$('#as').value }).then(function (r) {
+        if (r.error) throw r.error; carregando(false); entrarPainel();
+      }).catch(function (x) { carregando(false); aviso(FL.erro(x)); });
+    };
+    U.$('#as').onkeydown = function (ev) { if (ev.key === 'Enter') U.$('#aok').click(); };
+    U.$('#aes').onclick = function () {
+      var e = U.$('#ae').value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return aviso('Digite seu e-mail de administrador no campo E-mail.');
+      var destino = location.protocol === 'https:' && !/firelove\.local/.test(location.host) ? location.href.split('#')[0].split('?')[0] : FL_CFG.adminUrl;
+      sb.auth.resetPasswordForEmail(e, { redirectTo: destino }).then(function (r) {
+        if (r.error) return aviso(FL.erro(r.error));
+        aviso('Enviamos um link para ' + e + '. Abra o e-mail NESTE aparelho, toque no link e crie sua senha. (Veja também o Spam.)');
+      });
+    };
+  }
+  function entrarPainel() {
+    sb.auth.getSession().then(function (r) {
+      var s = r.data && r.data.session; if (!s) return telaAcesso();
+      S.user = s.user; sb._uid = s.user.id;
+      return sb.rpc('fl_is_admin').then(function (x) {
+        if (x.data !== true) { sb.auth.signOut(); aviso('Esta conta não é de administrador.'); return telaAcesso(); }
+        S.logado = true; abrir(S.tab);
+      });
+    }).catch(function (e) { aviso(FL.erro(e)); telaAcesso(); });
+  }
+  function casca(titulo, corpo) {
+    document.body.classList.add('comtabs');
+    app('<header><h1>' + U.esc(titulo) + '</h1><button id="hr">↻</button></header><main id="mn">' + corpo + '</main><nav class="tabs rolar">' +
+      ABAS.map(function (a) { return '<button data-aba="' + a[0] + '" class="' + (S.tab === a[0] ? 'on' : '') + '"><b>' + a[1] + '</b>' + a[2] + '</button>'; }).join('') + '</nav>');
+    U.$$('[data-aba]').forEach(function (b) { b.onclick = function () { abrir(b.dataset.aba); }; });
+    U.$('#hr').onclick = function () { abrir(S.tab); };
+    window.FL_TELA = 'admin-' + S.tab;
+    return U.$('#mn');
+  }
+  function abrir(t) { S.tab = t; ({ inicio: abaInicio, casais: abaCasais, conteudo: abaConteudo, denuncias: abaDenuncias, seguranca: abaSeguranca, pagamentos: abaPagamentos, planos: abaPlanos, ajustes: abaAjustes }[t] || abaInicio)(); }
+  function chips(lista, atual, attr) { return '<div class="wrap" style="margin-bottom:12px">' + lista.map(function (f) { return '<button class="chip' + (atual === f[0] ? ' on' : '') + '" data-' + attr + '="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>'; }
+  /* mapa id -> perfil (+e-mail) */
+  function perfis(ids) {
+    ids = ids.filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+    if (!ids.length) return Promise.resolve({});
+    return Promise.all([sb.from('fl_profiles').select('*').in('id', ids), sb.from('fl_accounts').select('id,email').in('id', ids)]).then(function (rs) {
+      var mp = {}; (rs[1].data || []).forEach(function (a) { S.emails[a.id] = a.email; });
+      (rs[0].data || []).forEach(function (c) { c.email = S.emails[c.id]; mp[c.id] = c; });
+      ids.forEach(function (id) { if (!mp[id] && S.emails[id]) mp[id] = { id: id, apelido: '(sem perfil)', email: S.emails[id], fotos: [], desejos: [], procurando: [] }; });
+      return mp;
+    });
+  }
+  var nm = function (mp, id) { return id && mp[id] ? U.esc(mp[id].apelido) + FL.estrela(mp[id]) : '<i>conta excluída</i>'; };
+
+  /* ================= INÍCIO ================= */
+  function abaInicio() {
+    var mn = casca('FireLove · Admin', carreg);
+    Promise.all([sb.rpc('fl_stats'), sb.from('fl_settings').select('*').eq('id', 1).single()]).then(function (rs) {
+      if (rs[0].error) throw rs[0].error;
+      var s = rs[0].data, c = rs[1].data || {};
+      var box = function (n, t, go) { return '<div class="card"' + (go ? ' data-go="' + go + '" style="cursor:pointer"' : '') + '><b>' + n + '</b><span class="mu sm">' + t + '</span></div>'; };
+      mn.innerHTML = (!c.pix_chave ? '<div class="banner e">⚠️ Cadastre sua chave PIX em Ajustes para os casais poderem pagar.</div>' : '') +
+        '<div class="stat">' + box(s.casais, 'casais', 'casais:todos') + box(s.pendentes, 'aguardando aprovação', 'casais:pendente') + box(s.premium, 'Premium ativos', 'casais:premium') + box(s.bloqueados, 'bloqueados', 'casais:bloqueado') +
+        box(s.face_ok, 'rosto verificado', 'casais:semface') + box(s.banidos, 'e-mails banidos', 'seguranca:banidos') +
+        box(s.pag_aguardando, 'pagamentos em aberto', 'pagamentos') + box(s.denuncias_abertas, 'denúncias abertas', 'denuncias') + box(U.money(s.receita_mes), 'recebido no mês', '') + box(U.money(s.receita_total), 'recebido no total', '') +
+        box(s.posts, 'postagens', 'conteudo:posts') + box(s.comentarios, 'comentários', 'conteudo:comentarios') + box(s.lives_agora, 'lives agora', 'conteudo:lives') + box(s.curtidas, 'curtidas', '') + box(s.seguidores, 'seguidas', '') + box(s.mensagens, 'mensagens', '') +
+        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + box(s.filtro_7d, 'bloqueios de número (7 dias)', 'seguranca:filtro') + '</div>';
+      U.$$('[data-go]', mn).forEach(function (d) {
+        if (!d.dataset.go) return;
+        d.onclick = function () { var p = d.dataset.go.split(':'); if (p[0] === 'casais' && p[1]) S.filtroCasais = p[1]; if (p[0] === 'conteudo' && p[1]) S.conteudo = p[1]; if (p[0] === 'seguranca' && p[1]) S.seg = p[1]; abrir(p[0]); };
+      });
+    }).catch(falha(mn));
+  }
+
+  /* ================= CASAIS ================= */
+  var FILT = [['todos', 'Todos'], ['pendente', 'Pendentes'], ['aprovado', 'Aprovados'], ['bloqueado', 'Bloqueados'], ['premium', 'Premium'], ['semface', 'Sem verificação facial']];
+  function abaCasais() {
+    var mn = casca('Casais', '<div class="card"><div class="row"><input id="bq" placeholder="Buscar nome, e-mail ou cidade" value="' + U.esc(S.busca) + '"><button class="s p" id="bn" style="flex:0 0 auto">➕ Adicionar</button></div><div style="margin-top:10px">' +
+      chips(FILT, S.filtroCasais, 'f') + '</div></div><div id="lst">' + carreg + '</div>');
+    U.$$('[data-f]', mn).forEach(function (b) { b.onclick = function () { S.filtroCasais = b.dataset.f; abaCasais(); }; });
+    var t; U.$('#bq').oninput = function () { clearTimeout(t); t = setTimeout(function () { S.busca = U.$('#bq').value.trim(); listar(); }, 350); };
+    U.$('#bn').onclick = adicionarCasal;
+    listar();
+  }
+  function listar() {
+    var q = sb.from('fl_profiles').select('*').order('created_at', { ascending: false }).limit(300);
+    if (S.filtroCasais === 'premium') q = q.gt('premium_until', new Date().toISOString());
+    else if (S.filtroCasais === 'semface') q = q.eq('face_ok', false);
+    else if (S.filtroCasais !== 'todos') q = q.eq('status', S.filtroCasais);
+    var b = S.busca.replace(/[%_,()]/g, '');
+    var porEmail = b ? sb.from('fl_accounts').select('id').ilike('email', '%' + b + '%').limit(50) : Promise.resolve({ data: [] });
+    porEmail.then(function (re) {
+      var ids = (re.data || []).map(function (x) { return x.id; });
+      if (b) q = q.or('apelido.ilike.%' + b + '%,nome1.ilike.%' + b + '%,nome2.ilike.%' + b + '%,cidade.ilike.%' + b + '%' + (ids.length ? ',id.in.(' + ids.join(',') + ')' : ''));
+      return q;
+    }).then(function (r) {
+      if (r.error) throw r.error;
+      var l = r.data || [];
+      return perfis(l.map(function (c) { return c.id; })).then(function () {
+        l.forEach(function (c) { c.email = S.emails[c.id]; });
+        var el = U.$('#lst'); if (!el) return;
+        el.innerHTML = l.length ? '<div class="lista2">' + l.map(cardCasal).join('') + '</div>' : '<div class="vazio">Nenhum casal.</div>';
+        FL.preencher(el);
+        U.$$('[data-ac]', el).forEach(function (bt) { bt.onclick = function () { acao(bt.dataset.ac, l.filter(function (c) { return c.id === bt.dataset.id; })[0]); }; });
+      });
+    }).catch(falha(U.$('#lst')));
+  }
+  function tagStatus(c) { return { pendente: '<span class="tag w">Pendente</span>', aprovado: '<span class="tag ok">Aprovado</span>', bloqueado: '<span class="tag e">Bloqueado</span>' }[c.status] || ''; }
+  function tagFace(c) { return c.face_ok ? '<span class="tag ok">🙂 Rosto ok ' + U.data(c.face_checked_at) + '</span>' : (c.face_checked_at ? '<span class="tag e">🙂 Rosto falhou ' + U.data(c.face_checked_at) + '</span>' : '<span class="tag w">🙂 Sem verificação</span>'); }
+  function cardCasal(c) {
+    var b = function (ac, txt, cl) { return '<button class="s ' + (cl || '') + '" data-ac="' + ac + '" data-id="' + c.id + '">' + txt + '</button>'; };
+    return '<div class="card"><div class="row" style="align-items:flex-start">' + (c.fotos[0] ? '<img class="av" data-foto="' + U.esc(c.fotos[0]) + '" style="flex:0 0 52px">' : '<div class="av semfoto" style="flex:0 0 52px"></div>') +
+      '<div style="flex:1;min-width:0"><div class="between"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b>' + tagStatus(c) + '</div><div class="mu sm">' + U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2 + ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</div>' +
+      '<div class="mu sm">' + U.esc(c.email || '') + ' · desde ' + U.data(c.created_at) + (c.criado_por_admin ? ' · adicionado pelo admin' : '') + '</div>' +
+      (c.premium_until && new Date(c.premium_until) > new Date() ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + (c.status !== 'aprovado' ? ' (vale após aprovar)' : '') + '</span>' : '<span class="tag g">Free</span>') + ' ' + tagFace(c) + '</div></div>' +
+      '<div class="wrap" style="margin-top:10px">' + b('ver', '👁️ Ver') + (c.status !== 'aprovado' ? b('aprovar', '✓ Aprovar', 'g') : '') + (c.status !== 'bloqueado' ? b('bloquear', '🚫 Bloquear', 'r') : b('desbloquear', '↩️ Desbloquear')) +
+      b('banir', '⛔ Banir', 'r') + b('premium', '★ Premium') + b('face', '🙂 Rosto') + b('senha', '🔑 Senha') + b('excluir', '🗑️ Excluir', 'r') + '</div></div>';
+  }
+  function upd(c, d, msg) {
+    return sb.from('fl_profiles').update(d).eq('id', c.id).then(function (r) { if (r.error) throw r.error; toast(msg); listar(); }).catch(function (e) { aviso(FL.erro(e)); });
+  }
+  function banir(c, depois) {
+    perguntar('⛔ Banir ' + (c.apelido || c.email), [{ id: 'm', rotulo: 'Motivo (fica registrado)', valor: 'Violação dos termos' }], 'Banir para sempre').then(function (v) {
+      if (!v) return;
+      sb.rpc('fl_admin_ban', { p_user: c.id, p_motivo: v.m || null }).then(function (r) {
+        if (r.error) return aviso(FL.erro(r.error));
+        toast('Banido. O e-mail ' + (c.email || '') + ' nunca mais entra nem se cadastra.'); (depois || listar)();
+      });
+    });
+  }
+  function acao(ac, c) {
+    if (!c) return;
+    if (ac === 'ver') return verCasal(c);
+    if (ac === 'aprovar') return upd(c, { status: 'aprovado' }, 'Casal aprovado.');
+    if (ac === 'desbloquear') return upd(c, { status: 'aprovado' }, 'Casal desbloqueado.');
+    if (ac === 'bloquear') return dlg('Bloquear ' + c.apelido + '? O casal não consegue mais usar o app (o e-mail NÃO é banido; para isso use Banir).', 'Bloquear', true).then(function (ok) { if (ok) upd(c, { status: 'bloqueado' }, 'Casal bloqueado.'); });
+    if (ac === 'banir') return banir(c);
+    if (ac === 'premium') return premium(c);
+    if (ac === 'face') {
+      var m = modal('<p>' + tagFace(c) + '</p><p class="mu sm">A verificação facial é feita no aparelho do casal (selfie ao vivo × fotos). Nada do rosto é guardado; aqui só aparece passou/não passou. Se vocês conferiram manualmente, podem marcar abaixo.</p><button class="b" id="fo">🙂 Marcar como verificado</button><button class="b b2" id="fn">Marcar como NÃO verificado</button>', { titulo: 'Verificação facial · ' + c.apelido });
+      var set = function (ok) { sb.rpc('fl_admin_set_face', { p_user: c.id, p_ok: ok }).then(function (r) { if (r.error) return aviso(FL.erro(r.error)); m.fechar(); toast('Salvo.'); listar(); }); };
+      U.$('#fo', m.el).onclick = function () { set(true); }; U.$('#fn', m.el).onclick = function () { set(false); };
+      return;
+    }
+    if (ac === 'senha') return perguntar('Nova senha para ' + c.apelido, [{ id: 's', rotulo: 'Nova senha (mínimo 6)', tipo: 'text' }], 'Trocar senha').then(function (r) {
+      if (!r) return;
+      sb.rpc('fl_admin_set_password', { p_user: c.id, p_senha: r.s }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); aviso('Senha trocada. Passe a nova senha para o casal pessoalmente.'); });
+    });
+    if (ac === 'excluir') return dlg('Excluir ' + c.apelido + ' (' + (c.email || '') + ')?\n\nApaga perfil, fotos, vídeos, postagens, curtidas e conversas. Não dá para desfazer. (Excluir NÃO bane o e-mail.)', 'Excluir', true).then(function (ok) {
+      if (!ok) return;
+      carregando(true, 'Excluindo...');
+      FL.apagarPastas(c.id).then(function () { return sb.rpc('fl_admin_delete_user', { p_id: c.id }); }).then(function (r) {
+        carregando(false); if (r.error) throw r.error; toast('Casal excluído.'); listar();
+      }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+    });
+  }
+  function premium(c) {
+    var m = modal('<p class="mu">' + (c.premium_until && new Date(c.premium_until) > new Date() ? 'Premium atual até <b>' + U.dataHora(c.premium_until) + '</b>.' : 'Sem Premium ativo.') + '</p>' +
+      '<label>Dar dias de Premium (soma ao que falta)</label><div class="row"><input id="pd" type="number" min="1" value="30"><button class="s p" id="pda" style="flex:0 0 auto">Dar dias</button></div>' +
+      '<label>Ou definir a data de fim</label><div class="row"><input id="pdt" type="date"><button class="s p" id="pdd" style="flex:0 0 auto">Definir</button></div>' +
+      '<button class="b b3" id="prt">Retirar Premium</button>', { titulo: '★ Premium · ' + c.apelido });
+    var set = function (ate, msg) { sb.rpc('fl_admin_set_premium', { p_user: c.id, p_until: ate }).then(function (r) { if (r.error) return aviso(FL.erro(r.error)); m.fechar(); toast(msg); listar(); }); };
+    U.$('#pda', m.el).onclick = function () { var d = parseInt(U.$('#pd', m.el).value, 10); if (!(d > 0)) return toast('Digite os dias.'); set(FL.estender(c.premium_until, d).toISOString(), d + ' dias de Premium dados.'); };
+    U.$('#pdd', m.el).onclick = function () { var v = U.$('#pdt', m.el).value; if (!v) return toast('Escolha a data.'); set(new Date(v + 'T23:59:59').toISOString(), 'Premium definido até ' + v.split('-').reverse().join('/') + '.'); };
+    U.$('#prt', m.el).onclick = function () { dlg('Retirar o Premium de ' + c.apelido + '?', 'Retirar', true).then(function (ok) { if (ok) set(null, 'Premium retirado.'); }); };
+  }
+  function midiaHTML(p) { return !p.midia ? '' : p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>' : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">'; }
+  function verCasal(c) {
+    var m = modal(carreg, { titulo: c.apelido });
+    Promise.all([sb.from('fl_posts').select('*').eq('user_id', c.id).order('created_at', { ascending: false }).limit(50), sb.rpc('fl_follow_info', { p_user: c.id })]).then(function (rs) {
+      var ps = rs[0].data || [], fi = rs[1].data || {};
+      U.$('.mdl-b', m.el).innerHTML = (c.fotos.length ? '<div class="fotos" style="margin:0">' + c.fotos.map(function (f) { return '<img data-foto="' + U.esc(f) + '" data-ver="' + U.esc(f) + '" style="height:220px">'; }).join('') + '</div>' : '<p class="mu">Sem fotos.</p>') +
+        '<p>' + tagStatus(c) + ' ' + tagFace(c) + ' <span class="mu sm">' + U.esc(c.email || '') + '</span></p><p class="mu">' + U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2 + ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</p>' +
+        '<p class="mu sm">' + (fi.seguidores || 0) + ' seguidores · ' + (fi.seguindo || 0) + ' seguindo</p>' +
+        (c.bio ? '<p style="white-space:pre-wrap">' + U.esc(c.bio) + '</p>' : '') + '<div class="wrap">' + c.desejos.map(function (d) { return '<span class="tag">' + U.esc(d) + '</span>'; }).join('') + c.procurando.map(function (d) { return '<span class="tag g">' + U.esc(d) + '</span>'; }).join('') + '</div>' +
+        (c.desejos_txt ? '<p class="mu" style="white-space:pre-wrap">' + U.esc(c.desejos_txt) + '</p>' : '') +
+        '<h4>Postagens (' + ps.length + ')</h4>' + (ps.length ? ps.map(function (p) { return '<div class="post"><div class="between"><span class="mu sm">' + U.dataHora(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? '👥' : '🌎') + '</span><button class="s r" data-dp="' + p.id + '">Apagar</button></div>' + (p.texto ? '<p>' + U.esc(p.texto) + '</p>' : '') + midiaHTML(p) + '</div>'; }).join('') : '<p class="mu">Nenhuma.</p>') +
+        '<p class="mu sm">Termos aceitos em ' + U.dataHora(c.aceite_termos_at) + '</p>';
+      FL.preencher(m.el);
+      U.$$('[data-dp]', m.el).forEach(function (b) { b.onclick = function () { apagarPost(ps.filter(function (x) { return x.id === b.dataset.dp; })[0], function () { m.fechar(); verCasal(c); }); }; });
+    });
+  }
+  function apagarPost(p, depois) {
+    dlg('Apagar esta postagem (e seus comentários)?', 'Apagar', true).then(function (ok) {
+      if (!ok) return;
+      sb.from('fl_posts').delete().eq('id', p.id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); FL.apagarArquivos([p.midia]); toast('Postagem apagada.'); depois(); });
+    });
+  }
+  /* Adicionar casal: cria o login com um cliente separado (não mexe na sessão do admin) e o perfil já aprovado */
+  function adicionarCasal() {
+    var ch = function (lista, nome) { return '<div class="wrap" data-grupo="' + nome + '">' + lista.map(function (d) { return '<button type="button" class="chip" data-v="' + U.esc(d) + '">' + U.esc(d) + '</button>'; }).join('') + '</div>'; };
+    var fotos = [];
+    var m = modal('<label>E-mail do casal</label><input id="n_e" type="email"><label>Senha provisória (mínimo 6)</label><input id="n_s" type="text">' +
+      '<label>Nome do perfil</label><input id="n_ap" maxlength="40"><div class="row"><div><label>Nome 1</label><input id="n_n1"></div><div style="flex:0 0 80px"><label>Idade</label><input id="n_i1" type="number"></div></div>' +
+      '<div class="row"><div><label>Nome 2</label><input id="n_n2"></div><div style="flex:0 0 80px"><label>Idade</label><input id="n_i2" type="number"></div></div>' +
+      '<div class="row"><div><label>Cidade</label><input id="n_c"></div><div style="flex:0 0 90px"><label>UF</label><select id="n_uf"><option></option>' + UFS.map(function (u) { return '<option>' + u + '</option>'; }).join('') + '</select></div></div>' +
+      '<label>Bio</label><textarea id="n_b"></textarea><label>Desejos</label>' + ch(FL.DESEJOS, 'desejos') + '<label>Procuram</label>' + ch(FL.PROCURA, 'procurando') +
+      '<label>Fotos</label><div class="miniat" id="n_f"></div><div class="row" style="margin-top:8px"><button class="s" id="n_cam">📷 Câmera</button><button class="s" id="n_gal">🖼️ Galeria</button></div>' +
+      '<label style="display:flex;gap:4px;color:var(--tx)"><input type="checkbox" id="n_fc"><span>Conferi pessoalmente que as fotos são do casal (marca rosto verificado).</span></label>' +
+      '<label style="display:flex;gap:4px;color:var(--tx)"><input type="checkbox" id="n_18"><span>Confirmei que os dois são maiores de 18 anos e aceitaram os termos.</span></label>' +
+      '<button class="b" id="n_ok">Adicionar casal (já aprovado)</button>', { titulo: 'Adicionar casal', fixo: true });
+    U.$$('.chip', m.el).forEach(function (b) { b.onclick = function () { b.classList.toggle('on'); }; });
+    var des = function () { U.$('#n_f', m.el).innerHTML = fotos.map(function (f, i) { return '<div class="m"><img src="' + f.url + '"><button data-r="' + i + '">✕</button></div>'; }).join(''); U.$$('[data-r]', m.el).forEach(function (b) { b.onclick = function () { fotos.splice(+b.dataset.r, 1); des(); }; }); };
+    var add = function (bs) { bs.slice(0, 6 - fotos.length).forEach(function (b) { if (b) fotos.push({ blob: b, url: URL.createObjectURL(b) }); }); des(); };
+    U.$('#n_cam', m.el).onclick = function () { FL.tirarFoto(false).then(function (b) { add([b]); }); };
+    U.$('#n_gal', m.el).onclick = function () { escolherFoto(false, true).then(function (fs) { return Promise.all(fs.map(function (f) { return FL.reduzir(f); })); }).then(add).catch(function (e) { aviso(FL.erro(e)); }); };
+    U.$('#n_ok', m.el).onclick = function () {
+      var g = function (i) { return U.$('#' + i, m.el).value.trim(); };
+      var email = g('n_e').toLowerCase(), senha = U.$('#n_s', m.el).value;
+      var d = { apelido: g('n_ap'), nome1: g('n_n1'), idade1: parseInt(g('n_i1'), 10), nome2: g('n_n2'), idade2: parseInt(g('n_i2'), 10), cidade: g('n_c'), uf: g('n_uf'), bio: g('n_b'),
+        desejos: U.$$('[data-grupo="desejos"] .chip.on', m.el).map(function (b) { return b.dataset.v; }), procurando: U.$$('[data-grupo="procurando"] .chip.on', m.el).map(function (b) { return b.dataset.v; }),
+        status: 'aprovado', criado_por_admin: true, face_ok: U.$('#n_fc', m.el).checked, face_checked_at: U.$('#n_fc', m.el).checked ? new Date().toISOString() : null };
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return aviso('E-mail inválido.');
+      if (senha.length < 6) return aviso('Senha provisória com pelo menos 6 caracteres.');
+      if (d.apelido.length < 2 || !d.nome1 || !d.nome2) return aviso('Preencha nome do perfil e os dois nomes.');
+      if (!FL.idadeOk(d.idade1) || !FL.idadeOk(d.idade2)) return aviso('Os dois precisam ter 18 anos ou mais.');
+      if (!d.cidade || !d.uf) return aviso('Informe cidade e UF.');
+      if (Filtro.temNumero([d.apelido, d.nome1, d.nome2, d.cidade, d.bio].join(' \n '))) return aviso(Filtro.MSG);
+      if (!U.$('#n_18', m.el).checked) return aviso('Confirme a maioridade e o aceite dos termos.');
+      carregando(true, 'Criando a conta...');
+      var tmp = window.supabase.createClient(FL_CFG.url, FL_CFG.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'fl-tmp-' + Date.now() } });
+      tmp.auth.signUp({ email: email, password: senha }).then(function (r) {
+        if (r.error) throw r.error;
+        if (!r.data.user || (r.data.user.identities && !r.data.user.identities.length)) throw new Error('Este e-mail já tem cadastro.');
+        d.id = r.data.user.id;
+        tmp.auth.signOut().catch(function () {});
+        return sb.from('fl_profiles').insert(d).then(function (y) {
+          if (y.error) throw y.error;
+          return Promise.all(fotos.map(function (f) { return FL.enviarFoto('perfil', d.id, f.blob); }));
+        }).then(function (ps) { return ps.length ? sb.from('fl_profiles').update({ fotos: ps }).eq('id', d.id) : null; });
+      }).then(function () { carregando(false); m.fechar(); aviso('Casal adicionado e aprovado. Passe o e-mail e a senha provisória para eles pessoalmente.'); S.filtroCasais = 'todos'; abrir('casais'); })
+        .catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+    };
+  }
+
+  /* ================= CONTEÚDO (posts, comentários, lives) ================= */
+  function abaConteudo() {
+    var mn = casca('Conteúdo', chips([['posts', '📰 Postagens'], ['comentarios', '💬 Comentários'], ['lives', '🔴 Lives']], S.conteudo, 'c') + '<div id="lst">' + carreg + '</div>');
+    U.$$('[data-c]', mn).forEach(function (b) { b.onclick = function () { S.conteudo = b.dataset.c; abaConteudo(); }; });
+    var el = U.$('#lst');
+    if (S.conteudo === 'posts') {
+      sb.from('fl_posts').select('*,fl_comments(count),fl_post_likes(count)').order('created_at', { ascending: false }).limit(100).then(function (r) {
+        if (r.error) throw r.error; var l = r.data || [];
+        return perfis(l.map(function (p) { return p.user_id; })).then(function (mp) {
+          el.innerHTML = l.length ? l.map(function (p) {
+            return '<div class="card post"><div class="between"><b>' + nm(mp, p.user_id) + '</b><span class="mu sm">' + U.dataHora(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? '👥 só seguidos' : '🌎 todos') + '</span></div>' + (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') + midiaHTML(p) +
+              '<div class="between"><span class="mu sm">❤️ ' + ((p.fl_post_likes[0] || {}).count || 0) + ' · 💬 ' + ((p.fl_comments[0] || {}).count || 0) + '</span><div class="row" style="flex:0 0 auto"><button class="s r" data-dp="' + p.id + '">🗑️ Apagar</button><button class="s r" data-bn="' + p.user_id + '">⛔ Banir autor</button></div></div></div>';
+          }).join('') : '<div class="vazio">Nenhuma postagem.</div>';
+          FL.preencher(el);
+          U.$$('[data-dp]', el).forEach(function (b) { b.onclick = function () { apagarPost(l.filter(function (x) { return x.id === b.dataset.dp; })[0], abaConteudo); }; });
+          U.$$('[data-bn]', el).forEach(function (b) { b.onclick = function () { banir(mp[b.dataset.bn] || { id: b.dataset.bn }, abaConteudo); }; });
+        });
+      }).catch(falha(el));
+    } else if (S.conteudo === 'comentarios') {
+      sb.from('fl_comments').select('*').order('created_at', { ascending: false }).limit(200).then(function (r) {
+        if (r.error) throw r.error; var l = r.data || [];
+        return perfis(l.map(function (p) { return p.user_id; })).then(function (mp) {
+          el.innerHTML = l.length ? '<div class="card">' + l.map(function (c) {
+            return '<div class="com"><div class="cb"><b>' + nm(mp, c.user_id) + '</b> ' + U.esc(c.texto) + '<div class="mu sm">' + U.dataHora(c.created_at) + ' · <a href="#" data-dc="' + c.id + '">apagar</a> · <a href="#" data-bn="' + c.user_id + '">banir autor</a></div></div></div>';
+          }).join('') + '</div>' : '<div class="vazio">Nenhum comentário.</div>';
+          U.$$('[data-dc]', el).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); sb.from('fl_comments').delete().eq('id', a.dataset.dc).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Comentário apagado.'); abaConteudo(); }); }; });
+          U.$$('[data-bn]', el).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); banir(mp[a.dataset.bn] || { id: a.dataset.bn }, abaConteudo); }; });
+        });
+      }).catch(falha(el));
+    } else {
+      sb.from('fl_lives').select('*').order('started_at', { ascending: false }).limit(100).then(function (r) {
+        if (r.error) throw r.error; var l = r.data || [];
+        return perfis(l.map(function (p) { return p.user_id; })).then(function (mp) {
+          el.innerHTML = '<div class="banner i">Lives são P2P (o vídeo vai direto de quem transmite para quem assiste). O admin pode assistir uma live ao vivo e encerrá-la; vídeo de live não é gravado.</div>' + (l.length ? l.map(function (x) {
+            return '<div class="card"><div class="between"><b>' + nm(mp, x.user_id) + '</b>' + (x.status === 'ao_vivo' ? '<span class="live-badge">● AO VIVO</span>' : '<span class="tag g">' + x.status + '</span>') + '</div><div class="mu sm">' + U.esc(x.titulo || '') + ' · início ' + U.dataHora(x.started_at) + (x.ended_at ? ' · fim ' + U.dataHora(x.ended_at) : '') + ' · pico ' + x.pico + ' espectadores</div>' +
+              '<div class="wrap" style="margin-top:8px">' + (x.status === 'ao_vivo' ? '<button class="s" data-as="' + x.id + '">👁️ Assistir</button><button class="s r" data-en="' + x.id + '">⏹ Encerrar</button>' : '') + '<button class="s" data-lc="' + x.id + '">💬 Comentários</button><button class="s r" data-bn="' + x.user_id + '">⛔ Banir autor</button></div></div>';
+          }).join('') : '<div class="vazio">Nenhuma live ainda.</div>');
+          var por = function (id) { return l.filter(function (x) { return x.id === id; })[0]; };
+          U.$$('[data-as]', el).forEach(function (b) { b.onclick = function () { var x = por(b.dataset.as); Live.assistir(sb, { id: S.user.id, apelido: 'Admin', status: 'aprovado' }, x, mp[x.user_id]); }; });
+          U.$$('[data-en]', el).forEach(function (b) { b.onclick = function () { dlg('Encerrar esta live? (marca como removida; os espectadores param de receber assim que quem transmite for desconectado)', 'Encerrar', true).then(function (ok) { if (ok) sb.from('fl_lives').update({ status: 'removida', ended_at: new Date().toISOString() }).eq('id', b.dataset.en).then(function () { var ch = sb.channel('live:' + b.dataset.en, { config: { private: true } }); ch.subscribe(function (st) { if (st === 'SUBSCRIBED') { ch.send({ type: 'broadcast', event: 'sinal', payload: { t: 'fim' } }); setTimeout(function () { sb.removeChannel(ch); }, 800); } }); toast('Live encerrada.'); abaConteudo(); }); }); }; });
+          U.$$('[data-lc]', el).forEach(function (b) { b.onclick = function () { sb.from('fl_live_comments').select('*').eq('live_id', b.dataset.lc).order('created_at').limit(300).then(function (rc) { var cs = rc.data || []; perfis(cs.map(function (c) { return c.user_id; })).then(function (m2) { modal(cs.length ? cs.map(function (c) { return '<p><b>' + nm(m2, c.user_id) + '</b> ' + U.esc(c.texto) + ' <span class="mu sm">' + U.hora(c.created_at) + '</span></p>'; }).join('') : '<p class="mu">Sem comentários (são apagados após 2 dias).</p>', { titulo: 'Comentários da live' }); }); }); }; });
+          U.$$('[data-bn]', el).forEach(function (b) { b.onclick = function () { banir(mp[b.dataset.bn] || { id: b.dataset.bn }, abaConteudo); }; });
+        });
+      }).catch(falha(el));
+    }
+  }
+
+  /* ================= DENÚNCIAS ================= */
+  function abaDenuncias() {
+    var mn = casca('Denúncias', chips([['aberta', 'Abertas'], ['resolvida', 'Resolvidas'], ['todas', 'Todas']], S.filtroDen, 'f') + '<div id="lst">' + carreg + '</div>');
+    U.$$('[data-f]', mn).forEach(function (b) { b.onclick = function () { S.filtroDen = b.dataset.f; abaDenuncias(); }; });
+    var q = sb.from('fl_reports').select('*').order('created_at', { ascending: false }).limit(200);
+    if (S.filtroDen !== 'todas') q = q.eq('status', S.filtroDen);
+    q.then(function (r) {
+      if (r.error) throw r.error;
+      var l = r.data || [], ids = [];
+      l.forEach(function (x) { ids.push(x.reporter, x.target); });
+      return perfis(ids).then(function (mp) {
+        U.$('#lst').innerHTML = l.length ? '<div class="lista2">' + l.map(function (d) {
+          var alvo = mp[d.target];
+          return '<div class="card"><div class="between"><b>' + U.esc(d.motivo) + '</b><span class="tag ' + (d.status === 'aberta' ? 'w' : 'ok') + '">' + d.status + '</span></div><div class="mu sm">' + U.dataHora(d.created_at) + ' · em ' + U.esc(d.contexto) + '</div>' +
+            '<p style="margin:8px 0">Denunciado: <b>' + nm(mp, d.target) + '</b>' + (alvo ? ' ' + tagStatus(alvo) + ' <span class="mu sm">' + U.esc(alvo.email || '') + '</span>' : '') + '<br><span class="mu sm">Por: ' + nm(mp, d.reporter) + '</span></p>' + (d.detalhe ? '<p class="mu" style="white-space:pre-wrap">' + U.esc(d.detalhe) + '</p>' : '') +
+            '<div id="ref_' + d.id + '"></div><div class="wrap">' + (alvo ? '<button class="s" data-v="' + d.id + '">👁️ Ver perfil</button>' + (d.contexto === 'post' && d.ref_id ? '<button class="s" data-vp="' + d.id + '">📰 Ver postagem</button>' : '') + (alvo.status !== 'bloqueado' ? '<button class="s r" data-b="' + d.id + '">🚫 Bloquear</button>' : '') + '<button class="s r" data-ban="' + d.id + '">⛔ Banir</button>' : '') +
+            (d.status === 'aberta' ? '<button class="s g" data-r="' + d.id + '">✓ Resolvida</button>' : '') + '<button class="s r" data-x="' + d.id + '">🗑️</button></div></div>';
+        }).join('') + '</div>' : '<div class="vazio">Nenhuma denúncia.</div>';
+        var por = function (id) { return l.filter(function (x) { return x.id === id; })[0]; };
+        var resolver = function (id) { return sb.from('fl_reports').update({ status: 'resolvida' }).eq('id', id); };
+        FL.preencher(U.$('#lst'));
+        U.$$('[data-v]').forEach(function (b) { b.onclick = function () { verCasal(mp[por(b.dataset.v).target]); }; });
+        U.$$('[data-vp]').forEach(function (b) {
+          b.onclick = function () {
+            var d = por(b.dataset.vp), box = U.$('#ref_' + d.id);
+            sb.from('fl_posts').select('*').eq('id', d.ref_id).maybeSingle().then(function (x) {
+              var p = x.data; if (!p) { box.innerHTML = '<p class="mu sm">Postagem já apagada.</p>'; return; }
+              box.innerHTML = '<div class="post">' + (p.texto ? '<p>' + U.esc(p.texto) + '</p>' : '') + midiaHTML(p) + '<button class="s r" id="ap_' + d.id + '">🗑️ Apagar postagem</button></div>';
+              FL.preencher(box);
+              U.$('#ap_' + d.id).onclick = function () { apagarPost(p, function () { resolver(d.id).then(abaDenuncias); }); };
+            });
+          };
+        });
+        U.$$('[data-b]').forEach(function (b) { b.onclick = function () { var c = mp[por(b.dataset.b).target]; dlg('Bloquear ' + c.apelido + '?', 'Bloquear', true).then(function (ok) { if (ok) sb.from('fl_profiles').update({ status: 'bloqueado' }).eq('id', c.id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); resolver(b.dataset.b).then(function () { toast('Casal bloqueado.'); abaDenuncias(); }); }); }); }; });
+        U.$$('[data-ban]').forEach(function (b) { b.onclick = function () { var d = por(b.dataset.ban); banir(mp[d.target], function () { resolver(d.id).then(abaDenuncias); }); }; });
+        U.$$('[data-r]').forEach(function (b) { b.onclick = function () { resolver(b.dataset.r).then(function () { toast('Marcada como resolvida.'); abaDenuncias(); }); }; });
+        U.$$('[data-x]').forEach(function (b) { b.onclick = function () { dlg('Apagar esta denúncia?', 'Apagar', true).then(function (ok) { if (ok) sb.from('fl_reports').delete().eq('id', b.dataset.x).then(function () { abaDenuncias(); }); }); }; });
+      });
+    }).catch(falha(U.$('#lst')));
+  }
+
+  /* ================= SEGURANÇA (prints, filtro de números, banidos) ================= */
+  function abaSeguranca() {
+    var mn = casca('Segurança', chips([['prints', '📵 Prints/gravações'], ['filtro', '🔢 Filtro de números'], ['banidos', '⛔ E-mails banidos']], S.seg, 's') + '<div id="lst">' + carreg + '</div>');
+    U.$$('[data-s]', mn).forEach(function (b) { b.onclick = function () { S.seg = b.dataset.s; abaSeguranca(); }; });
+    var el = U.$('#lst');
+    if (S.seg === 'banidos') {
+      sb.from('fl_banned_emails').select('*').order('created_at', { ascending: false }).limit(500).then(function (r) {
+        if (r.error) throw r.error; var l = r.data || [];
+        el.innerHTML = '<div class="card"><div class="row"><input id="be" type="email" placeholder="Banir um e-mail manualmente"><button class="s r" id="bb" style="flex:0 0 auto">⛔ Banir</button></div><p class="mu sm">E-mail banido não consegue criar conta nem entrar.</p></div>' +
+          (l.length ? '<div class="card">' + l.map(function (b) { return '<div class="between" style="padding:8px 0;border-top:1px solid var(--bd)"><div><b>' + U.esc(b.email) + '</b><div class="mu sm">' + U.dataHora(b.created_at) + (b.motivo ? ' · ' + U.esc(b.motivo) : '') + '</div></div><button class="s" data-ub="' + U.esc(b.email) + '">Desbanir</button></div>'; }).join('') + '</div>' : '<div class="vazio">Nenhum e-mail banido.</div>');
+        U.$('#bb').onclick = function () { var e = U.$('#be').value.trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return aviso('E-mail inválido.'); dlg('Banir ' + e + ' para sempre?', 'Banir', true).then(function (ok) { if (ok) sb.rpc('fl_admin_ban_email', { p_email: e, p_motivo: 'banido manualmente' }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Banido.'); abaSeguranca(); }); }); };
+        U.$$('[data-ub]', el).forEach(function (b) { b.onclick = function () { dlg('Desbanir ' + b.dataset.ub + '? A conta (se ainda existir) volta a entrar e é reaprovada.', 'Desbanir').then(function (ok) { if (ok) sb.rpc('fl_admin_unban', { p_email: b.dataset.ub }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Desbanido.'); abaSeguranca(); }); }); }; });
+      }).catch(falha(el));
+      return;
+    }
+    var tabela = S.seg === 'prints' ? 'fl_screen_events' : 'fl_filter_hits';
+    sb.from(tabela).select('*').order('created_at', { ascending: false }).limit(300).then(function (r) {
+      if (r.error) throw r.error; var l = r.data || [], cont = {};
+      l.forEach(function (x) { cont[x.user_id] = (cont[x.user_id] || 0) + 1; });
+      return perfis(l.map(function (x) { return x.user_id; })).then(function (mp) {
+        var top = Object.keys(cont).sort(function (a, b) { return cont[b] - cont[a]; }).slice(0, 10);
+        el.innerHTML = (S.seg === 'prints' ? '<div class="banner i">No Android a tela fica preta (FLAG_SECURE) e o app registra o print (Android 14+) e a gravação (Android 15+). No iPhone/navegador não dá para detectar: só aparece o aviso.</div>' : '<div class="banner i">Tentativas de publicar números (texto, fotos ou vídeos) barradas no aparelho. O banco também bloqueia por conta própria.</div>') +
+          (top.length ? '<div class="card"><h3>Quem mais tentou</h3>' + top.map(function (id) { return '<div class="between" style="padding:6px 0"><span>' + nm(mp, id) + ' <span class="mu sm">' + U.esc((mp[id] || {}).email || '') + '</span></span><span><b>' + cont[id] + '</b>× <button class="s r" data-bn="' + id + '">⛔ Banir</button></span></div>'; }).join('') + '</div>' : '') +
+          (l.length ? '<div class="card">' + l.map(function (x) { return '<div style="padding:6px 0;border-top:1px solid var(--bd)"><b>' + nm(mp, x.user_id) + '</b> <span class="mu sm">' + U.dataHora(x.created_at) + '</span><br><span class="sm">' + (S.seg === 'prints' ? (x.tipo === 'gravacao' ? '🎥 Gravação de tela' : '📸 Print') + ' · ' + U.esc(x.plataforma || '') + (x.tela ? ' · tela: ' + U.esc(x.tela) : '') : U.esc(x.onde) + ': <code>' + U.esc(x.trecho || '') + '</code>') + '</span></div>'; }).join('') + '</div>' : '<div class="vazio">Nada registrado.</div>');
+        U.$$('[data-bn]', el).forEach(function (b) { b.onclick = function () { banir(mp[b.dataset.bn] || { id: b.dataset.bn }, abaSeguranca); }; });
+      });
+    }).catch(falha(el));
+  }
+
+  /* ================= PAGAMENTOS ================= */
+  var NOMEPG = { pendente: 'Gerado (não pago)', aguardando: 'Casal disse que pagou', pago: 'Pago', cancelado: 'Cancelado', estornado: 'Estornado' };
+  function abaPagamentos() {
+    var mn = casca('Pagamentos', '<div class="card">' + chips([['abertos', 'Em aberto'], ['aguardando', 'Disseram que pagaram'], ['pago', 'Pagos'], ['cancelado', 'Cancelados/estornados'], ['todos', 'Todos']], S.filtroPag, 'f') +
+      '<input id="bq" placeholder="Buscar casal ou código do pedido"></div><div id="lst">' + carreg + '</div>');
+    U.$$('[data-f]', mn).forEach(function (b) { b.onclick = function () { S.filtroPag = b.dataset.f; abaPagamentos(); }; });
+    var q = sb.from('fl_payments').select('*').order('created_at', { ascending: false }).limit(300);
+    if (S.filtroPag === 'abertos') q = q.in('status', ['pendente', 'aguardando']);
+    else if (S.filtroPag === 'cancelado') q = q.in('status', ['cancelado', 'estornado']);
+    else if (S.filtroPag !== 'todos') q = q.eq('status', S.filtroPag);
+    q.then(function (r) {
+      if (r.error) throw r.error;
+      var todos = r.data || [];
+      var desenhar = function () {
+        var b = (U.$('#bq').value || '').trim().toLowerCase();
+        var l = todos.filter(function (p) { return !b || (p.apelido || '').toLowerCase().indexOf(b) >= 0 || (p.txid || '').toLowerCase().indexOf(b) >= 0; });
+        U.$('#lst').innerHTML = l.length ? '<div class="lista2">' + l.map(function (p) {
+          var tg = { pendente: 'g', aguardando: 'w', pago: 'ok', cancelado: 'g', estornado: 'e' }[p.status];
+          return '<div class="card"><div class="between"><b>' + U.esc(p.apelido || 'casal excluído') + '</b><span class="tag ' + tg + '">' + NOMEPG[p.status] + '</span></div>' +
+            '<div>' + U.esc(p.plano_nome) + ' · <b>' + U.money(p.valor) + '</b> · ' + p.dias + ' dias</div><div class="mu sm">Pedido ' + U.esc(p.txid) + ' · PIX manual</div>' +
+            '<div class="mu sm">Criado ' + U.dataHora(p.created_at) + (p.informado_em ? ' · avisou pagamento ' + U.dataHora(p.informado_em) : '') + (p.pago_em ? ' · pago ' + U.dataHora(p.pago_em) : '') + '</div>' + (p.obs ? '<div class="mu sm">' + U.esc(p.obs) + '</div>' : '') +
+            '<div class="wrap" style="margin-top:8px">' + (p.status === 'pendente' || p.status === 'aguardando' ? '<button class="s p" data-ok="' + p.id + '">✓ Confirmar pagamento</button><button class="s" data-cn="' + p.id + '">Cancelar</button>' : '') +
+            (p.status === 'pago' ? '<button class="s r" data-es="' + p.id + '">Estornar</button>' : '') + '</div></div>';
+        }).join('') + '</div>' : '<div class="vazio">Nenhum pagamento.</div>';
+        var pg = function (id) { return todos.filter(function (x) { return x.id === id; })[0]; };
+        U.$$('[data-ok]').forEach(function (bt) { bt.onclick = function () { var p = pg(bt.dataset.ok); dlg('Confirmar ' + U.money(p.valor) + ' de ' + (p.apelido || '') + '?\n\nConfira no seu banco se o PIX (pedido ' + p.txid + ') caiu. O Premium de ' + p.dias + ' dias é liberado na hora.', 'Confirmar e liberar').then(function (ok) { if (ok) sb.rpc('fl_confirm_payment', { p_id: p.id }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Pago! Premium liberado.'); abaPagamentos(); }); }); }; });
+        U.$$('[data-cn]').forEach(function (bt) { bt.onclick = function () { dlg('Cancelar este pedido?', 'Cancelar pedido', true, 'Voltar').then(function (ok) { if (ok) sb.rpc('fl_cancel_payment', { p_id: bt.dataset.cn, p_estornar: false }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); abaPagamentos(); }); }); }; });
+        U.$$('[data-es]').forEach(function (bt) { bt.onclick = function () { var p = pg(bt.dataset.es); dlg('Marcar como estornado? Os ' + p.dias + ' dias de Premium deste pagamento são retirados. (A devolução do dinheiro você faz no seu banco.)', 'Estornar', true, 'Voltar').then(function (ok) { if (ok) sb.rpc('fl_cancel_payment', { p_id: p.id, p_estornar: true }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); abaPagamentos(); }); }); }; });
+      };
+      U.$('#bq').oninput = desenhar; desenhar();
+    }).catch(falha(U.$('#lst')));
+  }
+
+  /* ================= PLANOS ================= */
+  function abaPlanos() {
+    var mn = casca('Planos', carreg);
+    sb.from('fl_plans').select('*').order('ordem').then(function (r) {
+      if (r.error) throw r.error;
+      var l = r.data || [];
+      mn.innerHTML = '<div class="banner i">Os casais veem só os planos ativos. Alterar preço não muda pedidos já gerados.</div>' + l.map(function (p) {
+        return '<div class="card" data-p="' + U.esc(p.id) + '"><div class="row"><div><label>Nome</label><input class="pn" value="' + U.esc(p.nome) + '"></div><div style="flex:0 0 90px"><label>Dias</label><input class="pd" type="number" value="' + p.dias + '"></div><div style="flex:0 0 110px"><label>Preço R$</label><input class="pp" inputmode="decimal" value="' + Number(p.preco).toFixed(2).replace('.', ',') + '"></div></div>' +
+          '<div class="between" style="margin-top:10px"><label style="display:flex;margin:0;color:var(--tx)"><input type="checkbox" class="pa"' + (p.ativo ? ' checked' : '') + '>Ativo</label><div class="row" style="flex:0 0 auto"><button class="s r" data-del>Excluir</button><button class="s p" data-sv>Salvar</button></div></div></div>';
+      }).join('') + '<button class="b b2" id="pnv">➕ Novo plano</button>';
+      U.$$('[data-p]', mn).forEach(function (el) {
+        var id = el.dataset.p;
+        U.$('[data-sv]', el).onclick = function () {
+          var d = { nome: U.$('.pn', el).value.trim(), dias: parseInt(U.$('.pd', el).value, 10), preco: parseFloat(U.$('.pp', el).value.replace(/\./g, '').replace(',', '.')), ativo: U.$('.pa', el).checked };
+          if (!d.nome || !(d.dias > 0) || !(d.preco > 0)) return aviso('Preencha nome, dias e preço.');
+          sb.from('fl_plans').update(d).eq('id', id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Plano salvo.'); abaPlanos(); });
+        };
+        U.$('[data-del]', el).onclick = function () { dlg('Excluir este plano? (Para só esconder, desmarque "Ativo".)', 'Excluir', true).then(function (ok) { if (ok) sb.from('fl_plans').delete().eq('id', id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); abaPlanos(); }); }); };
+      });
+      U.$('#pnv').onclick = function () {
+        perguntar('Novo plano', [{ id: 'n', rotulo: 'Nome (ex.: Semestral)' }, { id: 'd', rotulo: 'Dias', tipo: 'number' }, { id: 'p', rotulo: 'Preço R$ (ex.: 35,90)' }], 'Criar').then(function (v) {
+          if (!v) return; var d = { id: 'p' + Date.now().toString(36), nome: v.n.trim(), dias: parseInt(v.d, 10), preco: parseFloat(v.p.replace(/\./g, '').replace(',', '.')), ativo: true, ordem: l.length + 1 };
+          if (!d.nome || !(d.dias > 0) || !(d.preco > 0)) return aviso('Preencha nome, dias e preço.');
+          sb.from('fl_plans').insert(d).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); abaPlanos(); });
+        });
+      };
+    }).catch(falha(mn));
+  }
+
+  /* ================= AJUSTES ================= */
+  function abaAjustes() {
+    var mn = casca('Ajustes', carreg);
+    sb.from('fl_settings').select('*').eq('id', 1).single().then(function (r) {
+      if (r.error) throw r.error;
+      var c = r.data;
+      mn.innerHTML = '<div class="lista2"><div class="card"><h3>💠 Sua chave PIX (recebimento)</h3><p class="mu sm">Usada para gerar o PIX copia e cola dos planos. Você confirma cada pagamento em Pagamentos.</p>' +
+        '<label>Tipo da chave</label><select id="pt">' + Object.keys(Pix.TIPOS).map(function (k) { return '<option value="' + k + '"' + (c.pix_tipo === k ? ' selected' : '') + '>' + Pix.TIPOS[k] + '</option>'; }).join('') + '</select>' +
+        '<label>Chave PIX</label><input id="pk" value="' + U.esc(c.pix_chave || '') + '"><label>Nome do recebedor (como no banco)</label><input id="pn" maxlength="25" value="' + U.esc(c.pix_nome || '') + '"><label>Cidade</label><input id="pc" maxlength="15" value="' + U.esc(c.pix_cidade || '') + '">' +
+        '<button class="b" id="psv">Salvar PIX</button><button class="b b2" id="pts">Gerar PIX de teste (R$ 1,00)</button></div>' +
+        '<div class="card"><h3>✅ Aprovação de novos casais</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="aa"' + (c.auto_aprovar ? ' checked' : '') + '>Aprovar automaticamente quem passar na verificação facial</label><p class="mu sm">Desligado (ou se o rosto não passar): o casal fica "pendente" até você aprovar em Casais.</p></div>' +
+        '<div class="card"><h3>🔴 Lives</h3><label>Máximo de espectadores por live</label><div class="row"><input id="lm" type="number" min="1" max="20" value="' + (c.live_max || 6) + '"><button class="s p" id="lms" style="flex:0 0 auto">Salvar</button></div><p class="mu sm">Sem servidor pago, cada espectador recebe o vídeo direto do celular de quem transmite. Acima de 5–8 a live fica travando em celular/4G.</p></div>' +
+        '<div class="card"><h3>🔐 Sua conta</h3><p class="mu">' + U.esc(S.user.email) + '</p><button class="b b2" id="ts">Trocar senha</button><button class="b b3" id="sa">Sair</button></div></div>';
+      U.$('#psv').onclick = function () {
+        var t = U.$('#pt').value, k, n = U.$('#pn').value.trim(), ci = U.$('#pc').value.trim();
+        try { k = Pix.chave(t, U.$('#pk').value); } catch (e) { return aviso(e.message); }
+        if (!n || !ci) return aviso('Preencha o nome do recebedor e a cidade.');
+        sb.from('fl_settings').update({ pix_tipo: t, pix_chave: k, pix_nome: n, pix_cidade: ci, updated_at: new Date().toISOString() }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('PIX salvo.'); abaAjustes(); });
+      };
+      U.$('#pts').onclick = function () {
+        var cfg = { tipo: U.$('#pt').value, chave: U.$('#pk').value, nome: U.$('#pn').value, cidade: U.$('#pc').value }, cc;
+        try { cc = Pix.copiaECola(cfg, 1, 'TESTE' + Date.now().toString(36).toUpperCase()); } catch (e) { return aviso(e.message); }
+        var q = qrcode(0, 'M'); q.addData(cc); q.make();
+        var m = modal('<p class="mu sm">Pague R$ 1,00 com o app do banco para conferir que cai na sua conta.</p><div class="qr"><img src="' + q.createDataURL(6, 2) + '"></div><div class="cc-txt">' + U.esc(cc) + '</div><button class="b" id="cp">📋 Copiar</button>', { titulo: 'PIX de teste' });
+        U.$('#cp', m.el).onclick = function () { copiar(cc); };
+      };
+      U.$('#aa').onchange = function () { sb.from('fl_settings').update({ auto_aprovar: U.$('#aa').checked }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Salvo.'); }); };
+      U.$('#lms').onclick = function () { var v = parseInt(U.$('#lm').value, 10); if (!(v >= 1 && v <= 20)) return aviso('Use de 1 a 20.'); sb.from('fl_settings').update({ live_max: v }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Salvo.'); }); };
+      U.$('#ts').onclick = novaSenha;
+      U.$('#sa').onclick = function () { dlg('Sair do painel?', 'Sair').then(function (ok) { if (ok) sb.auth.signOut().finally(telaAcesso); }); };
+    }).catch(falha(mn));
+  }
+  function novaSenha() {
+    perguntar('Criar nova senha', [{ id: 'a', rotulo: 'Nova senha (mínimo 8)', tipo: 'password' }, { id: 'b', rotulo: 'Repetir nova senha', tipo: 'password' }], 'Salvar').then(function (v) {
+      if (!v) return; if (v.a.length < 8) return aviso('Use pelo menos 8 caracteres.').then(novaSenha); if (v.a !== v.b) return aviso('As senhas não conferem.').then(novaSenha);
+      sb.auth.updateUser({ password: v.a }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Senha salva.'); entrarPainel(); });
+    });
+  }
+
+  window.FL_ADMIN = { S: S };
+  sb.auth.onAuthStateChange(function (ev) { if (ev === 'PASSWORD_RECOVERY') setTimeout(novaSenha, 300); });
+  sb.auth.getSession().then(function (r) { if (r.data && r.data.session) entrarPainel(); else telaAcesso(); }).catch(telaAcesso);
+})();

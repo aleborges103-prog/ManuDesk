@@ -1,0 +1,857 @@
+/* FireLove — app dos casais (APK Android e versão web/iPhone). */
+(function () {
+  var sb = FL.init('app');
+  var S = { user: null, me: null, cfg: null, tab: 'feed', pilha: [], filtro: { cidade: '', uf: '' }, naoLidas: 0, canal: null, poll: null, chatCom: null, feedLim: 20 };
+  var root = document.createElement('div'); root.id = 'root'; document.body.appendChild(root);
+  var app = function (h) { root.innerHTML = h; };
+  var LOGO = '<img src="icon-192.png" alt="" class="logo-img">';
+
+  function termosHTML() {
+    return '<div class="termos">' +
+      '<h4>1. Só para maiores de 18 anos</h4><p>O FireLove é um espaço para casais adultos. As duas pessoas do casal precisam ter 18 anos ou mais. Perfis com sinais de menores de idade são excluídos.</p>' +
+      '<h4>2. Consentimento e respeito</h4><p>O perfil é do casal: os dois concordam em participar. Respeite os limites dos outros casais. "Não" encerra a conversa. Assédio, ofensa e pressão levam a banimento.</p>' +
+      '<h4>3. Fotos, vídeos e lives</h4><p>Proibido nudez ou conteúdo sexual explícito no perfil, nas postagens e nas lives. Use só fotos e vídeos de vocês. Não publique imagens de outras pessoas sem autorização.</p>' +
+      '<h4>4. Proibido números e contatos</h4><p>Não é permitido escrever números (telefone, WhatsApp, valores, códigos) em textos, comentários, bio, conversas, nem em fotos e vídeos — nem por extenso, separados por símbolos ou em emoji. O FireLove bloqueia automaticamente e registra as tentativas.</p>' +
+      '<h4>5. Prints e gravações de tela</h4><p>É proibido tirar print ou gravar a tela. No app Android a tela fica preta e a tentativa é registrada; repetir pode levar ao banimento. No iPhone/navegador não é possível bloquear, mas a regra vale igual e vazamentos levam ao banimento.</p>' +
+      '<h4>6. Verificação facial e privacidade (LGPD)</h4><p>No cadastro fazemos uma selfie ao vivo comparada com as fotos do perfil, tudo no seu aparelho. A selfie e os dados do rosto NÃO são enviados nem guardados: guardamos só "verificado sim/não" e a data. Suas fotos ficam privadas e só são vistas por casais aprovados e logados. Conversas só são lidas pelos dois casais da conversa.</p>' +
+      '<h4>7. Planos</h4><p>Free: postar fotos, comentar, curtir todo mundo e seguir. Premium: tudo do Free + postar vídeos, conversar no privado com qualquer casal, ver quem curtiu e quem segue vocês, transmitir e assistir lives, estrela dourada ★. Pagamento por PIX; o Premium vale pelo período do plano, a contar da confirmação.</p>' +
+      '<h4>8. Banimento</h4><p>Contas banidas não podem entrar de novo, e o e-mail banido não pode criar nova conta.</p>' +
+      '<h4>9. Excluir a conta</h4><p>A qualquer momento em Perfil → "Excluir minha conta". Perfil, fotos, vídeos, postagens, curtidas e conversas são apagados.</p></div>';
+  }
+  function verTermos() { modal(termosHTML() + '<button class="b" data-fechar>Entendi</button>', { titulo: 'Termos de uso e privacidade' }); }
+
+  /* ================= LOGIN / CADASTRO ================= */
+  function telaLogin() {
+    document.body.classList.remove('comtabs'); window.FL_TELA = 'login';
+    app('<div class="hero"><div class="logo">' + LOGO + '<h1>FireLove</h1><p>Casais que se encontram</p></div>' +
+      '<div class="card"><label>E-mail</label><input id="le" type="email" autocomplete="username"><label>Senha</label><input id="ls" type="password" autocomplete="current-password">' +
+      '<button class="b" id="lent">Entrar</button><button class="b b2" id="lcad">Criar conta do casal</button></div>' +
+      '<button class="lnk cl" id="lter">Termos de uso e privacidade</button><p class="mu sm" style="color:#fff;opacity:.85;text-align:center">Somente para maiores de 18 anos. Esqueceu a senha? Fale com a administração do FireLove.</p>' +
+      (IOS && !navigator.standalone ? '<p class="mu sm dica-ios">📲 No iPhone: toque em Compartilhar › <b>Adicionar à Tela de Início</b> para usar como app.</p>' : '') + '</div>');
+    U.$('#lent').onclick = function () {
+      var e = U.$('#le').value.trim(), s = U.$('#ls').value;
+      if (!e || !s) return toast('Digite e-mail e senha.');
+      carregando(true, 'Entrando...');
+      sb.auth.signInWithPassword({ email: e, password: s }).then(function (r) {
+        carregando(false); if (r.error) return aviso(FL.erro(r.error)); iniciar();
+      }).catch(function (x) { carregando(false); aviso(FL.erro(x)); });
+    };
+    U.$('#ls').onkeydown = function (ev) { if (ev.key === 'Enter') U.$('#lent').click(); };
+    U.$('#lcad').onclick = function () { telaCadastro(); };
+    U.$('#lter').onclick = verTermos;
+    window.voltarTela = function () { return false; };
+  }
+
+  function formCasal(c, novo) {
+    c = c || {};
+    var ch = function (lista, sel, nome) { return '<div class="wrap" data-grupo="' + nome + '">' + lista.map(function (d) { return '<button type="button" class="chip' + ((sel || []).indexOf(d) >= 0 ? ' on' : '') + '" data-v="' + U.esc(d) + '">' + U.esc(d) + '</button>'; }).join('') + '</div>'; };
+    return (novo ? '<label>E-mail do casal</label><input id="f_email" type="email" autocomplete="username"><label>Senha (mínimo 6 caracteres)</label><input id="f_senha" type="password" autocomplete="new-password">' : '') +
+      '<label>Nome do perfil (como vocês aparecem)</label><input id="f_apelido" maxlength="40" placeholder="Ex.: Casal Sol e Lua" value="' + U.esc(c.apelido) + '">' +
+      '<div class="row"><div><label>Nome/apelido 1</label><input id="f_n1" maxlength="40" value="' + U.esc(c.nome1) + '"></div><div style="flex:0 0 90px"><label>Idade</label><input id="f_i1" type="number" min="18" max="110" inputmode="numeric" value="' + U.esc(c.idade1) + '"></div></div>' +
+      '<div class="row"><div><label>Nome/apelido 2</label><input id="f_n2" maxlength="40" value="' + U.esc(c.nome2) + '"></div><div style="flex:0 0 90px"><label>Idade</label><input id="f_i2" type="number" min="18" max="110" inputmode="numeric" value="' + U.esc(c.idade2) + '"></div></div>' +
+      '<div class="row"><div><label>Cidade</label><input id="f_cid" maxlength="60" value="' + U.esc(c.cidade) + '"></div><div style="flex:0 0 96px"><label>UF</label><select id="f_uf"><option value=""></option>' + UFS.map(function (u) { return '<option' + (c.uf === u ? ' selected' : '') + '>' + u + '</option>'; }).join('') + '</select></div></div>' +
+      '<label>Sobre vocês</label><textarea id="f_bio" maxlength="1500" placeholder="Contem um pouco sobre o casal (sem números ou contatos)">' + U.esc(c.bio) + '</textarea>' +
+      '<label>Desejos (toque para escolher)</label>' + ch(FL.DESEJOS, c.desejos, 'desejos') +
+      '<label>Outros desejos (texto livre)</label><textarea id="f_dtxt" maxlength="800">' + U.esc(c.desejos_txt) + '</textarea>' +
+      '<label>O que vocês procuram</label>' + ch(FL.PROCURA, c.procurando, 'procurando') +
+      '<label>Fotos do casal (1 a 6, rosto visível, sem nudez e sem números escritos)</label><div class="miniat" id="f_fotos"></div>' +
+      '<div class="row" style="margin-top:8px"><button type="button" class="s" id="f_cam">📷 Tirar foto</button><button type="button" class="s" id="f_gal">🖼️ Galeria</button></div>';
+  }
+  /* Confere foto: OCR anti-números. Resolve true se pode usar. */
+  function fotoLimpa(blob, onde) {
+    carregando(true, 'Verificando a foto (números escritos são proibidos)...');
+    return FL.imagemTemNumero(blob).then(function (tem) {
+      carregando(false);
+      if (tem) {
+        sb.rpc('fl_log_hit', { p_onde: 'foto-' + onde, p_trecho: '[imagem com números]' }).then(function () {});
+        aviso('Encontramos números escritos nesta imagem. Fotos com números, telefones ou contatos não são permitidas. Escolha outra foto.', '🚫 Foto recusada');
+        return false;
+      }
+      return true;
+    }, function (e) { carregando(false); aviso('Não consegui verificar a imagem agora (' + FL.erro(e) + '). Tente de novo.'); return false; });
+  }
+  function ligarForm(el, fotosAtuais) {
+    U.$$('.chip', el).forEach(function (b) { b.onclick = function () { b.classList.toggle('on'); }; });
+    var st = { atuais: (fotosAtuais || []).slice(), removidas: [], novas: [] };
+    function desenhar() {
+      var h = st.atuais.map(function (p, i) { return '<div class="m"><img data-foto="' + U.esc(p) + '"><button data-ra="' + i + '">✕</button></div>'; }).join('') +
+        st.novas.map(function (n, i) { return '<div class="m"><img src="' + n.url + '"><button data-rn="' + i + '">✕</button></div>'; }).join('');
+      U.$('#f_fotos', el).innerHTML = h || '<span class="mu sm">Nenhuma foto ainda.</span>';
+      FL.preencher(U.$('#f_fotos', el));
+      U.$$('[data-ra]', el).forEach(function (b) { b.onclick = function () { st.removidas.push(st.atuais.splice(+b.dataset.ra, 1)[0]); desenhar(); }; });
+      U.$$('[data-rn]', el).forEach(function (b) { b.onclick = function () { st.novas.splice(+b.dataset.rn, 1); desenhar(); }; });
+    }
+    function addBlobs(blobs) {
+      var vagas = 6 - st.atuais.length - st.novas.length;
+      if (blobs.length > vagas) toast('Máximo de 6 fotos.');
+      blobs = blobs.slice(0, Math.max(0, vagas));
+      var p = Promise.resolve();
+      blobs.forEach(function (b) { p = p.then(function () { return fotoLimpa(b, 'perfil').then(function (ok) { if (ok) st.novas.push({ blob: b, url: URL.createObjectURL(b) }); }); }); });
+      return p.then(desenhar);
+    }
+    U.$('#f_cam', el).onclick = function () { FL.tirarFoto(false).then(function (b) { if (b) addBlobs([b]); }); };
+    U.$('#f_gal', el).onclick = function () {
+      escolherFoto(false, true).then(function (fs) { return Promise.all(fs.slice(0, 6).map(function (f) { return FL.reduzir(f); })); }).then(addBlobs).catch(function (e) { aviso(FL.erro(e)); });
+    };
+    desenhar();
+    return st;
+  }
+  function lerForm(el) {
+    var g = function (id) { return (U.$('#' + id, el) || {}).value || ''; };
+    var chips = function (n) { return U.$$('[data-grupo="' + n + '"] .chip.on', el).map(function (b) { return b.dataset.v; }); };
+    var d = {
+      apelido: g('f_apelido').trim(), nome1: g('f_n1').trim(), idade1: parseInt(g('f_i1'), 10), nome2: g('f_n2').trim(), idade2: parseInt(g('f_i2'), 10),
+      cidade: g('f_cid').trim(), uf: g('f_uf'), bio: g('f_bio').trim(), desejos: chips('desejos'), desejos_txt: g('f_dtxt').trim(), procurando: chips('procurando')
+    };
+    if (d.apelido.length < 2) throw new Error('Digite o nome do perfil.');
+    if (!d.nome1 || !d.nome2) throw new Error('Digite o nome ou apelido dos dois.');
+    if (!FL.idadeOk(d.idade1) || !FL.idadeOk(d.idade2)) throw new Error('Os dois precisam ter 18 anos ou mais.');
+    if (!d.cidade || !d.uf) throw new Error('Informe cidade e UF.');
+    var txt = [d.apelido, d.nome1, d.nome2, d.cidade, d.bio, d.desejos_txt].join(' \n ');
+    if (Filtro.temNumero(txt)) { sb.rpc('fl_log_hit', { p_onde: 'perfil', p_trecho: txt.slice(0, 300) }).then(function () {}); throw new Error(Filtro.MSG); }
+    return d;
+  }
+  function salvarFotos(dono, st) {
+    return Promise.all(st.novas.map(function (n) { return FL.enviarFoto('perfil', dono, n.blob); })).then(function (novos) {
+      return FL.apagarArquivos(st.removidas).then(function () { return st.atuais.concat(novos); });
+    });
+  }
+  /* Verificação facial: blobs das fotos do perfil -> selfie ao vivo. Resolve {ok, manual} */
+  function verificarRosto(blobs) {
+    carregando(true, 'Preparando a verificação facial...');
+    return FL.faceDescritores(blobs).then(function (descs) {
+      carregando(false);
+      if (!descs.length) { aviso('Não encontramos rosto nas fotos do perfil. Use pelo menos uma foto com o rosto bem visível.', 'Verificação facial'); return { ok: false, semRosto: true }; }
+      var tentativa = function (n) {
+        return FL.faceSelfie(descs).then(function (r) {
+          if (r.ok) { toast('Rosto verificado ✓'); return { ok: true }; }
+          if (r.motivo === 'cancelado' || r.motivo === 'camera') return dlg('Verificação não concluída. Vocês podem tentar de novo ou enviar o perfil para análise manual da administração (pode demorar).', 'Tentar de novo', false, 'Análise manual').then(function (de) { return de ? tentativa(n + 1) : { ok: false, manual: true }; });
+          var txt = r.motivo === 'diferente' ? 'O rosto da selfie não parece com as fotos do perfil.' : 'Não consegui concluir a verificação.';
+          if (n >= 3) return aviso(txt + ' O perfil vai para análise manual.').then(function () { return { ok: false, manual: true }; });
+          return dlg(txt + ' Tente de novo com boa luz, sem óculos escuros, olhando para a câmera.', 'Tentar de novo', false, 'Análise manual').then(function (de) { return de ? tentativa(n + 1) : { ok: false, manual: true }; });
+        });
+      };
+      return tentativa(1);
+    }).catch(function (e) { carregando(false); aviso('A verificação facial não carregou neste aparelho (' + FL.erro(e) + '). O perfil vai para análise manual.'); return { ok: false, manual: true }; });
+  }
+
+  function telaCadastro() {
+    document.body.classList.remove('comtabs'); window.FL_TELA = 'cadastro';
+    app('<header><button id="cv">‹ Voltar</button><h1>Criar conta do casal</h1></header><main><div class="card" id="cf">' + formCasal({}, true) +
+      '<label style="display:flex;align-items:flex-start;gap:4px;color:var(--tx);margin-top:16px"><input type="checkbox" id="f_18"><span>Somos maiores de 18 anos e concordamos com os <a href="#" id="f_ter">termos</a>.</span></label>' +
+      '<p class="mu sm">Ao continuar, faremos uma <b>selfie ao vivo</b> para conferir que vocês são as pessoas das fotos (nada é guardado).</p>' +
+      '<button class="b" id="f_ok">Continuar para a verificação facial</button></div></main>');
+    var el = U.$('#cf'), st = ligarForm(el, []);
+    U.$('#f_ter').onclick = function (e) { e.preventDefault(); verTermos(); };
+    U.$('#cv').onclick = telaLogin;
+    window.voltarTela = function () { telaLogin(); return true; };
+    U.$('#f_ok').onclick = function () {
+      var d, email = U.$('#f_email').value.trim().toLowerCase(), senha = U.$('#f_senha').value;
+      try { d = lerForm(el); } catch (e) { return aviso(e.message); }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return aviso('Digite um e-mail válido.');
+      if (senha.length < 6) return aviso('A senha precisa ter pelo menos 6 caracteres.');
+      if (!st.novas.length) return aviso('Adicionem pelo menos uma foto do casal com o rosto visível.');
+      if (!U.$('#f_18').checked) return aviso('Para continuar, confirmem que são maiores de 18 anos e concordam com os termos.');
+      carregando(true, 'Conferindo...');
+      sb.rpc('fl_email_banido', { p_email: email }).then(function (r) {
+        carregando(false);
+        if (r.data === true) throw new Error('FL_EMAIL_BANIDO');
+        return verificarRosto(st.novas.map(function (n) { return n.blob; }));
+      }).then(function (fc) {
+        if (!fc.ok && !fc.manual) return;
+        carregando(true, 'Criando a conta...');
+        return sb.auth.signUp({ email: email, password: senha }).then(function (r) {
+          if (r.error) throw r.error;
+          if (!r.data.session) throw new Error('Conta criada. Confirme pelo e-mail e depois entre.');
+          var uid = r.data.user.id; d.id = uid;
+          return sb.from('fl_profiles').insert(d).then(function (x) { if (x.error) throw x.error; return salvarFotos(uid, st); })
+            .then(function (fotos) { return sb.from('fl_profiles').update({ fotos: fotos }).eq('id', uid); })
+            .then(function () { return sb.rpc('fl_set_face_check', { p_ok: !!fc.ok }); });
+        }).then(function () { carregando(false); toast('Conta criada!'); iniciar(); });
+      }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+    };
+  }
+
+  /* ================= INÍCIO ================= */
+  function carregarMe() {
+    return sb.from('fl_profiles').select('*').eq('id', S.user.id).maybeSingle().then(function (r) { if (r.error) throw r.error; S.me = r.data; return r.data; });
+  }
+  function iniciar() {
+    carregando(true, 'Carregando...');
+    sb.auth.getSession().then(function (r) {
+      var ses = r.data && r.data.session;
+      if (!ses) { carregando(false); return telaLogin(); }
+      S.user = ses.user; sb._uid = ses.user.id;
+      return Promise.all([carregarMe(), sb.from('fl_settings').select('*').eq('id', 1).maybeSingle()]).then(function (rs) {
+        S.cfg = rs[1].data || {};
+        carregando(false);
+        if (!S.me) return telaCompletar();
+        if (S.me.status === 'bloqueado') return telaBloqueado();
+        ouvirMensagens();
+        abrirAba(S.tab || 'feed');
+        avisoCapturaWeb();
+      });
+    }).catch(function (e) { carregando(false); app('<main><div class="card"><p>' + U.esc(FL.erro(e)) + '</p><button class="b" id="rt">Tentar de novo</button><button class="b b2" id="sa">Sair</button></div></main>'); U.$('#rt').onclick = iniciar; U.$('#sa').onclick = sair; });
+  }
+  /* iPhone/navegador não bloqueiam print: avisa uma vez por sessão */
+  function avisoCapturaWeb() {
+    if (NATIVE || SafeSS.getItem('fl-aviso-print')) return;
+    SafeSS.setItem('fl-aviso-print', '1');
+    aviso('Prints e gravações de tela são proibidos no FireLove. Neste aparelho não conseguimos bloquear a captura, mas vazar fotos ou conversas leva ao BANIMENTO da conta e do e-mail.', '⚠️ Aviso importante');
+  }
+  function telaCompletar() {
+    app('<header><h1>Complete o perfil</h1><button id="sa">Sair</button></header><main><div class="card" id="cf"><p class="mu">Falta o perfil do casal para esta conta.</p>' + formCasal({}, false) +
+      '<label style="display:flex;gap:4px;color:var(--tx);margin-top:16px"><input type="checkbox" id="f_18"><span>Somos maiores de 18 anos e concordamos com os <a href="#" id="f_ter">termos</a>.</span></label><button class="b" id="f_ok">Continuar para a verificação facial</button></div></main>');
+    var el = U.$('#cf'), st = ligarForm(el, []);
+    U.$('#sa').onclick = sair; U.$('#f_ter').onclick = function (e) { e.preventDefault(); verTermos(); };
+    U.$('#f_ok').onclick = function () {
+      var d; try { d = lerForm(el); } catch (e) { return aviso(e.message); }
+      if (!st.novas.length) return aviso('Adicionem pelo menos uma foto do casal com o rosto visível.');
+      if (!U.$('#f_18').checked) return aviso('Confirmem que são maiores de 18 anos e concordam com os termos.');
+      verificarRosto(st.novas.map(function (n) { return n.blob; })).then(function (fc) {
+        if (!fc.ok && !fc.manual) return;
+        d.id = S.user.id; carregando(true, 'Salvando...');
+        return sb.from('fl_profiles').insert(d).then(function (x) { if (x.error) throw x.error; return salvarFotos(d.id, st); })
+          .then(function (f) { return sb.from('fl_profiles').update({ fotos: f }).eq('id', d.id); })
+          .then(function () { return sb.rpc('fl_set_face_check', { p_ok: !!fc.ok }); })
+          .then(function () { carregando(false); iniciar(); });
+      }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+    };
+  }
+  /* Refazer verificação facial com as fotos já salvas */
+  function refazerFace() {
+    if (!S.me.fotos.length) return aviso('Adicionem uma foto com o rosto visível em Editar perfil.');
+    carregando(true, 'Baixando suas fotos...');
+    FL.urls(S.me.fotos).then(function (m) {
+      return Promise.all(S.me.fotos.map(function (p) { return m[p] ? fetch(m[p]).then(function (r) { return r.blob(); }).catch(function () { return null; }) : null; }));
+    }).then(function (bs) {
+      carregando(false);
+      return verificarRosto(bs.filter(Boolean));
+    }).then(function (fc) {
+      if (!fc || (!fc.ok && !fc.manual)) return;
+      return sb.rpc('fl_set_face_check', { p_ok: !!fc.ok }).then(function () { return carregarMe(); }).then(function () {
+        aviso(fc.ok ? 'Rosto verificado! ' + (S.me.status === 'aprovado' ? 'Perfil aprovado. 🔥' : 'Aguardem a aprovação.') : 'Seu perfil foi para análise manual da administração.');
+        S.pilha = []; abrirAba(S.tab);
+      });
+    }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+  }
+  function telaBloqueado() {
+    app('<div class="hero"><div class="logo"><div class="ic">🔒</div><h1>Conta bloqueada</h1><p>Esta conta foi bloqueada/banida pela administração do FireLove.</p></div><div class="card"><button class="b" id="sa">Sair</button></div></div>');
+    U.$('#sa').onclick = sair;
+  }
+  function sair() {
+    pararChat(); if (S.canal) { try { sb.removeChannel(S.canal); } catch (e) {} S.canal = null; }
+    sb.auth.signOut().finally(function () { S.me = null; S.user = null; sb._uid = null; S.tab = 'feed'; telaLogin(); });
+  }
+
+  /* ================= ESTRUTURA COM ABAS ================= */
+  var ABAS = [['feed', '🔥', 'Feed'], ['explorar', '✨', 'Explorar'], ['curtidas', '❤️', 'Curtidas'], ['conversas', '💬', 'Conversas'], ['perfil', '👤', 'Perfil']];
+  function casca(titulo, corpo, opts) {
+    opts = opts || {};
+    document.body.classList.toggle('comtabs', !opts.semAbas);
+    var prem = FL.isPremium(S.me);
+    app('<header>' + (opts.voltar ? '<button id="hv">‹</button>' : '') + '<h1>' + U.esc(titulo) + '</h1>' +
+      (opts.semLive ? '' : '<button id="hl" class="live-btn" title="Lives">🔴 Live</button>') +
+      (opts.semPremium ? '' : '<button id="hp" class="' + (prem ? '' : 'ouro') + '">' + (prem ? '★' : '👑 Premium') + '</button>') + '</header>' +
+      '<main id="mn">' + (S.me && S.me.status === 'pendente' && !opts.semAviso ? bannerPendente() : '') + corpo + '</main>' +
+      (opts.semAbas ? '' : '<nav class="tabs">' + ABAS.map(function (a) { return '<button data-aba="' + a[0] + '" class="' + (S.tab === a[0] && !opts.voltar ? 'on' : '') + '"><b>' + a[1] + '</b>' + a[2] + (a[0] === 'conversas' && S.naoLidas ? '<span class="bd">' + S.naoLidas + '</span>' : '') + '</button>'; }).join('') + '</nav>'));
+    U.$$('[data-aba]').forEach(function (b) { b.onclick = function () { S.pilha = []; abrirAba(b.dataset.aba); }; });
+    if (U.$('#hp')) U.$('#hp').onclick = function () { telaPremium(); };
+    if (U.$('#hl')) U.$('#hl').onclick = function () { irPara(telaLives); };
+    if (U.$('#hv')) U.$('#hv').onclick = function () { window.voltar(); };
+    if (U.$('#bfc')) U.$('#bfc').onclick = refazerFace;
+    window.FL_TELA = titulo;
+    return U.$('#mn');
+  }
+  function bannerPendente() {
+    return S.me.face_ok ? '<div class="banner">⏳ Seu perfil está em análise. Enquanto isso, completem o perfil e postem; os outros casais aparecem depois da aprovação.</div>'
+      : '<div class="banner">⏳ Perfil em análise. ' + (S.me.face_checked_at ? 'A verificação facial não passou — ' : '') + 'Façam a verificação facial para aprovar na hora. <button class="s p" id="bfc">🙂 Verificar rosto</button></div>';
+  }
+  function irPara(fn) { S.pilha.push(S.atual); S.atual = fn; fn(); }
+  window.voltarTela = function () {
+    pararChat();
+    if (S.pilha.length) { S.atual = S.pilha.pop(); S.atual(); return true; }
+    if (S.tab !== 'feed' && S.me) { abrirAba('feed'); return true; }
+    return false;
+  };
+  function abrirAba(t) {
+    pararChat(); S.tab = t;
+    var f = { feed: abaFeed, explorar: abaExplorar, curtidas: abaCurtidas, conversas: abaConversas, perfil: abaPerfil }[t] || abaFeed;
+    S.atual = f; f();
+  }
+  function travado(acao) {
+    var txt = { chamar: 'Conversar no privado é exclusivo do Premium.', responder: 'Usar as conversas é exclusivo do Premium.', ver_curtidas: 'Ver quem curtiu vocês é exclusivo do Premium.', seguidores: 'Ver quem segue vocês é exclusivo do Premium.', video: 'Postar vídeos é exclusivo do Premium.', live: 'Lives (transmitir e assistir) são exclusivas do Premium.' }[acao];
+    if (S.me.status === 'pendente') return aviso('Seu perfil ainda está em análise. Assim que for aprovado, vocês poderão usar tudo.');
+    telaPremium(txt);
+  }
+  function nomes(c) { return U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2; }
+  function avatar(c, cls) { return c && c.fotos && c.fotos[0] ? '<img class="' + (cls || 'av') + '" data-foto="' + U.esc(c.fotos[0]) + '">' : '<div class="' + (cls || 'av') + ' semfoto"></div>'; }
+
+  /* ================= FEED ================= */
+  var SEL_POST = 'id,user_id,texto,midia,tipo,visibilidade,created_at,autor:fl_profiles!fl_posts_user_id_fkey(id,apelido,fotos,premium_until,status),fl_comments(count),fl_post_likes(count)';
+  function abaFeed() {
+    var mn = casca('FireLove', '<div class="card compor" id="cmp">' + avatar(S.me) + '<div class="falso">No que vocês estão pensando?</div><button class="s" id="cfo">📷</button></div><div id="fd"><div class="vazio"><span class="spin"></span></div></div>');
+    U.$('#cmp').onclick = function () { novaPostagem(); };
+    FL.preencher(U.$('#cmp'));
+    carregarFeed(U.$('#fd'), null);
+  }
+  /* lista de posts (feed geral ou de um casal) */
+  function carregarFeed(el, doCasal, lim) {
+    lim = lim || S.feedLim;
+    var q = sb.from('fl_posts').select(SEL_POST).order('created_at', { ascending: false }).limit(lim);
+    if (doCasal) q = q.eq('user_id', doCasal);
+    q.then(function (r) {
+      if (r.error) throw r.error;
+      var ps = (r.data || []).filter(function (p) { return p.autor; });
+      if (!ps.length) { el.innerHTML = '<div class="vazio">' + (doCasal ? 'Nenhuma postagem ainda.' : (S.me.status === 'aprovado' ? 'Nada no feed ainda. Seja o primeiro casal a postar! 🔥' : 'O feed aparece quando o perfil for aprovado. Vocês já podem postar.')) + '</div>'; return; }
+      return sb.from('fl_post_likes').select('post_id').eq('user_id', S.me.id).in('post_id', ps.map(function (p) { return p.id; })).then(function (rl) {
+        var curti = {}; (rl.data || []).forEach(function (x) { curti[x.post_id] = 1; });
+        el.innerHTML = ps.map(function (p) { return postCard(p, curti[p.id]); }).join('') + (ps.length >= lim ? '<button class="b b2" id="mais">Carregar mais</button>' : '');
+        FL.preencher(el);
+        ligarPosts(el, ps, curti, function () { carregarFeed(el, doCasal, lim); });
+        if (U.$('#mais', el)) U.$('#mais', el).onclick = function () { carregarFeed(el, doCasal, lim + 20); };
+      });
+    }).catch(function (e) { el.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
+  }
+  function postCard(p, euCurti) {
+    var a = p.autor, nc = (p.fl_comments[0] || {}).count || 0, nl = (p.fl_post_likes[0] || {}).count || 0;
+    var midia = !p.midia ? '' : p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>' : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">';
+    return '<div class="card post" data-p="' + p.id + '"><div class="ph" data-autor="' + a.id + '">' + avatar(a) + '<div class="t"><b>' + U.esc(a.apelido) + FL.estrela(a) + '</b><span class="mu sm">' + U.quando(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? (p.user_id === S.me.id ? '👥 Só quem eu sigo' : '👥 Restrito') : '🌎 Todos') + '</span></div>' +
+      '<button class="s menu" data-menu="' + p.id + '">⋯</button></div>' + (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') + midia +
+      '<div class="pacoes"><button data-like="' + p.id + '" class="' + (euCurti ? 'on' : '') + '">' + (euCurti ? '❤️' : '🤍') + ' <span>' + nl + '</span></button><button data-com="' + p.id + '">💬 <span>' + nc + '</span> comentário' + (nc === 1 ? '' : 's') + '</button></div><div class="coms" id="cm_' + p.id + '"></div></div>';
+  }
+  function ligarPosts(el, ps, curti, recarregar) {
+    var por = function (id) { return ps.filter(function (x) { return x.id === id; })[0]; };
+    U.$$('[data-autor]', el).forEach(function (d) { d.onclick = function (e) { if (e.target.closest('[data-menu]')) return; var id = d.dataset.autor; if (id === S.me.id) { S.pilha = []; abrirAba('perfil'); } else irPara(function () { verCasal(id); }); }; });
+    U.$$('[data-like]', el).forEach(function (b) {
+      b.onclick = function () {
+        var id = b.dataset.like, on = !!curti[id], sp = U.$('span', b);
+        if (S.me.status !== 'aprovado') return aviso('Curtir fica liberado quando o perfil for aprovado.');
+        var op = on ? sb.from('fl_post_likes').delete().eq('post_id', id).eq('user_id', S.me.id) : sb.from('fl_post_likes').insert({ post_id: id, user_id: S.me.id });
+        curti[id] = !on; b.classList.toggle('on', !on); b.firstChild.nodeValue = (!on ? '❤️' : '🤍') + ' '; sp.textContent = (+sp.textContent) + (on ? -1 : 1);
+        op.then(function (r) { if (r.error) { aviso(FL.erro(r.error)); recarregar(); } });
+      };
+    });
+    U.$$('[data-com]', el).forEach(function (b) { b.onclick = function () { var box = U.$('#cm_' + b.dataset.com, el); if (box.innerHTML) box.innerHTML = ''; else abrirComentarios(box, por(b.dataset.com), function (n) { U.$('span', b).textContent = n; }); }; });
+    U.$$('[data-menu]', el).forEach(function (b) {
+      b.onclick = function (ev) {
+        ev.stopPropagation();
+        var p = por(b.dataset.menu), meu = p.user_id === S.me.id;
+        var m = modal(meu ? '<button class="b b3" id="pm1">🗑️ Apagar postagem</button>' : '<button class="b b2" id="pm2">👤 Ver perfil</button><button class="b b3" id="pm3">⚠️ Denunciar postagem</button>', { titulo: 'Postagem' });
+        if (meu) U.$('#pm1', m.el).onclick = function () {
+          m.fechar(); dlg('Apagar esta postagem?', 'Apagar', true).then(function (ok) {
+            if (!ok) return;
+            sb.from('fl_posts').delete().eq('id', p.id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); FL.apagarArquivos([p.midia]); toast('Postagem apagada.'); recarregar(); });
+          });
+        };
+        else {
+          U.$('#pm2', m.el).onclick = function () { m.fechar(); irPara(function () { verCasal(p.user_id); }); };
+          U.$('#pm3', m.el).onclick = function () { m.fechar(); denunciar(p.autor, 'post', p.id); };
+        }
+      };
+    });
+  }
+  function abrirComentarios(box, p, atualizarN) {
+    box.innerHTML = '<span class="spin"></span>';
+    sb.from('fl_comments').select('id,user_id,texto,created_at,autor:fl_profiles!fl_comments_user_id_fkey(id,apelido,fotos,premium_until,status)').eq('post_id', p.id).order('created_at').limit(200).then(function (r) {
+      var l = (r.data || []).filter(function (c) { return c.autor; });
+      atualizarN(l.length);
+      box.innerHTML = l.map(function (c) {
+        var pode = c.user_id === S.me.id || p.user_id === S.me.id;
+        return '<div class="com">' + avatar(c.autor, 'av mini') + '<div class="cb"><b>' + U.esc(c.autor.apelido) + FL.estrela(c.autor) + '</b> ' + U.esc(c.texto) + '<div class="mu sm">' + U.quando(c.created_at) + (pode ? ' · <a href="#" data-dc="' + c.id + '">apagar</a>' : '') + '</div></div></div>';
+      }).join('') + (S.me.status === 'aprovado' ? '<div class="row cin"><input placeholder="Escreva um comentário…" maxlength="1000"><button class="s p">Enviar</button></div>' : '<p class="mu sm">Comentar fica liberado quando o perfil for aprovado.</p>');
+      FL.preencher(box);
+      U.$$('[data-dc]', box).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); sb.from('fl_comments').delete().eq('id', a.dataset.dc).then(function () { abrirComentarios(box, p, atualizarN); }); }; });
+      var inp = U.$('.cin input', box), bt = U.$('.cin button', box);
+      if (!inp) return;
+      var env = function () {
+        var t = inp.value.trim(); if (!t) return;
+        if (!FL.textoOk(t, 'comentario')) return;
+        bt.disabled = true;
+        sb.from('fl_comments').insert({ post_id: p.id, user_id: S.me.id, texto: t }).then(function (x) {
+          bt.disabled = false; if (x.error) return aviso(FL.erro(x.error)); abrirComentarios(box, p, atualizarN);
+        });
+      };
+      bt.onclick = env; inp.onkeydown = function (e) { if (e.key === 'Enter') env(); };
+    });
+  }
+  function novaPostagem() {
+    var midia = null, prem = FL.isPremium(S.me);
+    var m = modal('<textarea id="nt" maxlength="2000" placeholder="O que vocês querem contar? (sem números ou contatos)"></textarea><div id="nf" style="margin-top:8px"></div>' +
+      '<div class="row" style="margin-top:8px"><button class="s" id="n1">📷 Câmera</button><button class="s" id="n2">🖼️ Foto</button><button class="s" id="n3">🎬 Vídeo' + (prem ? '' : ' 🔒') + '</button></div>' +
+      '<label>Quem pode ver</label><div class="seg"><button class="on" data-vis="todos">🌎 Todos</button><button data-vis="seguidos">👥 Só quem eu sigo</button></div>' +
+      '<p class="mu sm">Sem nudez. Fotos e vídeos com números escritos são recusados automaticamente.</p><button class="b" id="np">Publicar</button>', { titulo: 'Nova postagem' });
+    var vis = 'todos';
+    U.$$('[data-vis]', m.el).forEach(function (b) { b.onclick = function () { vis = b.dataset.vis; U.$$('[data-vis]', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
+    var mostra = function () {
+      var nf = U.$('#nf', m.el);
+      if (!midia) { nf.innerHTML = ''; return; }
+      nf.innerHTML = '<div class="miniat"><div class="m">' + (midia.tipo === 'video' ? '<video src="' + midia.url + '" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>' : '<img src="' + midia.url + '">') + '<button id="nx">✕</button></div></div>';
+      U.$('#nx', m.el).onclick = function () { midia = null; mostra(); };
+    };
+    var setFoto = function (b) { if (!b) return; fotoLimpa(b, 'post').then(function (ok) { if (ok) { midia = { tipo: 'foto', blob: b, url: URL.createObjectURL(b) }; mostra(); } }); };
+    U.$('#n1', m.el).onclick = function () { FL.tirarFoto(false).then(setFoto); };
+    U.$('#n2', m.el).onclick = function () { escolherFoto(false).then(function (fs) { if (fs[0]) return FL.reduzir(fs[0]).then(setFoto); }).catch(function (e) { aviso(FL.erro(e)); }); };
+    U.$('#n3', m.el).onclick = function () {
+      if (!prem) { m.fechar(); return travado('video'); }
+      escolherFoto(false, false, true).then(function (fs) {
+        var f = fs[0]; if (!f) return;
+        if (!/^video\//.test(f.type) && !/\.(mp4|mov|m4v|webm)$/i.test(f.name)) return FL.reduzir(f).then(setFoto);
+        if (f.size > 50 * 1024 * 1024) return aviso('Vídeo grande demais (máximo 50 MB). Grave um vídeo mais curto.');
+        carregando(true, 'Lendo o vídeo...');
+        return FL.infoVideo(f).then(function (info) {
+          if (info.dur > 120) { carregando(false); return aviso('O vídeo pode ter no máximo 2 minutos.'); }
+          carregando(true, 'Verificando o vídeo (números escritos são proibidos)...');
+          return FL.videoTemNumero(info).then(function (tem) {
+            carregando(false);
+            if (tem) { sb.rpc('fl_log_hit', { p_onde: 'video-post', p_trecho: '[vídeo com números]' }).then(function () {}); return aviso('Encontramos números escritos neste vídeo. Vídeos com números/contatos não são permitidos.', '🚫 Vídeo recusado'); }
+            var ext = (f.name.match(/\.(mp4|mov|m4v|webm)$/i) || [0, 'mp4'])[1].toLowerCase(); if (ext === 'm4v') ext = 'mp4';
+            var tipo = ext === 'mov' ? 'video/quicktime' : ext === 'webm' ? 'video/webm' : 'video/mp4';
+            midia = { tipo: 'video', blob: f, url: info.url, ext: ext, ctype: tipo }; mostra();
+          });
+        });
+      }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+    };
+    U.$('#np', m.el).onclick = function () {
+      var t = U.$('#nt', m.el).value.trim(); if (!t && !midia) return toast('Escreva algo ou escolha uma foto.');
+      if (t && !FL.textoOk(t, 'post')) return;
+      carregando(true, midia && midia.tipo === 'video' ? 'Enviando o vídeo...' : 'Publicando...');
+      (midia ? FL.enviar('posts', S.me.id, midia.blob, midia.ext || 'jpg', midia.ctype || 'image/jpeg') : Promise.resolve(null)).then(function (p) {
+        return sb.from('fl_posts').insert({ user_id: S.me.id, texto: t || null, midia: p, tipo: midia ? midia.tipo : null, visibilidade: vis }).then(function (r) { if (r.error) { if (p) FL.apagarArquivos([p]); throw r.error; } });
+      }).then(function () { carregando(false); m.fechar(); toast('Publicado! 🔥'); S.pilha = []; abrirAba('feed'); }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+    };
+  }
+
+  /* ================= EXPLORAR ================= */
+  function abaExplorar() {
+    casca('Explorar', '<div class="card"><div class="row"><input id="fc" placeholder="Filtrar por cidade" value="' + U.esc(S.filtro.cidade) + '"><select id="fu" style="flex:0 0 90px"><option value="">UF</option>' + UFS.map(function (u) { return '<option' + (S.filtro.uf === u ? ' selected' : '') + '>' + u + '</option>'; }).join('') + '</select><button class="s p" id="fb" style="flex:0 0 auto">Buscar</button></div></div><div id="lst"><div class="vazio"><span class="spin"></span></div></div>');
+    U.$('#fb').onclick = function () { S.filtro = { cidade: U.$('#fc').value.trim(), uf: U.$('#fu').value }; abaExplorar(); };
+    U.$('#fc').onkeydown = function (e) { if (e.key === 'Enter') U.$('#fb').click(); };
+    if (S.me.status !== 'aprovado') { U.$('#lst').innerHTML = '<div class="vazio">Os casais aparecem aqui quando o perfil de vocês for aprovado. 🔥</div>'; return; }
+    var q = sb.from('fl_profiles').select('id,apelido,nome1,idade1,nome2,idade2,cidade,uf,desejos,fotos,premium_until,status').eq('status', 'aprovado').neq('id', S.me.id).order('created_at', { ascending: false }).limit(80);
+    if (S.filtro.cidade) q = q.ilike('cidade', '%' + S.filtro.cidade.replace(/[%_,()]/g, '') + '%');
+    if (S.filtro.uf) q = q.eq('uf', S.filtro.uf);
+    q.then(function (r) {
+      if (r.error) throw r.error;
+      var l = r.data || [];
+      U.$('#lst').innerHTML = l.length ? '<div class="grade">' + l.map(function (c) {
+        return '<div class="cc" data-id="' + c.id + '">' + (c.fotos && c.fotos[0] ? '<img class="ft" data-foto="' + U.esc(c.fotos[0]) + '">' : '<div class="ft semfoto"></div>') +
+          (FL.isPremium(c) ? '<span class="tag ouro pr">★</span>' : '') + '<div class="inf"><b>' + U.esc(c.apelido) + '</b><span class="mu sm">' + nomes(c) + '</span><br><span class="mu sm">📍 ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</span></div></div>';
+      }).join('') + '</div>' : '<div class="vazio">Nenhum casal encontrado' + (S.filtro.cidade || S.filtro.uf ? ' com esse filtro.' : ' ainda.') + '</div>';
+      FL.preencher(U.$('#lst'));
+      U.$$('.cc').forEach(function (d) { d.onclick = function () { irPara(function () { verCasal(d.dataset.id); }); }; });
+    }).catch(function (e) { U.$('#lst').innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
+  }
+
+  /* ================= PERFIL DE OUTRO CASAL ================= */
+  function verCasal(id) {
+    var mn = casca('Perfil', '<div class="vazio"><span class="spin"></span></div>', { voltar: true });
+    Promise.all([
+      sb.from('fl_profiles').select('*').eq('id', id).maybeSingle(),
+      sb.from('fl_likes').select('from_id,to_id').or('and(from_id.eq.' + S.me.id + ',to_id.eq.' + id + '),and(from_id.eq.' + id + ',to_id.eq.' + S.me.id + ')'),
+      sb.rpc('fl_follow_info', { p_user: id })
+    ]).then(function (rs) {
+      var c = rs[0].data; if (!c) { mn.innerHTML = '<div class="vazio">Este perfil não está disponível.</div>'; return; }
+      var lk = rs[1].data || [], euCurti = lk.some(function (l) { return l.from_id === S.me.id; }), curtiu = lk.some(function (l) { return l.from_id === id; });
+      var fi = rs[2].data || {}, prem = FL.isPremium(S.me);
+      mn.innerHTML = (c.fotos.length ? '<div class="fotos">' + c.fotos.map(function (f) { return '<img data-foto="' + U.esc(f) + '" data-ver="' + U.esc(f) + '">'; }).join('') + '</div>' : '') +
+        '<div class="card"><div class="between"><h3>' + U.esc(c.apelido) + FL.estrela(c) + '</h3>' + (FL.isPremium(c) ? '<span class="tag ouro">★ Premium</span>' : '') + '</div>' +
+        '<div class="mu">' + nomes(c) + ' · 📍 ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</div>' +
+        '<p class="mu sm"><b>' + (fi.seguidores || 0) + '</b> seguidores · <b>' + (fi.seguindo || 0) + '</b> seguindo' + (fi.me_segue ? ' · <span class="tag g">segue vocês</span>' : '') + '</p>' +
+        (euCurti && curtiu && prem ? '<p><span class="tag ok">🎉 Vocês deram match</span></p>' : '') +
+        '<div class="acoes"><button class="b ' + (fi.eu_sigo ? 'b2' : '') + '" id="bs" style="margin:0">' + (fi.eu_sigo ? '✓ Seguindo' : '➕ Seguir') + '</button>' +
+        '<button class="b ' + (euCurti ? 'b2' : '') + '" id="bc" style="margin:0">' + (euCurti ? '💔 Descurtir' : '❤️ Curtir') + '</button>' +
+        '<button class="b" id="bm" style="margin:0">💬 Chamar' + (prem ? '' : '<span class="lock">🔒</span>') + '</button></div>' +
+        (c.bio ? '<p style="white-space:pre-wrap">' + U.esc(c.bio) + '</p>' : '') +
+        (c.desejos.length ? '<label>Desejos</label><div class="wrap">' + c.desejos.map(function (d) { return '<span class="tag">' + U.esc(d) + '</span>'; }).join('') + '</div>' : '') +
+        (c.desejos_txt ? '<p class="mu" style="white-space:pre-wrap">' + U.esc(c.desejos_txt) + '</p>' : '') +
+        (c.procurando.length ? '<label>Procuram</label><div class="wrap">' + c.procurando.map(function (d) { return '<span class="tag g">' + U.esc(d) + '</span>'; }).join('') + '</div>' : '') +
+        '<div class="row" style="margin-top:14px"><button class="s" id="bb">🚫 Bloquear</button><button class="s r" id="bd">⚠️ Denunciar</button></div></div>' +
+        '<h3 class="sec">Postagens</h3><div id="pc"><span class="spin"></span></div>';
+      FL.preencher(mn);
+      carregarFeed(U.$('#pc'), id, 30);
+      U.$('#bs').onclick = function () {
+        if (S.me.status !== 'aprovado') return aviso('Seguir fica liberado quando o perfil for aprovado.');
+        var op = fi.eu_sigo ? sb.from('fl_follows').delete().eq('follower', S.me.id).eq('followed', id) : sb.from('fl_follows').insert({ follower: S.me.id, followed: id });
+        op.then(function (r) { if (r.error) return aviso(FL.erro(r.error)); toast(fi.eu_sigo ? 'Deixou de seguir.' : 'Seguindo! Este casal agora também vê o que vocês postarem como "Só quem eu sigo".'); verCasal(id); });
+      };
+      U.$('#bc').onclick = function () {
+        if (S.me.status !== 'aprovado') return travado('curtir');
+        var op = euCurti ? sb.from('fl_likes').delete().eq('from_id', S.me.id).eq('to_id', id) : sb.from('fl_likes').insert({ from_id: S.me.id, to_id: id });
+        op.then(function (r) {
+          if (r.error) throw r.error;
+          if (!euCurti && curtiu && prem) {
+            dlg('🎉 Deu match! Vocês e ' + c.apelido + ' se curtiram.', 'Chamar agora', false, 'Depois').then(function (ok) { if (ok) irPara(function () { abrirChat(id); }); else verCasal(id); });
+          } else { toast(euCurti ? 'Curtida removida.' : 'Curtido! ❤️'); verCasal(id); }
+        }).catch(function (e) { aviso(FL.erro(e)); });
+      };
+      U.$('#bm').onclick = function () { if (!prem) return travado('chamar'); irPara(function () { abrirChat(id); }); };
+      U.$('#bb').onclick = function () { bloquear(c); };
+      U.$('#bd').onclick = function () { denunciar(c, 'perfil', null); };
+    }).catch(function (e) { mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
+  }
+  function bloquear(c) {
+    dlg('Bloquear ' + c.apelido + '? Vocês não vão mais se ver, nem trocar mensagens.', 'Bloquear', true).then(function (ok) {
+      if (!ok) return;
+      sb.from('fl_blocks').insert({ blocker: S.me.id, blocked: c.id }).then(function (r) {
+        if (r.error && !/duplicate/i.test(r.error.message)) return aviso(FL.erro(r.error));
+        toast('Casal bloqueado.'); S.pilha = []; abrirAba('feed');
+      });
+    });
+  }
+  function denunciar(c, contexto, ref) {
+    var m = modal('<p class="mu">Denunciar <b>' + U.esc(c.apelido) + '</b>. A administração vai analisar.</p><label>Motivo</label><select id="dm">' + FL.MOTIVOS.map(function (x) { return '<option>' + U.esc(x) + '</option>'; }).join('') + '</select><label>Detalhes (opcional)</label><textarea id="dd" maxlength="1000"></textarea>' +
+      '<label style="display:flex;gap:4px;color:var(--tx)"><input type="checkbox" id="dbq"' + (contexto === 'post' ? '' : ' checked') + '><span>Bloquear este casal também</span></label><button class="b b3" id="denv">Enviar denúncia</button>', { titulo: 'Denunciar' });
+    U.$('#denv', m.el).onclick = function () {
+      var bq = U.$('#dbq', m.el).checked;
+      sb.from('fl_reports').insert({ reporter: S.me.id, target: c.id, contexto: contexto, ref_id: ref, motivo: U.$('#dm', m.el).value, detalhe: U.$('#dd', m.el).value.trim() || null }).then(function (r) {
+        if (r.error) throw r.error;
+        return bq ? sb.from('fl_blocks').insert({ blocker: S.me.id, blocked: c.id }) : null;
+      }).then(function () { m.fechar(); toast('Denúncia enviada. Obrigado!'); if (bq) { S.pilha = []; abrirAba('feed'); } }).catch(function (e) { aviso(FL.erro(e)); });
+    };
+  }
+
+  /* ================= CURTIDAS / MATCHES ================= */
+  function abaCurtidas() {
+    var mn = casca('Curtidas', '<div class="vazio"><span class="spin"></span></div>');
+    var prem = FL.isPremium(S.me);
+    Promise.all([sb.from('fl_likes').select('from_id,to_id,created_at').or('from_id.eq.' + S.me.id + ',to_id.eq.' + S.me.id).order('created_at', { ascending: false }), sb.rpc('fl_likes_recebidas')]).then(function (rr) {
+      var r = rr[0]; if (r.error) throw r.error;
+      var l = r.data || [], euCurti = {}, meCurtiram = {};
+      l.forEach(function (x) { if (x.from_id === S.me.id) euCurti[x.to_id] = 1; else meCurtiram[x.from_id] = 1; });
+      var ids = Object.keys(euCurti).concat(Object.keys(meCurtiram)).filter(function (v, i, a) { return a.indexOf(v) === i; });
+      return (ids.length ? sb.from('fl_profiles').select('id,apelido,nome1,idade1,nome2,idade2,cidade,uf,fotos,status,premium_until').in('id', ids) : Promise.resolve({ data: [] })).then(function (rc) {
+        var mp = {}; (rc.data || []).forEach(function (c) { mp[c.id] = c; });
+        var item = function (id) { var c = mp[id]; if (!c) return ''; return '<div class="conv" data-id="' + id + '">' + avatar(c) + '<div class="t"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b><span>' + nomes(c) + ' · ' + U.esc(c.cidade) + '</span></div></div>'; };
+        var matches = Object.keys(euCurti).filter(function (id) { return meCurtiram[id] && mp[id]; });
+        var recebidas = Object.keys(meCurtiram).filter(function (id) { return mp[id]; });
+        var h = '';
+        if (prem) {
+          h += '<div class="card"><h3>🎉 Matches</h3>' + (matches.length ? matches.map(item).join('') : '<p class="mu">Quando um casal que vocês curtiram curtir de volta, aparece aqui.</p>') + '</div>';
+          h += '<div class="card"><h3>❤️ Curtiram vocês</h3>' + (recebidas.length ? recebidas.map(item).join('') : '<p class="mu">Ninguém ainda. Capriche nas fotos e na bio!</p>') + '</div>';
+        } else {
+          var n = rr[1].data || 0;
+          h += '<div class="card" style="text-align:center"><div class="big">' + n + '</div><p>' + (n === 1 ? 'casal curtiu' : 'casais curtiram') + ' vocês 🔒</p><button class="b bo" id="vp">👑 Ver quem curtiu com o Premium</button></div>';
+        }
+        var ec = Object.keys(euCurti).filter(function (i) { return mp[i]; });
+        h += '<div class="card"><h3>Vocês curtiram</h3>' + (ec.length ? ec.map(item).join('') : '<p class="mu">Toque em ❤️ Curtir no perfil de um casal.</p>') + '</div>';
+        mn.innerHTML = (S.me.status === 'pendente' ? bannerPendente() : '') + h;
+        FL.preencher(mn);
+        if (U.$('#bfc')) U.$('#bfc').onclick = refazerFace;
+        if (U.$('#vp')) U.$('#vp').onclick = function () { travado('ver_curtidas'); };
+        U.$$('.conv', mn).forEach(function (d) { d.onclick = function () { irPara(function () { verCasal(d.dataset.id); }); }; });
+      });
+    }).catch(function (e) { mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
+  }
+
+  /* ================= CONVERSAS (só Premium) ================= */
+  function badge() {
+    var t = U.$('[data-aba="conversas"]'); if (!t) return; var b = U.$('.bd', t);
+    if (S.naoLidas) { if (!b) { b = document.createElement('span'); b.className = 'bd'; t.appendChild(b); } b.textContent = S.naoLidas; } else if (b) b.parentNode.removeChild(b);
+  }
+  function contarNaoLidas() { if (!S.me) return; sb.rpc('fl_unread_count').then(function (r) { S.naoLidas = r.data || 0; badge(); }); }
+  function ouvirMensagens() {
+    contarNaoLidas();
+    if (S.canal) return;
+    try {
+      S.canal = sb.channel('fl-msg-' + S.me.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'fl_messages', filter: 'to_id=eq.' + S.me.id }, function (p) {
+        var m = p.new;
+        if (S.chatCom === m.from_id) return carregarChat();
+        contarNaoLidas();
+        if (NATIVE && FLNative.alerta) try { FLNative.alerta(); } catch (e) {}
+        toast('💬 Nova mensagem');
+        if (S.tab === 'conversas' && !S.pilha.length) abaConversas();
+      }).subscribe();
+    } catch (e) {}
+    setInterval(contarNaoLidas, 60000);
+  }
+  function abaConversas() {
+    if (!FL.isPremium(S.me)) {
+      var mn0 = casca('Conversas', '<div class="card" style="text-align:center"><div style="font-size:46px">💬🔒</div><h3>Conversas são exclusivas do Premium</h3>' +
+        (S.naoLidas ? '<p><b>Vocês têm ' + S.naoLidas + ' mensage' + (S.naoLidas === 1 ? 'm' : 'ns') + ' esperando.</b></p>' : '') +
+        '<p class="mu">Na conta Free vocês postam fotos, comentam, curtem e seguem. Para chamar e responder casais no privado, assinem o Premium.</p><button class="b bo" id="vp">👑 Ver planos Premium</button></div>');
+      U.$('#vp', mn0).onclick = function () { travado('responder'); };
+      return;
+    }
+    var mn = casca('Conversas', '<div class="vazio"><span class="spin"></span></div>');
+    sb.from('fl_messages').select('id,from_id,to_id,texto,foto,lida,created_at').or('from_id.eq.' + S.me.id + ',to_id.eq.' + S.me.id).order('created_at', { ascending: false }).limit(500).then(function (r) {
+      if (r.error) throw r.error;
+      var por = {}, ordem = [];
+      (r.data || []).forEach(function (m) { var o = m.from_id === S.me.id ? m.to_id : m.from_id; if (!por[o]) { por[o] = { ult: m, n: 0 }; ordem.push(o); } if (m.to_id === S.me.id && !m.lida) por[o].n++; });
+      return (ordem.length ? sb.from('fl_profiles').select('id,apelido,fotos,premium_until,status').in('id', ordem) : Promise.resolve({ data: [] })).then(function (rc) {
+        var mp = {}; (rc.data || []).forEach(function (c) { mp[c.id] = c; });
+        var vis = ordem.filter(function (o) { return mp[o]; });
+        mn.innerHTML = vis.length ? '<div class="card">' + vis.map(function (o) {
+          var c = mp[o], u = por[o].ult;
+          return '<div class="conv" data-id="' + o + '">' + avatar(c) + '<div class="t"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b><span>' + (u.from_id === S.me.id ? 'Vocês: ' : '') + (u.texto ? U.esc(u.texto) : '📷 Foto') + '</span></div><div style="text-align:right"><span class="mu sm">' + U.quando(u.created_at) + '</span>' + (por[o].n ? '<br><span class="nlida">' + por[o].n + '</span>' : '') + '</div></div>';
+        }).join('') + '</div>' : '<div class="vazio">Nenhuma conversa ainda.<br>Abra o perfil de um casal e toque em 💬 Chamar.</div>';
+        FL.preencher(mn);
+        U.$$('.conv', mn).forEach(function (d) { d.onclick = function () { irPara(function () { abrirChat(d.dataset.id); }); }; });
+      });
+    }).catch(function (e) { mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
+  }
+  function pararChat() { if (S.poll) clearInterval(S.poll); S.poll = null; S.chatCom = null; var b = U.$('.envio'); if (b) b.remove(); }
+  function abrirChat(id) {
+    pararChat();
+    if (!FL.isPremium(S.me)) return travado('chamar');
+    var mn = casca('Conversa', '<div class="vazio"><span class="spin"></span></div>', { voltar: true, semAbas: true, semAviso: true, semLive: true });
+    sb.from('fl_profiles').select('id,apelido,fotos,premium_until,status').eq('id', id).maybeSingle().then(function (r) {
+      var c = r.data;
+      if (!c) { mn.innerHTML = '<div class="vazio">Este casal não está disponível.</div>'; return; }
+      S.chatCom = id;
+      U.$('header h1').textContent = c.apelido;
+      var hb = document.createElement('button'); hb.textContent = '⋯'; U.$('header').appendChild(hb);
+      hb.onclick = function () {
+        var m = modal('<button class="b b2" id="o1">👤 Ver perfil</button><button class="b b2" id="o2">🚫 Bloquear</button><button class="b b3" id="o3">⚠️ Denunciar conversa</button>', { titulo: c.apelido });
+        U.$('#o1', m.el).onclick = function () { m.fechar(); irPara(function () { verCasal(id); }); };
+        U.$('#o2', m.el).onclick = function () { m.fechar(); bloquear(c); };
+        U.$('#o3', m.el).onclick = function () { m.fechar(); denunciar(c, 'chat', null); };
+      };
+      if (U.$('#hp')) U.$('#hp').remove();
+      mn.innerHTML = '<div class="chat" id="ch"></div>';
+      var bar = document.createElement('div'); bar.className = 'envio';
+      bar.innerHTML = '<button class="cam" id="cf">📷</button><textarea id="ct" placeholder="Mensagem (sem números)" maxlength="2000"></textarea><button id="ce">➤</button>';
+      document.body.appendChild(bar);
+      U.$('#ce').onclick = function () { var t = U.$('#ct').value.trim(); if (t && !FL.textoOk(t, 'chat')) return; enviar(t, null); };
+      U.$('#cf').onclick = function () {
+        var m = modal('<button class="b b2" id="x1">📷 Câmera</button><button class="b b2" id="x2">🖼️ Galeria</button>', { titulo: 'Enviar foto' });
+        var go = function (b) {
+          if (!b) return;
+          fotoLimpa(b, 'chat').then(function (ok) {
+            if (!ok) return; carregando(true, 'Enviando foto...');
+            return FL.enviarFoto('chat', S.me.id, b).then(function (p) { carregando(false); enviar('', p); });
+          }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+        };
+        U.$('#x1', m.el).onclick = function () { m.fechar(); FL.tirarFoto(false).then(go); };
+        U.$('#x2', m.el).onclick = function () { m.fechar(); escolherFoto(false).then(function (fs) { if (fs[0]) return FL.reduzir(fs[0]).then(go); }); };
+      };
+      carregarChat();
+      S.poll = setInterval(carregarChat, 8000);
+    });
+  }
+  function enviar(txt, foto) {
+    if (!txt && !foto) return;
+    var id = S.chatCom;
+    sb.from('fl_messages').insert({ from_id: S.me.id, to_id: id, texto: txt || null, foto: foto || null }).then(function (r) {
+      if (r.error) { if (foto) FL.apagarArquivos([foto]); throw r.error; }
+      if (U.$('#ct')) U.$('#ct').value = '';
+      carregarChat();
+    }).catch(function (e) { aviso(FL.erro(e)); });
+  }
+  var ultimoChat = '';
+  function carregarChat() {
+    var id = S.chatCom; if (!id || !U.$('#ch')) return;
+    sb.from('fl_messages').select('*').or('and(from_id.eq.' + S.me.id + ',to_id.eq.' + id + '),and(from_id.eq.' + id + ',to_id.eq.' + S.me.id + ')').order('created_at', { ascending: true }).limit(300).then(function (r) {
+      if (r.error || !U.$('#ch') || S.chatCom !== id) return;
+      var l = r.data || [], chave = id + ':' + l.length + ':' + (l.length ? l[l.length - 1].id : '');
+      if (chave !== ultimoChat) {
+        ultimoChat = chave;
+        U.$('#ch').innerHTML = l.length ? l.map(function (m) {
+          return '<div class="bal' + (m.from_id === S.me.id ? ' eu' : '') + '">' + (m.foto ? '<img data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '">' : '') + (m.texto ? U.esc(m.texto) : '') + '<small>' + U.dataHora(m.created_at) + '</small></div>';
+        }).join('') : '<div class="vazio">Digam oi! 👋<br><span class="sm">Sejam gentis e respeitem os limites do outro casal. Números e contatos são bloqueados.</span></div>';
+        FL.preencher(U.$('#ch')).then(function () { window.scrollTo(0, document.body.scrollHeight); });
+        window.scrollTo(0, document.body.scrollHeight);
+      }
+      var nl = l.filter(function (m) { return m.to_id === S.me.id && !m.lida; }).map(function (m) { return m.id; });
+      if (nl.length) sb.from('fl_messages').update({ lida: true }).in('id', nl).then(contarNaoLidas);
+    });
+  }
+
+  /* ================= LIVES (só Premium) ================= */
+  function telaLives() {
+    var prem = FL.isPremium(S.me);
+    var mn = casca('Lives', '<div class="vazio"><span class="spin"></span></div>', { voltar: true, semLive: true });
+    if (!prem) {
+      mn.innerHTML = '<div class="card" style="text-align:center"><div style="font-size:46px">🔴</div><h3>Lives são exclusivas do Premium</h3><p class="mu">Só casais Premium podem transmitir e assistir lives ao vivo.</p><button class="b bo" id="vp">👑 Ver planos</button></div>';
+      U.$('#vp').onclick = function () { travado('live'); };
+      return;
+    }
+    sb.from('fl_lives').select('id,user_id,titulo,started_at,autor:fl_profiles!fl_lives_user_id_fkey(id,apelido,fotos,premium_until,status)').eq('status', 'ao_vivo').order('started_at', { ascending: false }).limit(50).then(function (r) {
+      var l = (r.data || []).filter(function (x) { return x.autor && x.user_id !== S.me.id; });
+      mn.innerHTML = '<div class="card"><button class="b" id="li" style="margin-top:0">🔴 Iniciar minha live</button><p class="mu sm">O vídeo vai direto do seu aparelho para cada espectador (sem servidor pago): até ' + (S.cfg.live_max || 6) + ' espectadores por live. Use Wi-Fi. Proibido nudez e números/contatos.</p></div>' +
+        '<h3 class="sec">Ao vivo agora</h3>' + (l.length ? l.map(function (x) {
+          return '<div class="card conv" data-live="' + x.id + '">' + avatar(x.autor) + '<div class="t"><b>' + U.esc(x.autor.apelido) + FL.estrela(x.autor) + '</b><span>' + U.esc(x.titulo || 'Ao vivo') + ' · desde ' + U.hora(x.started_at) + '</span></div><span class="live-badge">● AO VIVO</span></div>';
+        }).join('') : '<div class="vazio">Nenhuma live agora.</div>') + '<button class="b b2" id="lr">↻ Atualizar</button>';
+      FL.preencher(mn);
+      U.$('#lr').onclick = telaLives;
+      U.$('#li').onclick = function () {
+        perguntar('Iniciar live', [{ id: 't', rotulo: 'Título (opcional, sem números)', ph: 'Ex.: Bate-papo de sábado' }], 'Começar').then(function (v) {
+          if (!v) return; var t = (v.t || '').trim();
+          if (t && !FL.textoOk(t, 'live-titulo')) return;
+          Live.transmitir(sb, S.me, t, S.cfg.live_max || 6);
+        });
+      };
+      U.$$('[data-live]', mn).forEach(function (d) { d.onclick = function () { var x = l.filter(function (y) { return y.id === d.dataset.live; })[0]; Live.assistir(sb, S.me, x, x.autor); }; });
+    });
+  }
+
+  /* ================= MEU PERFIL ================= */
+  function abaPerfil() {
+    var c = S.me, prem = FL.isPremium(c);
+    var st = { pendente: '<span class="tag w">⏳ Em análise</span>', aprovado: '<span class="tag ok">✓ Aprovado</span>', bloqueado: '<span class="tag e">Bloqueado</span>' }[c.status];
+    var mn = casca('Meu perfil', (c.fotos.length ? '<div class="fotos">' + c.fotos.map(function (f) { return '<img data-foto="' + U.esc(f) + '" data-ver="' + U.esc(f) + '">'; }).join('') + '</div>' : '<div class="banner i">Adicionem fotos do casal (sem nudez).</div>') +
+      '<div class="card"><div class="between"><h3>' + U.esc(c.apelido) + FL.estrela(c) + '</h3>' + st + '</div><div class="mu">' + nomes(c) + ' · 📍 ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</div>' +
+      '<p>' + (prem ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + '</span>' : '<span class="tag g">Conta Free</span>') + ' ' + (c.face_ok ? '<span class="tag ok">🙂 Rosto verificado</span>' : '<span class="tag w">Rosto não verificado</span>') + '</p>' +
+      '<p class="mu sm" id="fi">…</p>' +
+      (c.bio ? '<p style="white-space:pre-wrap">' + U.esc(c.bio) + '</p>' : '') +
+      '<div class="row" style="margin-top:12px"><button class="s" id="pe">✏️ Editar perfil</button><button class="s p" id="pn">➕ Postar</button></div>' +
+      '<div class="row" style="margin-top:8px"><button class="s" id="psg">👥 Seguidores' + (prem ? '' : ' 🔒') + '</button><button class="s" id="psq">➡️ Seguindo</button></div></div>' +
+      '<h3 class="sec">Minhas postagens</h3><div id="mp"><span class="spin"></span></div>' +
+      '<div class="card"><h3>Ajustes</h3>' +
+      '<button class="b bo" id="a1">👑 ' + (prem ? 'Renovar Premium' : 'Planos Premium') + '</button>' +
+      (c.face_ok ? '' : '<button class="b b2" id="a7">🙂 Fazer verificação facial</button>') +
+      '<button class="b b2" id="a2">🧾 Meus pagamentos</button><button class="b b2" id="a3">🚫 Casais bloqueados</button><button class="b b2" id="a4">📄 Termos de uso e privacidade</button>' +
+      '<button class="b b2" id="a5">Sair</button><button class="b b3" id="a6">Excluir minha conta</button><p class="mu sm" style="text-align:center">' + U.esc(S.user.email) + '</p>' +
+      '<p class="mu sm" style="text-align:center">' + FL.avisoCapturaTxt + '</p></div>');
+    FL.preencher(mn);
+    sb.rpc('fl_follow_info', { p_user: c.id }).then(function (r) { var fi = r.data || {}; U.$('#fi').innerHTML = '<b>' + (fi.seguidores || 0) + '</b> seguidores · <b>' + (fi.seguindo || 0) + '</b> seguindo'; });
+    carregarFeed(U.$('#mp'), c.id, 30);
+    U.$('#pe').onclick = function () { irPara(editarPerfil); };
+    U.$('#pn').onclick = novaPostagem;
+    U.$('#psg').onclick = function () { if (!prem) return travado('seguidores'); irPara(function () { listaSeguir('seguidores'); }); };
+    U.$('#psq').onclick = function () { irPara(function () { listaSeguir('seguindo'); }); };
+    U.$('#a1').onclick = function () { telaPremium(); };
+    if (U.$('#a7')) U.$('#a7').onclick = refazerFace;
+    U.$('#a2').onclick = function () { irPara(meusPagamentos); };
+    U.$('#a3').onclick = function () { irPara(bloqueados); };
+    U.$('#a4').onclick = verTermos;
+    U.$('#a5').onclick = function () { dlg('Sair da conta?', 'Sair').then(function (ok) { if (ok) sair(); }); };
+    U.$('#a6').onclick = excluirConta;
+  }
+  function listaSeguir(tipo) {
+    var mn = casca(tipo === 'seguidores' ? 'Seguidores' : 'Seguindo', '<div class="vazio"><span class="spin"></span></div>', { voltar: true, semAviso: true });
+    var q = tipo === 'seguidores' ? sb.from('fl_follows').select('follower,created_at').eq('followed', S.me.id) : sb.from('fl_follows').select('followed,created_at').eq('follower', S.me.id);
+    q.order('created_at', { ascending: false }).limit(500).then(function (r) {
+      if (r.error) throw r.error;
+      var ids = (r.data || []).map(function (x) { return x.follower || x.followed; });
+      return (ids.length ? sb.from('fl_profiles').select('id,apelido,nome1,idade1,nome2,idade2,cidade,uf,fotos,status,premium_until').in('id', ids) : Promise.resolve({ data: [] })).then(function (rc) {
+        var l = rc.data || [];
+        mn.innerHTML = l.length ? '<div class="card">' + l.map(function (c) { return '<div class="conv" data-id="' + c.id + '">' + avatar(c) + '<div class="t"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b><span>' + nomes(c) + ' · ' + U.esc(c.cidade) + '</span></div></div>'; }).join('') + '</div>'
+          : '<div class="vazio">' + (tipo === 'seguidores' ? 'Ninguém segue vocês ainda.' : 'Vocês ainda não seguem ninguém.') + '</div>';
+        FL.preencher(mn);
+        U.$$('.conv', mn).forEach(function (d) { d.onclick = function () { irPara(function () { verCasal(d.dataset.id); }); }; });
+      });
+    }).catch(function (e) { mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
+  }
+  function editarPerfil() {
+    casca('Editar perfil', '<div class="card" id="cf">' + formCasal(S.me, false) + '<button class="b" id="f_ok">Salvar</button></div>', { voltar: true, semAviso: true });
+    var el = U.$('#cf'), st = ligarForm(el, S.me.fotos);
+    U.$('#f_ok').onclick = function () {
+      var d; try { d = lerForm(el); } catch (e) { return aviso(e.message); }
+      if (!st.atuais.length && !st.novas.length) return aviso('Mantenham pelo menos uma foto.');
+      carregando(true, 'Salvando...');
+      salvarFotos(S.me.id, st).then(function (f) { d.fotos = f; return sb.from('fl_profiles').update(d).eq('id', S.me.id).select().single(); })
+        .then(function (r) { if (r.error) throw r.error; S.me = r.data; carregando(false); toast('Perfil salvo!'); S.pilha = []; abrirAba('perfil'); })
+        .catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+    };
+  }
+  function bloqueados() {
+    var mn = casca('Casais bloqueados', '<div class="vazio"><span class="spin"></span></div>', { voltar: true, semAviso: true });
+    sb.from('fl_blocks').select('blocked,created_at').eq('blocker', S.me.id).then(function (r) {
+      var l = r.data || [];
+      mn.innerHTML = l.length ? '<div class="card"><p class="mu sm">Por segurança, o nome de quem vocês bloquearam não aparece. Desbloquear faz vocês voltarem a se ver.</p>' + l.map(function (b) { return '<div class="between" style="padding:8px 0;border-top:1px solid var(--bd)"><span>Casal bloqueado em ' + U.data(b.created_at) + '</span><button class="s" data-ub="' + b.blocked + '">Desbloquear</button></div>'; }).join('') + '</div>' : '<div class="vazio">Nenhum casal bloqueado.</div>';
+      U.$$('[data-ub]', mn).forEach(function (b) { b.onclick = function () { dlg('Desbloquear este casal?', 'Desbloquear').then(function (ok) { if (ok) sb.from('fl_blocks').delete().eq('blocker', S.me.id).eq('blocked', b.dataset.ub).then(function () { toast('Desbloqueado.'); bloqueados(); }); }); }; });
+    });
+  }
+  function excluirConta() {
+    dlg('Excluir a conta do casal?\n\nPerfil, fotos, vídeos, postagens, curtidas e conversas serão apagados para sempre. O Premium restante é perdido.', 'Excluir tudo', true).then(function (ok) {
+      if (!ok) return;
+      return dlg('Tem certeza? Não dá para desfazer.', 'Sim, excluir', true).then(function (ok2) {
+        if (!ok2) return;
+        carregando(true, 'Excluindo...');
+        FL.apagarPastas(S.me.id).then(function () { return sb.rpc('fl_delete_my_account'); }).then(function (r) {
+          if (r.error) throw r.error; carregando(false); return sb.auth.signOut().catch(function () {});
+        }).then(function () { S.me = null; aviso('Conta excluída. Obrigado por usar o FireLove.'); telaLogin(); }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+      });
+    });
+  }
+
+  /* ================= PREMIUM / PIX ================= */
+  function telaPremium(motivo) {
+    S.pilha.push(S.atual); S.atual = function () { telaPremium(motivo); };
+    var prem = FL.isPremium(S.me);
+    var mn = casca('Premium', '<div class="vazio"><span class="spin"></span></div>', { voltar: true, semPremium: true, semAviso: true, semLive: true });
+    sb.from('fl_plans').select('*').eq('ativo', true).order('ordem').then(function (r) {
+      var pl = r.data || [];
+      mn.innerHTML = (motivo ? '<div class="banner i">🔒 ' + U.esc(motivo) + '</div>' : '') +
+        '<div class="card" style="text-align:center"><div style="font-size:42px">👑</div><h3>FireLove Premium</h3>' +
+        (prem ? '<p><span class="tag ouro">Ativo até ' + U.data(S.me.premium_until) + ' (' + FL.diasRestantes(S.me) + ' dias)</span></p><p class="mu sm">Renovando agora, os dias são somados ao que falta.</p>' : '') +
+        '<p style="text-align:left;line-height:1.7">💬 Conversar no privado com qualquer casal<br>🎬 Postar vídeos (além de fotos)<br>🔴 Transmitir e assistir lives<br>👥 Ver quem segue vocês<br>❤️ Ver quem curtiu vocês e os matches<br><span class="estrela">★</span> Estrela dourada no nome</p><p class="mu sm" style="text-align:left">Na conta Free vocês postam fotos, comentam, curtem e seguem.</p></div>' +
+        (pl.length ? pl.map(function (p) {
+          var mes = p.preco / (p.dias / 30), eco = p.dias > 31 && pl[0] ? Math.round((1 - mes / (pl[0].preco / (pl[0].dias / 30))) * 100) : 0;
+          return '<div class="plano' + (p.dias >= 360 ? ' dest' : '') + '" data-pl="' + U.esc(p.id) + '"><div><b>' + U.esc(p.nome) + '</b><br><span class="mu sm">' + p.dias + ' dias' + (eco > 0 ? ' · economize ' + eco + '%' : '') + '</span></div><div class="p">' + U.money(p.preco) + (p.dias > 31 ? '<small>' + U.money(mes) + '/mês</small>' : '') + '</div></div>';
+        }).join('') : '<div class="vazio">Nenhum plano disponível agora.</div>') +
+        '<p class="mu sm" style="text-align:center">Pagamento por PIX. Sem renovação automática.</p>';
+      U.$$('[data-pl]', mn).forEach(function (d) { d.onclick = function () { pagar(pl.filter(function (p) { return p.id === d.dataset.pl; })[0]); }; });
+    });
+  }
+  function pagar(plano) {
+    if (S.me.status === 'pendente') aviso('Vocês podem pagar agora, mas o Premium só funciona depois que o perfil for aprovado.');
+    carregando(true, 'Gerando o PIX...');
+    sb.from('fl_settings').select('*').eq('id', 1).single().then(function (rs) {
+      var cfg = rs.data || {};
+      var pc = { tipo: cfg.pix_tipo, chave: cfg.pix_chave, nome: cfg.pix_nome, cidade: cfg.pix_cidade };
+      if (!Pix.ok(pc)) { carregando(false); return aviso('O pagamento ainda não está disponível. Tente mais tarde.'); }
+      return sb.rpc('fl_create_order', { p_plan: plano.id, p_metodo: 'pix_manual' }).then(function (r) {
+        if (r.error) throw r.error;
+        var o = r.data, cc = Pix.copiaECola(pc, Number(o.valor), o.txid);
+        sb.rpc('fl_save_copia_cola', { p_id: o.id, p_cc: cc }).then(function () {});
+        carregando(false);
+        telaPix({ id: o.id, valor: o.valor, plano_nome: o.plano_nome, txid: o.txid, copia_cola: cc, recebedor: pc.nome });
+      });
+    }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+  }
+  function qrImg(txt) { try { var q = qrcode(0, 'M'); q.addData(txt); q.make(); return q.createDataURL(6, 2); } catch (e) { return ''; } }
+  function telaPix(o) {
+    var src = qrImg(o.copia_cola), tm;
+    var m = modal('<p style="margin:0">Plano <b>' + U.esc(o.plano_nome) + '</b> · <b>' + U.money(o.valor) + '</b></p>' + (o.recebedor ? '<p class="mu sm" style="margin:4px 0 0">Recebedor: ' + U.esc(o.recebedor) + '</p>' : '') +
+      '<div class="qr">' + (src ? '<img src="' + src + '" alt="QR Code PIX">' : '') + '</div>' +
+      '<p class="mu sm" style="margin:0 0 6px">Abra o app do seu banco → PIX → <b>Pix Copia e Cola</b> (ou leia o QR Code):</p><div class="cc-txt">' + U.esc(o.copia_cola) + '</div>' +
+      '<button class="b" id="pcp">📋 Copiar código PIX</button>' +
+      '<button class="b b2" id="pja">✅ Já paguei</button><p class="mu sm" id="pst" style="text-align:center">Depois de pagar, toque em "Já paguei". O Premium é liberado assim que o pagamento for conferido.</p>' +
+      '<p class="mu sm" style="text-align:center">Código do pedido: ' + U.esc(o.txid) + '</p>', { titulo: 'Pagar com PIX', aoFechar: function () { clearInterval(tm); } });
+    U.$('#pcp', m.el).onclick = function () { copiar(o.copia_cola, 'Código PIX copiado!'); };
+    U.$('#pja', m.el).onclick = function () {
+      sb.rpc('fl_informar_pago', { p_id: o.id }).then(function (r) {
+        if (r.error) return aviso(FL.erro(r.error));
+        U.$('#pja', m.el).remove(); U.$('#pst', m.el).innerHTML = '⏳ Recebemos o aviso. Assim que o pagamento for conferido, o Premium é liberado (vocês podem fechar esta tela).';
+      });
+    };
+    var n = 0;
+    tm = setInterval(function () {
+      n++;
+      sb.from('fl_payments').select('status').eq('id', o.id).maybeSingle().then(function (r) {
+        if (r.data && r.data.status === 'pago') {
+          clearInterval(tm); m.fechar();
+          carregarMe().then(function () { aviso('Pagamento confirmado! O Premium está ativo até ' + U.data(S.me.premium_until) + '. Aproveitem! 🔥', '👑 Premium liberado'); S.pilha = []; abrirAba(S.tab); });
+        }
+      });
+      if (n > 360) clearInterval(tm);
+    }, 5000);
+  }
+  function meusPagamentos() {
+    var mn = casca('Meus pagamentos', '<div class="vazio"><span class="spin"></span></div>', { voltar: true, semAviso: true });
+    sb.from('fl_payments').select('*').eq('user_id', S.me.id).order('created_at', { ascending: false }).limit(50).then(function (r) {
+      var l = r.data || [], tg = { pendente: 'w', aguardando: 'w', pago: 'ok', cancelado: 'g', estornado: 'e' }, nm = { pendente: 'Aguardando pagamento', aguardando: 'Em conferência', pago: 'Pago', cancelado: 'Cancelado', estornado: 'Estornado' };
+      mn.innerHTML = l.length ? l.map(function (p) {
+        return '<div class="card"><div class="between"><b>' + U.esc(p.plano_nome) + ' · ' + U.money(p.valor) + '</b><span class="tag ' + tg[p.status] + '">' + nm[p.status] + '</span></div><div class="mu sm">' + U.dataHora(p.created_at) + ' · pedido ' + U.esc(p.txid) + '</div>' +
+          (p.status === 'pendente' && p.copia_cola ? '<button class="s" data-cc="' + U.esc(p.id) + '" style="margin-top:8px">Ver código PIX</button>' : '') + '</div>';
+      }).join('') : '<div class="vazio">Nenhum pagamento ainda.</div>';
+      U.$$('[data-cc]', mn).forEach(function (b) { b.onclick = function () { var p = l.filter(function (x) { return x.id === b.dataset.cc; })[0]; telaPix({ id: p.id, valor: p.valor, plano_nome: p.plano_nome, txid: p.txid, copia_cola: p.copia_cola }); }; });
+    });
+  }
+
+  /* ================= PARTIDA ================= */
+  sb.auth.onAuthStateChange(function (ev) {
+    if (ev === 'SIGNED_OUT' && S.me) { S.me = null; telaLogin(); }
+    if (ev === 'PASSWORD_RECOVERY') setTimeout(novaSenha, 300);
+  });
+  function novaSenha() {
+    perguntar('Criar nova senha', [{ id: 'a', rotulo: 'Nova senha (mínimo 8)', tipo: 'password' }, { id: 'b', rotulo: 'Repetir', tipo: 'password' }], 'Salvar').then(function (v) {
+      if (!v) return; if (v.a.length < 8) return aviso('Use pelo menos 8 caracteres.').then(novaSenha); if (v.a !== v.b) return aviso('As senhas não conferem.').then(novaSenha);
+      sb.auth.updateUser({ password: v.a }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Senha salva!'); iniciar(); });
+    });
+  }
+  window.FL_APP = { S: S, iniciar: iniciar };
+  iniciar();
+})();
