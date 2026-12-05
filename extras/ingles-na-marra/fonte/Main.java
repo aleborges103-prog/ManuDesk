@@ -48,7 +48,9 @@ public class Main extends Activity {
     TextToSpeech tts; boolean ttsOk = false;
     Handler ui = new Handler(Looper.getMainLooper());
     String pendingLang = null;
-    static final int REQ_MIC = 42, REQ_NOTIF = 43, REQ_CAM_PERM = 44, REQ_FILE = 45, REQ_CAM = 46;
+    static final int REQ_MIC = 42, REQ_NOTIF = 43, REQ_CAM_PERM = 44, REQ_FILE = 45, REQ_CAM = 46, REQ_MIC_WEB = 47, REQ_VID = 48;
+    /* 2.9.5: chat com mídia: microfone da WebView (getUserMedia) e vídeo (câmera até 15 s ou galeria) */
+    android.webkit.PermissionRequest micReq; boolean camForVideo = false; Uri vidUri;
     /* 2.7: foto de perfil (input file da WebView -> galeria ou câmera) */
     ValueCallback<Uri[]> fileCb; Uri camUri;
     boolean notifPending = false, pausedSinceAsk = false; // lembrete: esperando a resposta do diálogo de permissão
@@ -82,10 +84,25 @@ public class Main extends Activity {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
-                boolean cam = false;
+                boolean cam = false, video = false;
                 try { cam = p != null && p.isCaptureEnabled(); } catch (Throwable t) { }
-                if (cam) startCamera(); else photoChooser();
+                try { if (p != null && p.getAcceptTypes() != null) for (String a : p.getAcceptTypes()) if (a != null && a.contains("video")) video = true; } catch (Throwable t) { }
+                if (video) { if (cam) startVideoCam(); else videoChooser(); }
+                else if (cam) startCamera(); else photoChooser();
                 return true;
+            }
+            /* 2.9.5: áudio do chat (getUserMedia). Só microfone; pede RECORD_AUDIO na hora se faltar. */
+            @Override public void onPermissionRequest(final android.webkit.PermissionRequest r) {
+                ui.post(new Runnable() { public void run() {
+                    boolean audio = false;
+                    for (String x : r.getResources()) if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(x)) audio = true;
+                    if (!audio) { r.deny(); return; }
+                    if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        r.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE}); return;
+                    }
+                    if (micReq != null) { try { micReq.deny(); } catch (Throwable t) { } }
+                    micReq = r; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC_WEB);
+                } });
             }
         });
         w.addJavascriptInterface(new PhotoBridge(), "AndroidPhoto");
@@ -356,8 +373,14 @@ public class Main extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
         if (code == REQ_NOTIF) { if (Reminder.perm(this).equals("granted")) Reminder.ensureChannel(this); remPerm(); return; }
+        if (code == REQ_MIC_WEB) {
+            android.webkit.PermissionRequest r = micReq; micReq = null; if (r == null) return;
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) r.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else { r.deny(); android.widget.Toast.makeText(this, "Sem permissão do microfone.", android.widget.Toast.LENGTH_LONG).show(); }
+            return;
+        }
         if (code == REQ_CAM_PERM) {
-            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startCamera();
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) { if (camForVideo) startVideoCam(); else startCamera(); }
             else { android.widget.Toast.makeText(this, "Sem permissão da câmera. Escolhe da galeria.", android.widget.Toast.LENGTH_LONG).show(); fileDone(null); }
             return;
         }
@@ -387,13 +410,14 @@ public class Main extends Activity {
             @Override public void onReceiveValue(String v) { if (v == null || !v.contains("y")) finish(); }
         });
     }
-    class AppBridge { @JavascriptInterface public void exit() { ui.post(new Runnable() { public void run() { finish(); } }); } }
+    class AppBridge { @JavascriptInterface public void exit() { ui.post(new Runnable() { public void run() { finish(); } }); }
+        @JavascriptInterface public int code() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception e) { return 0; } } }
     class PhotoBridge { @JavascriptInterface public boolean available() { return true; } }
 
     /* ---- 2.7: foto de perfil: galeria ou câmera (FileProvider; CAMERA só é pedida quando escolhe a câmera) ---- */
     void photoChooser() {
         String[] op = {"📷 Tirar foto", "🖼️ Escolher da galeria"};
-        new android.app.AlertDialog.Builder(this).setTitle("Foto do perfil")
+        new android.app.AlertDialog.Builder(this).setTitle("Foto")
             .setItems(op, new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int i) { if (i == 0) startCamera(); else startGallery(); } })
             .setOnCancelListener(new android.content.DialogInterface.OnCancelListener() { public void onCancel(android.content.DialogInterface d) { fileDone(null); } })
             .show();
@@ -405,7 +429,37 @@ public class Main extends Activity {
             startActivityForResult(Intent.createChooser(i, "Escolher foto"), REQ_FILE);
         } catch (Exception e) { fileDone(null); }
     }
+    /* ---- 2.9.5: vídeo do chat: câmera (até 15 s, qualidade baixa) ou galeria; o app ainda diminui/corta no JS ---- */
+    void videoChooser() {
+        String[] op = {"🎬 Gravar vídeo (até 15 s)", "🖼️ Escolher da galeria"};
+        new android.app.AlertDialog.Builder(this).setTitle("Vídeo")
+            .setItems(op, new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int i) { if (i == 0) startVideoCam(); else startVideoGallery(); } })
+            .setOnCancelListener(new android.content.DialogInterface.OnCancelListener() { public void onCancel(android.content.DialogInterface d) { fileDone(null); } })
+            .show();
+    }
+    void startVideoGallery() {
+        try {
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(Intent.createChooser(i, "Escolher vídeo"), REQ_FILE);
+        } catch (Exception e) { fileDone(null); }
+    }
+    void startVideoCam() {
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            camForVideo = true; requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAM_PERM); return;
+        }
+        try {
+            java.io.File dir = new java.io.File(getCacheDir(), "fotos"); dir.mkdirs();
+            java.io.File f = new java.io.File(dir, "video.mp4"); if (f.exists()) f.delete();
+            vidUri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fotos", f);
+            Intent i = new Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, vidUri)
+                .putExtra(android.provider.MediaStore.EXTRA_DURATION_LIMIT, 15).putExtra(android.provider.MediaStore.EXTRA_VIDEO_QUALITY, 0)
+                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(ClipData.newRawUri("video", vidUri));
+            startActivityForResult(i, REQ_VID);
+        } catch (Exception e) { android.widget.Toast.makeText(this, "Câmera indisponível", android.widget.Toast.LENGTH_SHORT).show(); fileDone(null); }
+    }
     void startCamera() {
+        camForVideo = false;
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAM_PERM); return;
         }
@@ -423,5 +477,13 @@ public class Main extends Activity {
         super.onActivityResult(req, res, data);
         if (req == REQ_FILE) fileDone(res == RESULT_OK && data != null ? data.getData() : null);
         else if (req == REQ_CAM) fileDone(res == RESULT_OK ? camUri : null);
+        else if (req == REQ_VID) {
+            Uri u = null;
+            if (res == RESULT_OK) {
+                java.io.File f = new java.io.File(new java.io.File(getCacheDir(), "fotos"), "video.mp4");
+                if (f.exists() && f.length() > 0) u = vidUri; else if (data != null) u = data.getData();
+            }
+            fileDone(u);
+        }
     }
 }

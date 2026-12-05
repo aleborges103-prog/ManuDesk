@@ -1578,6 +1578,7 @@ function openChat(peer, P) {
   show('chat');
   if (peer) { dmOpen(peer, P); } else if (DM.view === 'thread' && DM.peer) { dmOpen(DM.peer, DM.P); } else { dmView(); }
   dmLive();
+  if (!MD.swept && sb && UID) { MD.swept = 1; rpc('dm_sweep_now').catch(function () {}); }  /* limpeza dos 7 dias "no uso" (além do pg_cron) */
   if (!localStorage.getItem('inm_dm_rules')) setTimeout(function () { $('mChatRules').classList.add('on'); }, 250);
 }
 function dmView() {
@@ -1589,10 +1590,10 @@ function dmView() {
 function dmOpen(uid, P) {
   DM.view = 'thread'; DM.peer = uid; DM.P = P || DM.P && DM.P.uid === uid && DM.P || null; DM.msgs = []; DM.can = true; DM.why = null; DM.blocked = false; DM.sig = ''; DM.shown = false; DM.err = '';
   $('dmLists').style.display = 'none'; $('dmThread').style.display = '';
-  $('chatIn').value = ''; $('chatNote').textContent = '';
+  $('chatIn').value = ''; $('chatNote').textContent = ''; chatBtns(); $('stkPanel').classList.remove('on'); $('btnStk').classList.remove('on'); mdStopAudio();
   renderDm(); dmLoad();
 }
-function dmBack() { dmView(); }
+function dmBack() { mdStopAudio(); dmView(); }
 $('dmBack').onclick = dmBack;
 var dmQT = null;
 $('dmQ').oninput = function () { clearTimeout(dmQT); var v = this.value; dmQT = setTimeout(function () { DM.q = v.trim(); DM.studs = null; dmLoad(); }, 300); };
@@ -1635,7 +1636,7 @@ async function dmLoad() {
   try {
     if (v === 'thread') {
       var r = await rpc('dm_get', { p_peer: peer });
-      if (DM.view === 'thread' && DM.peer === peer) { DM.P = r.peer || DM.P; DM.msgs = r.msgs || []; DM.can = !!r.can; DM.why = r.why; DM.blocked = !!r.blocked; DM.on = r.on !== false; DM.muted = !!r.muted; DM.err = ''; }
+      if (DM.view === 'thread' && DM.peer === peer) { DM.P = r.peer || DM.P; DM.msgs = r.msgs || []; DM.can = !!r.can; DM.why = r.why; DM.blocked = !!r.blocked; DM.on = r.on !== false; DM.muted = !!r.muted; DM.err = ''; if (r.media) MD.media = r.media; }
       dmUnread();
     } else {
       var q = DM.q, both = await Promise.all([rpc('dm_home'), rpc('dm_students', { p_q: q, p_offset: 0 })]);
@@ -1700,9 +1701,9 @@ function renderThread() {
   $('dmPeer').innerHTML = '<span class="lav">' + avaInner(P.avatar, P.name) + '</span><span class="dmi"><b>' + esc(P.name) + '</b><small>' + (P.uid ? dmSub(P) : '') + '</small></span>';
   $('dmActs').style.display = P.uid ? '' : 'none'; $('dmBlk').style.display = DM.blocked ? 'none' : '';
   var off = !DM.on && !(ME && ME.is_admin), lock = off || DM.muted || !DM.can;
-  $('chatIn').disabled = $('btnChatSend').disabled = lock;
+  $('chatIn').disabled = $('btnChatSend').disabled = $('btnMic').disabled = $('btnAtt').disabled = $('btnStk').disabled = lock; if (lock) { $('stkPanel').classList.remove('on'); $('btnStk').classList.remove('on'); }
   $('chatIn').placeholder = off ? 'Chat desligado pelo admin' : DM.muted ? 'Tu foi silenciado no chat' : DM.blocked ? 'Tu bloqueou esse aluno' : !DM.can ? 'Não dá pra mandar mensagem' : 'Mensagem pra ' + (P.name || '') + '…';
-  var sig = JSON.stringify(['t', DM.peer, DM.on, DM.muted, DM.can, DM.why, DM.blocked, DM.err, P.name, DM.msgs.map(function (m) { return [m.id, m.seen]; })]);
+  var sig = JSON.stringify(['t', DM.peer, DM.on, DM.muted, DM.can, DM.why, DM.blocked, DM.err, P.name, DM.msgs.map(function (m) { return [m.id, m.seen, m.st]; })]);
   if (sig === DM.sig && L.children.length) return;
   DM.sig = sig;
   var h = '<div class="crule">🔒 Conversa privada: só vocês dois veem. Palavrão vira ***. Nada de telefone, e-mail ou link.</div>';
@@ -1715,11 +1716,12 @@ function renderThread() {
   DM.msgs.forEach(function (m) {
     var d = new Date(m.at).toDateString();
     if (d !== lastDay) { lastDay = d; h += '<div class="cday">' + (d === new Date().toDateString() ? 'Hoje' : new Date(m.at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })) + '</div>'; }
-    h += '<div class="cm pm' + (m.me ? ' me' : '') + '" data-id="' + m.id + '"><div class="cb"><div class="ct">' + esc(m.body) + '</div><div class="cn"><small>' + chatTime(m.at) + (m.me && m.id === lastMine && m.seen ? ' · visto' : '') + '</small></div>' +
+    var med = m.kind && m.kind !== 'text', bare = med && (m.kind === 'sticker' || m.kind === 'csticker') && m.st !== 'expired';
+    h += '<div class="cm pm' + (m.me ? ' me' : '') + '" data-id="' + m.id + '"><div class="cb' + (bare ? ' bare' : '') + '">' + (med ? mdHtml(m) : '<div class="ct">' + esc(m.body) + '</div>') + '<div class="cn"><small>' + chatTime(m.at) + (m.me && m.id === lastMine && m.seen ? ' · visto' : '') + '</small></div>' +
       (m.me ? '' : '<div class="ca"><button data-a="rep" data-id="' + m.id + '">🚩 Denunciar</button></div>') + '</div></div>';
   });
   if (DM.msgs.length && !DM.can && !DM.blocked && !off) h += '<div class="cempty" style="margin:8px auto 0">' + esc(CHAT_ERR[DM.why] || CHAT_ERR.nao_disponivel) + '</div>';
-  L.innerHTML = h;
+  L.innerHTML = h; mdHydrate(L);
   if ($('dmUnblk')) $('dmUnblk').onclick = async function () { try { await rpc('unblock_chat_user', { p_target: DM.peer }); toast('Desbloqueado.'); DM.sig = ''; dmLoad(); } catch (e) { toast(chatErr(e)); } };
   if (atBottom || !DM.shown) { L.scrollTop = L.scrollHeight; DM.shown = true; }
 }
@@ -1751,7 +1753,7 @@ async function chatSend() {
   var wait = 3000 - (Date.now() - DM.lastSend); if (wait > 0) { toast('Calma! Espera ' + Math.ceil(wait / 1000) + ' s.'); return; }
   var b = $('btnChatSend'); b.disabled = true;
   try {
-    var r = await rpc('dm_send', { p_peer: DM.peer, p_body: raw }); DM.lastSend = Date.now(); inp.value = ''; note.textContent = '';
+    var r = await rpc('dm_send', { p_peer: DM.peer, p_body: raw }); DM.lastSend = Date.now(); inp.value = ''; note.textContent = ''; chatBtns();
     if (r && r.body && r.body !== raw) toast('Palavrão vira *** aqui, viu?');
     DM.shown = false; DM.home = null; await dmLoad();
   } catch (e) { toast(chatErr(e)); }
@@ -1759,7 +1761,9 @@ async function chatSend() {
 }
 $('btnChatSend').onclick = chatSend;
 $('chatIn').onkeydown = function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); chatSend(); } };
+function chatBtns() { var t = !!$('chatIn').value.trim(); $('btnChatSend').style.display = t ? '' : 'none'; $('btnMic').style.display = t ? 'none' : ''; }
 $('chatIn').oninput = function () {
+  chatBtns();
   var v = this.value, n = $('chatNote'), why = chatBlockReason(v);
   n.textContent = why ? '⚠️ ' + CHAT_ERR[why] : chatClean(v) !== v ? '⚠️ Palavrão vai sair como ***' : v.length > 240 ? v.length + '/300' : '';
 };
@@ -1791,6 +1795,391 @@ $('swDmOpen').onclick = async function () {
   catch (e) { s.classList.toggle('on', !nv); toast(netErr(e) ? 'Sem internet.' : chatErr(e)); }
 };
 document.addEventListener('visibilitychange', function () { if (!document.hidden && UID) { if (dmOn()) dmLoad(); else dmUnread(); } });
+
+/* ================= 2.9.5: MÍDIA NO CHAT PRIVADO =================
+   Áudio (segura o 🎤, até 60 s, desliza pra cancelar), foto (~1280 px / ~200 KB), vídeo (até 15 s, ≤480p, ~3 MB),
+   figurinhas do Robô (dentro do app; algumas com som) e "Minhas figurinhas" (foto recortada + texto + som de até 5 s).
+   Servidor (014): dm_media_begin (ficha: confere bloqueio/teto/tipo/tamanho) → upload no bucket PRIVADO dm-media → dm_send_media.
+   Quem recebe lê por URL assinada (só os dois da conversa; admin só a denunciada). Foto/vídeo/figurinha do aluno chegam
+   BORRADAS até tocar. Tudo some em 7 dias ("mídia expirada"). Teto diário de mídia por aluno (padrão 50). */
+var STK_PACK = [['r01', 1, 'Errou!'], ['r02', 1, 'Acertei!'], ['r03', 0, 'Bora estudar?'], ['r04', 1, 'Hello!'], ['r05', 0, '¡Hola!'], ['r06', 0, 'Bonjour!'],
+  ['r07', 0, 'Ofensiva on'], ['r08', 1, 'Sem vidas'], ['r09', 0, '5 minutinhos...'], ['r10', 0, 'Thank you!'], ['r11', 1, 'Kkkkkkk'], ['r12', 1, 'Vai fugir, é?'],
+  ['r13', 0, 'Pronúncia 10'], ['r14', 0, 'Cadê tu?'], ['r15', 0, 'Valeu!'], ['r16', 1, 'Liga Diamante'], ['r17', 1, 'Bip bop?'], ['r18', 0, 'Estudando...']];
+var STK_SND = {}; STK_PACK.forEach(function (s) { if (s[1]) STK_SND[s[0]] = 1; });
+var MD = { urls: {}, rev: {}, mine: null, tab: 'pack', edit: false, media: { cap: 50, used: 0 }, audio: null, aEl: null, busy: false };
+try { MD.rev = JSON.parse(localStorage.getItem('inm_dm_rev') || '{}') || {}; } catch (e) { MD.rev = {}; }
+try { MD.urls = JSON.parse(localStorage.getItem('inm_dm_urls') || '{}') || {}; } catch (e) { MD.urls = {}; }
+Object.assign(CHAT_ERR, { teto_midia: 'Chegou no limite de mídias de hoje. Amanhã libera de novo!', midia_grande: 'Arquivo grande demais.',
+  midia_longa: 'Muito longo! Áudio até 60 s, vídeo até 15 s.', midia_invalida: 'Esse tipo de arquivo não pode.', espaco_cheio: 'O espaço de mídia do app lotou. Tenta mais tarde.',
+  upload_falhou: 'O envio falhou. Confere a internet e tenta de novo.', ficha_invalida: 'Demorou demais pra enviar. Tenta de novo.',
+  figurinhas_cheio: 'Tu já tem 30 figurinhas. Apaga alguma pra criar outra.', teto_figurinhas: 'Calma! No máximo 20 figurinhas novas por dia.' });
+function mdBare(m) { return String(m || '').split(';')[0].trim().toLowerCase(); }
+function mdFmt(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+function mdApkOld() { return !!(window.AndroidApp && !(window.AndroidApp.code && window.AndroidApp.code() >= 27)); }
+function mdSaveRev() { try { var k = Object.keys(MD.rev); if (k.length > 400) k.slice(0, k.length - 300).forEach(function (x) { delete MD.rev[x]; }); localStorage.setItem('inm_dm_rev', JSON.stringify(MD.rev)); } catch (e) {} }
+
+/* ---------- URLs assinadas (cache 1 dia, reaproveita o cache do navegador) ---------- */
+async function mdSign(paths, bucket) {
+  bucket = bucket || 'dm-media';
+  var now = Date.now(), out = {}, miss = [];
+  paths.forEach(function (p) { if (!p) return; var k = bucket + ':' + p, c = MD.urls[k]; if (c && c[1] > now + 600000) out[p] = c[0]; else if (miss.indexOf(p) < 0) miss.push(p); });
+  if (miss.length && sb) {
+    try {
+      var r = await sb.storage.from(bucket).createSignedUrls(miss, 86400);
+      (r.data || []).forEach(function (x) { if (x && x.signedUrl && !x.error) { out[x.path] = x.signedUrl; MD.urls[bucket + ':' + x.path] = [x.signedUrl, now + 86400000]; } });
+      var ks = Object.keys(MD.urls); ks.forEach(function (k) { if (MD.urls[k][1] < now) delete MD.urls[k]; });
+      if (ks.length > 300) ks.slice(0, ks.length - 250).forEach(function (k) { delete MD.urls[k]; });
+      localStorage.setItem('inm_dm_urls', JSON.stringify(MD.urls));
+    } catch (e) {}
+  }
+  return out;
+}
+async function mdHydrate(root) {
+  var els = root.querySelectorAll('[data-p]'); if (!els.length) return;
+  var ps = []; els.forEach(function (e) { ps.push(e.dataset.p); });
+  var u = await mdSign(ps);
+  els.forEach(function (e) {
+    var url = u[e.dataset.p]; if (!url) { if (e.tagName === 'IMG') e.alt = '⚠️'; return; }
+    if (e.tagName === 'IMG') { if (e.src !== url) e.src = url; } else e.dataset.url = url;
+  });
+}
+
+/* ---------- desenhar uma mensagem de mídia ---------- */
+function mdWave(w, n) { w = (w && w.length ? w : [3, 5, 4, 6, 3, 7, 5, 4, 6, 3, 5, 4, 6, 5, 3, 4, 6, 4, 3, 5]); var h = ''; for (var i = 0; i < w.length; i++) h += '<i style="height:' + (16 + w[i] * 9) + '%"></i>'; return h; }
+function mdHtml(m) {
+  var k = m.kind, me = m.me, meta = m.meta || {};
+  if (k === 'sticker') return '<span class="stkb" data-stk="' + esc(m.stk) + '"><img src="stickers/' + esc(m.stk) + '.webp" alt="figurinha">' + (STK_SND[m.stk] ? '<i class="snd">🔊</i>' : '') + '</span>';
+  if (m.st !== 'ok') return '<div class="mexp">⌛ mídia expirada</div>';
+  var bl = !me && !MD.rev[m.id] ? ' blur' : '', rv = '<button class="reveal" data-a="rev" data-id="' + m.id + '">👁️<br>Toque pra ver</button>';
+  if (k === 'audio') return '<div class="mau" data-a="au" data-p="' + esc(m.p) + '" data-dur="' + (meta.dur || 0) + '"><button class="aup" data-a="au">▶</button><span class="wv">' + mdWave(meta.wave) + '</span><small>' + mdFmt(meta.dur) + '</small></div>';
+  if (k === 'image') return '<div class="mbox' + bl + '" data-a="img" data-id="' + m.id + '"><img data-p="' + esc(m.p) + '" alt="foto">' + rv + '</div>' + (m.cap ? '<div class="mcap">' + esc(m.cap) + '</div>' : '');
+  if (k === 'video') return '<div class="mbox' + bl + '" data-a="vid" data-id="' + m.id + '" data-p="' + esc(m.p) + '">' + (m.t ? '<img data-p="' + esc(m.t) + '" alt="vídeo">' : '<img alt="">') +
+    '<span class="play">▶<small>🎬 ' + mdFmt(meta.dur) + '</small></span>' + rv + '</div>' + (m.cap ? '<div class="mcap">' + esc(m.cap) + '</div>' : '');
+  if (k === 'csticker') return '<span class="stkb' + (meta.shape === 'circle' ? ' circ' : '') + bl + '" data-a="cst" data-id="' + m.id + '"' + (m.s ? ' data-s="' + esc(m.s) + '"' : '') + '><img data-p="' + esc(m.p) + '" alt="figurinha">' + (m.s ? '<i class="snd">🔊</i>' : '') + rv + '</span>';
+  return '<div class="ct">' + esc(m.body) + '</div>';
+}
+
+/* ---------- tocar ---------- */
+function mdStopAudio() { if (MD.audio) { try { MD.audio.pause(); } catch (e) {} } if (MD.aEl) { var b = MD.aEl.querySelector('.aup'); if (b) b.textContent = '▶'; MD.aEl.querySelectorAll('.wv i').forEach(function (i) { i.classList.remove('p'); }); } MD.audio = null; MD.aEl = null; }
+function mdPlayUrl(url, onEnd) {
+  mdStopAudio(); var a = new Audio(url); a.volume = Math.max(0.2, vol()); MD.audio = a;
+  a.onended = function () { if (MD.audio === a) MD.audio = null; if (onEnd) onEnd(); };
+  var p = a.play(); if (p && p.catch) p.catch(function (e) { if (MD.audio === a) MD.audio = null; if (e && e.name === 'NotSupportedError') toast('Esse som não toca neste aparelho (formato).'); else if (e && e.name !== 'AbortError') toast('Não consegui tocar.'); if (onEnd) onEnd(); });
+  a.onerror = function () { toast('Esse áudio não toca neste aparelho (formato).'); if (onEnd) onEnd(); };
+  return a;
+}
+async function mdToggleAudio(el) {
+  if (MD.aEl === el && MD.audio) { mdStopAudio(); return; }
+  var url = el.dataset.url; if (!url) { await mdHydrate(el.parentNode); url = el.dataset.url; }
+  if (!url) { toast('Não consegui baixar o áudio.'); return; }
+  var bars = el.querySelectorAll('.wv i'), lbl = el.querySelector('small'), dur = +el.dataset.dur || 0, btn = el.querySelector('.aup');
+  var a = mdPlayUrl(url, function () { btn.textContent = '▶'; bars.forEach(function (i) { i.classList.remove('p'); }); lbl.textContent = mdFmt(dur); if (MD.aEl === el) MD.aEl = null; });
+  MD.aEl = el; btn.textContent = '⏸';
+  a.ontimeupdate = function () { var d = isFinite(a.duration) && a.duration > 0 ? a.duration : dur || 1, f = a.currentTime / d, n = Math.round(f * bars.length);
+    bars.forEach(function (i, j) { i.classList.toggle('p', j < n); }); lbl.textContent = mdFmt(a.currentTime); };
+}
+async function mdOpenView(kind, url) {
+  if (!url) return;
+  $('mvBox').innerHTML = kind === 'video' ? '<video controls autoplay playsinline src="' + esc(url) + '"></video>' : '<img src="' + esc(url) + '" alt="">';
+  var v = $('mvBox').querySelector('video'); if (v) v.onerror = function () { toast('Esse vídeo não toca neste aparelho (formato).'); };
+  $('mView').classList.add('on');
+}
+$('mvX').onclick = function () { $('mView').classList.remove('on'); $('mvBox').innerHTML = ''; };
+$('mView').onclick = function (ev) { if (ev.target === this) $('mvX').onclick(); };
+async function mdClick(ev) {
+  var t = ev.target, a = t.closest('[data-a]'); if (!a) return false;
+  var act = a.dataset.a;
+  if (act === 'rev') { var box = a.closest('.blur'); if (box) box.classList.remove('blur'); MD.rev[a.dataset.id] = 1; mdSaveRev(); return true; }
+  if (act === 'au') { mdToggleAudio(a.closest('.mau')); return true; }
+  if (act === 'img') { if (a.classList.contains('blur')) return true; var im = a.querySelector('img'); mdOpenView('image', im && im.src); return true; }
+  if (act === 'vid') { if (a.classList.contains('blur')) return true; if (!a.dataset.url) await mdHydrate(a.parentNode); mdOpenView('video', a.dataset.url); return true; }
+  if (act === 'cst') { if (a.classList.contains('blur')) return true; if (a.dataset.s) { var u = await mdSign([a.dataset.s]); if (u[a.dataset.s]) mdPlayUrl(u[a.dataset.s]); } return true; }
+  return false;
+}
+$('chatList').addEventListener('click', function (ev) {
+  var s = ev.target.closest('.stkb[data-stk]'); if (s && STK_SND[s.dataset.stk]) { mdPlayUrl('stickers/' + s.dataset.stk + '.mp3'); return; }
+  mdClick(ev);
+});
+
+/* ---------- enviar (ficha → upload → mensagem) ---------- */
+function mdNote(t) { $('chatNote').textContent = t || ''; }
+async function mdSend(kind, blob, mime, meta, opt) {
+  opt = opt || {}; mime = mdBare(mime);
+  if (!DM.peer) return false;
+  if (MD.busy) { toast('Espera o envio anterior terminar.'); return false; }
+  MD.busy = true; var peer = DM.peer, lbl = { audio: 'áudio', image: 'foto', video: 'vídeo', csticker: 'figurinha' }[kind];
+  mdNote('⏳ Enviando ' + lbl + '…');
+  try {
+    var t = await rpc('dm_media_begin', { p_peer: peer, p_kind: kind, p_mime: mime, p_size: blob.size, p_thumb: !!opt.thumb, p_snd_mime: opt.snd ? mdBare(opt.smime) : null });
+    var st = sb.storage.from('dm-media'), u;
+    u = await st.upload(t.path, blob, { contentType: mime, cacheControl: '604800', upsert: false }); if (u.error) throw new Error('upload_falhou');
+    if (opt.thumb && t.thumb) { u = await st.upload(t.thumb, opt.thumb, { contentType: 'image/jpeg', cacheControl: '604800', upsert: false }); if (u.error) throw new Error('upload_falhou'); }
+    if (opt.snd && t.snd) { u = await st.upload(t.snd, opt.snd, { contentType: mdBare(opt.smime), cacheControl: '604800', upsert: false }); if (u.error) throw new Error('upload_falhou'); }
+    var wait = 3100 - (Date.now() - DM.lastSend); if (wait > 0) await new Promise(function (r) { setTimeout(r, wait); });
+    var r;
+    try { r = await rpc('dm_send_media', { p_ticket: t.ticket, p_caption: opt.cap || '', p_meta: meta || {} }); }
+    catch (e) { if (/muito_rapido/.test(String(e && e.message))) { await new Promise(function (ok) { setTimeout(ok, 3100); }); r = await rpc('dm_send_media', { p_ticket: t.ticket, p_caption: opt.cap || '', p_meta: meta || {} }); } else throw e; }
+    MD.media.used = t.used || MD.media.used + 1; DM.lastSend = Date.now(); mdNote('');
+    if (r && opt.cap && r.body && r.body !== opt.cap) toast('Palavrão vira *** aqui, viu?');
+    if (DM.peer === peer) { DM.shown = false; DM.home = null; await dmLoad(); }
+    MD.busy = false; return true;
+  } catch (e) { mdNote(''); toast(chatErr(e)); MD.busy = false; return false; }
+}
+async function mdSendSticker(id) {
+  if (!DM.peer) return;
+  var wait = 3000 - (Date.now() - DM.lastSend); if (wait > 0) { toast('Calma! Espera ' + Math.ceil(wait / 1000) + ' s.'); return; }
+  try { await rpc('dm_send_sticker', { p_peer: DM.peer, p_sticker: id }); DM.lastSend = Date.now(); DM.shown = false; DM.home = null; await dmLoad(); }
+  catch (e) { toast(chatErr(e)); }
+}
+
+/* ---------- foto ---------- */
+function mdLoadImg(file) { return new Promise(function (ok, bad) { var url = URL.createObjectURL(file), img = new Image(); img.onload = function () { ok(img); }; img.onerror = function () { URL.revokeObjectURL(url); bad(new Error('formato de imagem não suportado')); }; img.src = url; }); }
+function mdBlob(c, type, q) { return new Promise(function (ok) { c.toBlob(function (b) { ok(b); }, type, q); }); }
+async function mdShrink(file, maxSide, target) {
+  var img = await mdLoadImg(file), W = img.naturalWidth, H = img.naturalHeight, s = Math.min(1, maxSide / Math.max(W, H)), b = null;
+  for (var round = 0; round < 4; round++) {
+    var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * s)); c.height = Math.max(1, Math.round(H * s));
+    var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+    for (var q = 0.82; q >= 0.44; q -= 0.12) { b = await mdBlob(c, 'image/jpeg', q); if (b && b.size <= target) return { blob: b, w: c.width, h: c.height }; }
+    s *= 0.75;
+  }
+  if (b && b.size <= 400000) return { blob: b, w: Math.round(W * s / 0.75), h: Math.round(H * s / 0.75) };
+  throw new Error('midia_grande');
+}
+var MDP = null;  // prévia esperando "Enviar"
+function mdPreview(html, info) { $('mvPrev').innerHTML = html; $('mvInfo').textContent = info || ''; $('mvCap').value = ''; $('mvProg').style.display = 'none'; $('mvYes').disabled = false; $('mMediaPrev').classList.add('on'); }
+$('dmPhotoIn').onchange = async function () {
+  var f = this.files && this.files[0]; this.value = ''; if (!f) return;
+  if (!/^image\//.test(f.type || '')) { toast('Escolhe uma foto.'); return; }
+  try {
+    var r = await mdShrink(f, 1280, 200000), url = URL.createObjectURL(r.blob);
+    MDP = { kind: 'image', blob: r.blob, mime: 'image/jpeg', meta: { w: r.w, h: r.h } };
+    mdPreview('<img src="' + url + '" alt="">', 'Foto ' + r.w + '×' + r.h + ' · ' + Math.round(r.blob.size / 1024) + ' KB · chega borrada pra quem recebe');
+  } catch (e) { toast(chatErr(e)); }
+};
+
+/* ---------- vídeo: até 15 s, ≤480p, ~3 MB (refaz no aparelho com canvas + MediaRecorder; corta nos 15 s) ---------- */
+function mdPickMime(list) { if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return ''; for (var i = 0; i < list.length; i++) if (MediaRecorder.isTypeSupported(list[i])) return list[i]; return ''; }
+function mdEv(el, ev, ms) { return new Promise(function (ok, bad) { var t = setTimeout(function () { bad(new Error('timeout')); }, ms || 15000); el.addEventListener(ev, function h() { clearTimeout(t); el.removeEventListener(ev, h); ok(); }); }); }
+async function mdPrepVideo(file, prog) {
+  var url = URL.createObjectURL(file), v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = url;
+  try { await mdEv(v, 'loadedmetadata', 15000); } catch (e) { throw new Error('Não consegui abrir esse vídeo.'); }
+  var dur = v.duration;
+  if (!isFinite(dur)) { v.currentTime = 1e7; try { await mdEv(v, 'seeked', 5000); } catch (e) {} dur = isFinite(v.duration) ? v.duration : 15; v.currentTime = 0; }
+  var W = v.videoWidth || 480, H = v.videoHeight || 360, sc = Math.min(1, 480 / Math.min(W, H), 854 / Math.max(W, H));
+  var w = Math.max(2, Math.round(W * sc / 2) * 2), h = Math.max(2, Math.round(H * sc / 2) * 2);
+  // capa
+  v.currentTime = Math.min(0.4, dur / 2); try { await mdEv(v, 'seeked', 5000); } catch (e) {}
+  var tc = document.createElement('canvas'), ts = Math.min(1, 320 / Math.max(W, H)); tc.width = Math.round(W * ts); tc.height = Math.round(H * ts);
+  tc.getContext('2d').drawImage(v, 0, 0, tc.width, tc.height); var thumb = await mdBlob(tc, 'image/jpeg', 0.6);
+  var type = mdBare(file.type), cut = dur > 15.5;
+  if (!cut && file.size <= 3200000 && sc >= 0.999 && /^video\/(mp4|webm|quicktime)$/.test(type)) return { blob: file, mime: type, thumb: thumb, dur: dur, w: W, h: H, cut: false };
+  var mime = mdPickMime(['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm']);
+  var c = document.createElement('canvas'); c.width = w; c.height = h;
+  if (!mime || !c.captureStream) {
+    if (!cut && file.size <= 3200000 && /^video\/(mp4|webm|quicktime)$/.test(type)) return { blob: file, mime: type, thumb: thumb, dur: dur, w: W, h: H, cut: false };
+    throw new Error('Esse aparelho não consegue diminuir o vídeo. Grava um mais curto (até 15 s) em qualidade baixa.');
+  }
+  var g = c.getContext('2d'), stream = c.captureStream(24), ac = null;
+  try { var A = window.AudioContext || window.webkitAudioContext; ac = new A(); var src = ac.createMediaElementSource(v), dst = ac.createMediaStreamDestination(); src.connect(dst); dst.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); }); v.muted = false; } catch (e) { v.muted = true; }
+  var lim = Math.min(dur, 15), chunks = [], rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 900000, audioBitsPerSecond: 64000 });
+  rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+  v.currentTime = 0; try { await mdEv(v, 'seeked', 5000); } catch (e) {}
+  var done = new Promise(function (ok) { rec.onstop = ok; });
+  rec.start(500);
+  try { await v.play(); } catch (e) { rec.stop(); throw new Error('Não consegui processar o vídeo.'); }
+  var draw = setInterval(function () {
+    g.drawImage(v, 0, 0, w, h); if (prog) prog(Math.min(1, v.currentTime / lim));
+    if (v.currentTime >= lim || v.ended) { clearInterval(draw); try { v.pause(); } catch (e) {} if (rec.state !== 'inactive') rec.stop(); }
+  }, 40);
+  await done; clearInterval(draw); try { if (ac) ac.close(); } catch (e) {} URL.revokeObjectURL(url);
+  var blob = new Blob(chunks, { type: mdBare(mime) });
+  if (blob.size > 3200000) throw new Error('O vídeo ficou grande demais. Tenta um mais curto.');
+  return { blob: blob, mime: mdBare(mime), thumb: thumb, dur: lim, w: w, h: h, cut: cut };
+}
+$('dmVideoIn').onchange = async function () {
+  var f = this.files && this.files[0]; this.value = ''; if (!f) return;
+  if (!/^video\//.test(f.type || '')) { toast('Escolhe um vídeo.'); return; }
+  mdPreview('<div class="cempty">🎬 Preparando o vídeo…</div>', 'Diminuindo pra mandar rápido (até 15 s)…'); $('mvYes').disabled = true; $('mvProg').style.display = '';
+  try {
+    var r = await mdPrepVideo(f, function (p) { $('mvProg').firstChild.style.width = Math.round(p * 100) + '%'; });
+    var url = URL.createObjectURL(r.blob);
+    MDP = { kind: 'video', blob: r.blob, mime: r.mime, thumb: r.thumb, meta: { dur: Math.round(r.dur * 10) / 10, w: r.w, h: r.h } };
+    mdPreview('<video src="' + url + '" controls playsinline></video>', (r.cut ? '✂️ Cortado nos primeiros 15 s · ' : '') + mdFmt(r.dur) + ' · ' + (r.blob.size / 1048576).toFixed(1) + ' MB · chega borrado pra quem recebe');
+  } catch (e) { $('mMediaPrev').classList.remove('on'); toast(e && e.message && !/^[a-z_]+$/.test(e.message) ? e.message : chatErr(e)); }
+};
+$('mvNo').onclick = function () { MDP = null; $('mMediaPrev').classList.remove('on'); $('mvPrev').innerHTML = ''; };
+$('mvYes').onclick = async function () {
+  if (!MDP) return; var p = MDP, cap = $('mvCap').value.replace(/\s+/g, ' ').trim();
+  if (cap) { var why = chatBlockReason(cap); if (why) { toast(CHAT_ERR[why]); return; } }
+  MDP = null; $('mMediaPrev').classList.remove('on'); $('mvPrev').innerHTML = '';
+  await mdSend(p.kind, p.blob, p.mime, p.meta, { cap: cap, thumb: p.thumb });
+};
+
+/* ---------- 📎 menu ---------- */
+$('btnAtt').onclick = function () {
+  if (mdApkOld()) { toast('Atualiza o app (2.9.5) pra mandar foto, vídeo e figurinha.'); }
+  $('attName').textContent = (DM.P && DM.P.name) || '';
+  var adm = MD.media.adm; $('attInfo').textContent = 'Foto e vídeo chegam borrados: a pessoa toca pra ver. Toda mídia some em 7 dias.' + (adm ? '' : ' Hoje: ' + MD.media.used + '/' + MD.media.cap + ' mídias.');
+  $('mAttach').classList.add('on');
+};
+$('attCancel').onclick = function () { $('mAttach').classList.remove('on'); };
+$('attPhoto').onclick = function () { $('mAttach').classList.remove('on'); $('dmPhotoIn').click(); };
+$('attVideo').onclick = function () { $('mAttach').classList.remove('on'); $('dmVideoIn').click(); };
+$('attStk').onclick = function () { $('mAttach').classList.remove('on'); stkOpen(); };
+
+/* ---------- 🎤 segura pra gravar (estilo WhatsApp) ---------- */
+var RC = null;
+function recMime() { return mdPickMime(['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']); }
+async function recOpen(maxSec, onTick) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) throw new Error(mdApkOld() ? 'Atualiza o app (2.9.5) pra gravar áudio.' : 'Este navegador não grava áudio.');
+  var stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { throw new Error(mdApkOld() ? 'Atualiza o app (2.9.5) pra gravar áudio.' : 'Sem permissão do microfone.'); }
+  var mime = recMime(), opts = { audioBitsPerSecond: 32000 }; if (mime) opts.mimeType = mime;
+  var mr = new MediaRecorder(stream, opts), R = { mr: mr, stream: stream, chunks: [], t0: Date.now(), lv: [], cancel: false, max: maxSec };
+  mr.ondataavailable = function (e) { if (e.data && e.data.size) R.chunks.push(e.data); };
+  try { var A = window.AudioContext || window.webkitAudioContext; R.ac = new A(); var an = R.ac.createAnalyser(); an.fftSize = 512; R.ac.createMediaStreamSource(stream).connect(an); R.an = an; R.buf = new Uint8Array(an.fftSize); } catch (e) {}
+  R.done = new Promise(function (ok) { mr.onstop = ok; });
+  mr.start(250);
+  R.iv = setInterval(function () {
+    var lvl = 0; if (R.an) { R.an.getByteTimeDomainData(R.buf); var s = 0; for (var i = 0; i < R.buf.length; i++) { var x = (R.buf[i] - 128) / 128; s += x * x; } lvl = Math.min(1, Math.sqrt(s / R.buf.length) * 4); }
+    R.lv.push(lvl); var el = (Date.now() - R.t0) / 1000; if (onTick) onTick(el, lvl);
+    if (el >= R.max) recFinish(R);
+  }, 100);
+  return R;
+}
+function recFinish(R) { if (R.fin) return R.done; R.fin = true; clearInterval(R.iv); try { if (R.mr.state !== 'inactive') R.mr.stop(); } catch (e) {} return R.done.then(function () { R.stream.getTracks().forEach(function (t) { t.stop(); }); try { if (R.ac) R.ac.close(); } catch (e) {} }); }
+function recWave(lv, n) { var out = [], step = Math.max(1, lv.length / n); for (var i = 0; i < n && i * step < lv.length; i++) { var a = lv.slice(Math.floor(i * step), Math.floor((i + 1) * step)), m = 0; a.forEach(function (x) { if (x > m) m = x; }); out.push(Math.round(Math.min(9, m * 9))); } return out; }
+function recUI(on) { $('recBar').classList.toggle('on', on); $('recBar').classList.remove('cancel'); $('chatIn').style.display = on ? 'none' : ''; $('btnStk').style.display = $('btnAtt').style.display = on ? 'none' : ''; $('btnMic').classList.toggle('rec', on); if (on) { $('recW').innerHTML = ''; $('recT').textContent = '0:00'; $('recHint').textContent = '◀ deslize pra cancelar'; } }
+var mic = $('btnMic');
+mic.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+mic.addEventListener('pointerdown', async function (ev) {
+  ev.preventDefault(); if (mic.disabled || RC) return;
+  try { mic.setPointerCapture(ev.pointerId); } catch (e) {}
+  var st = { x: ev.clientX, up: false, pid: ev.pointerId }; RC = { st: st };
+  stopRobot(); mdStopAudio(); recUI(true);
+  try {
+    var R = await recOpen(60, function (el, lvl) { $('recT').textContent = mdFmt(el); var i = document.createElement('i'); i.style.height = (12 + lvl * 88) + '%'; var w = $('recW'); w.appendChild(i); if (w.children.length > 70) w.removeChild(w.firstChild); });
+    RC.R = R;
+    if (st.up) { R.cancel = true; await recFinish(R); recUI(false); RC = null; toast('Segura o 🎤 enquanto fala. Solta pra mandar.'); return; }
+    R.done.then(function () { if (RC && RC.R === R && !st.up) recEnd(false); });  // 60 s: manda sozinho
+  } catch (e) { recUI(false); RC = null; toast(e.message || 'Não consegui gravar.'); }
+});
+mic.addEventListener('pointermove', function (ev) {
+  if (!RC || RC.st.up) return; var dx = RC.st.x - ev.clientX;
+  $('recBar').classList.toggle('cancel', dx > 50); $('recHint').textContent = dx > 50 ? '✖ solta pra cancelar' : '◀ deslize pra cancelar';
+  RC.st.cancel = dx > 90;
+});
+function recEndEv(ev) { if (!RC || RC.st.up) return; RC.st.up = true; if (RC.R) recEnd(!!RC.st.cancel || ev.type === 'pointercancel'); }
+mic.addEventListener('pointerup', recEndEv); mic.addEventListener('pointercancel', recEndEv);
+async function recEnd(cancel) {
+  var X = RC; if (!X || !X.R || X.ending) return; X.ending = true; var R = X.R;
+  await recFinish(R); recUI(false); RC = null;
+  var dur = (Date.now() - R.t0) / 1000; dur = Math.min(dur, 60);
+  if (cancel) { toast('Áudio cancelado.'); return; }
+  if (dur < 0.8) { toast('Muito curto. Segura o 🎤 enquanto fala.'); return; }
+  var mime = mdBare(R.mr.mimeType || (R.chunks[0] && R.chunks[0].type) || 'audio/webm'), blob = new Blob(R.chunks, { type: mime });
+  await mdSend('audio', blob, mime, { dur: Math.round(dur * 10) / 10, wave: recWave(R.lv, 40) });
+}
+
+/* ---------- 😀 figurinhas ---------- */
+$('btnStk').onclick = function () { var p = $('stkPanel'), on = !p.classList.contains('on'); p.classList.toggle('on', on); this.classList.toggle('on', on); if (on) stkRender(); };
+document.querySelectorAll('.stktabs button').forEach(function (b) { b.onclick = function () { MD.tab = b.dataset.t; MD.edit = false; document.querySelectorAll('.stktabs button').forEach(function (x) { x.classList.toggle('on', x === b); }); stkRender(); }; });
+async function stkLoadMine(force) {
+  if (MD.mine && !force) return MD.mine;
+  try { MD.mine = await rpc('my_stickers'); } catch (e) { MD.mine = MD.mine || []; }
+  return MD.mine;
+}
+async function stkRender() {
+  var G = $('stkGrid');
+  if (MD.tab === 'pack') { G.innerHTML = STK_PACK.map(function (s) { return '<button data-pk="' + s[0] + '" title="' + esc(s[2]) + '"><img src="stickers/' + s[0] + '.webp" alt="' + esc(s[2]) + '" loading="lazy">' + (s[1] ? '<i class="snd">🔊</i>' : '') + '</button>'; }).join(''); return; }
+  G.innerHTML = '<div class="cempty" style="grid-column:1/-1">Carregando…</div>';
+  var L = await stkLoadMine(); if (MD.tab !== 'mine') return;
+  var h = '<button class="new" id="stkNew">＋<br>Criar</button>';
+  L.forEach(function (s) { h += '<button data-my="' + esc(s.id) + '"><img data-sp="' + esc(s.img) + '" alt="" style="' + (s.shape === 'circle' ? 'border-radius:50%' : 'border-radius:12px') + '">' + (s.snd ? '<i class="snd">🔊</i>' : '') + (MD.edit ? '<i class="del">✕</i>' : '') + '</button>'; });
+  if (L.length) h += '<button class="new" id="stkEdit" style="font-size:12px">' + (MD.edit ? '✔️<br>Pronto' : '🗑️<br>Apagar') + '</button>';
+  G.innerHTML = h;
+  var ps = L.map(function (s) { return s.img; }), u = await mdSign(ps, 'dm-stickers');
+  G.querySelectorAll('img[data-sp]').forEach(function (i) { if (u[i.dataset.sp]) i.src = u[i.dataset.sp]; });
+}
+$('stkGrid').onclick = async function (ev) {
+  var b = ev.target.closest('button'); if (!b) return;
+  if (b.id === 'stkNew') { stkOpen(); return; }
+  if (b.id === 'stkEdit') { MD.edit = !MD.edit; stkRender(); return; }
+  if (b.dataset.pk) { mdSendSticker(b.dataset.pk); return; }
+  if (b.dataset.my) {
+    var s = (MD.mine || []).filter(function (x) { return x.id === b.dataset.my; })[0]; if (!s) return;
+    if (MD.edit) { ask('Apagar esta figurinha das tuas?', async function () { try { await rpc('sticker_delete', { p_id: s.id }); try { await sb.storage.from('dm-stickers').remove([s.img].concat(s.snd ? [s.snd] : [])); } catch (e) {} MD.mine = MD.mine.filter(function (x) { return x.id !== s.id; }); stkRender(); } catch (e) { toast(chatErr(e)); } }); return; }
+    try {
+      var u = await mdSign([s.img].concat(s.snd ? [s.snd] : []), 'dm-stickers');
+      var img = await (await fetch(u[s.img])).blob(), snd = s.snd ? await (await fetch(u[s.snd])).blob() : null;
+      await mdSend('csticker', img, s.imime, { shape: s.shape, dur: snd ? 5 : undefined }, snd ? { snd: snd, smime: s.smime } : {});
+    } catch (e) { toast(chatErr(e)); }
+  }
+};
+
+/* ---------- ⭐ criar figurinha: foto recortada (quadrada/redonda) + texto + som de até 5 s ---------- */
+var SK = { img: null, z: 1, ox: 0, oy: 0, circle: false, snd: null, smime: null, rec: null };
+function stkOpen() {
+  SK = { img: null, z: 1, ox: 0, oy: 0, circle: false, snd: null, smime: null, rec: null };
+  $('stkZoom').value = 100; $('stkTxt').value = ''; $('stkShape').textContent = '⚪ Redonda'; stkSndUI(); stkDraw(); $('mStk').classList.add('on');
+}
+function stkDraw(out) {
+  var c = out || $('stkCv'), N = c.width, g = c.getContext('2d'); g.clearRect(0, 0, N, N);
+  g.save();
+  if (SK.circle) { g.beginPath(); g.arc(N / 2, N / 2, N / 2 - 1, 0, Math.PI * 2); g.clip(); } else { var r = N * 0.08; g.beginPath(); g.moveTo(r, 0); g.arcTo(N, 0, N, N, r); g.arcTo(N, N, 0, N, r); g.arcTo(0, N, 0, 0, r); g.arcTo(0, 0, N, 0, r); g.closePath(); g.clip(); }
+  if (SK.img) {
+    var iw = SK.img.naturalWidth, ih = SK.img.naturalHeight, base = N / Math.min(iw, ih), s = base * SK.z, k = N / 280;
+    g.drawImage(SK.img, N / 2 - iw * s / 2 + SK.ox * k, N / 2 - ih * s / 2 + SK.oy * k, iw * s, ih * s);
+  } else { g.fillStyle = '#e8ecf1'; g.fillRect(0, 0, N, N); g.fillStyle = '#8a8f9c'; g.font = '900 ' + Math.round(N / 14) + 'px sans-serif'; g.textAlign = 'center'; g.fillText('Escolhe uma foto', N / 2, N / 2); }
+  g.restore();
+  var t = $('stkTxt').value.trim().toUpperCase();
+  if (t) { var fs = Math.round(N * (t.length > 12 ? 0.09 : 0.12)); g.font = '900 ' + fs + 'px "Arial Black", Impact, sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = fs * 0.22; g.strokeStyle = '#1b2430'; g.fillStyle = '#fff'; var y = N * (SK.circle ? 0.8 : 0.88); g.strokeText(t, N / 2, y, N * 0.9); g.fillText(t, N / 2, y, N * 0.9); }
+}
+$('stkPick').onclick = function () { $('stkPhotoIn').click(); };
+$('stkPhotoIn').onchange = async function () { var f = this.files && this.files[0]; this.value = ''; if (!f) return; try { SK.img = await mdLoadImg(f); SK.z = 1; SK.ox = SK.oy = 0; $('stkZoom').value = 100; stkDraw(); } catch (e) { toast('Não consegui abrir essa foto.'); } };
+$('stkShape').onclick = function () { SK.circle = !SK.circle; this.textContent = SK.circle ? '⬛ Quadrada' : '⚪ Redonda'; stkDraw(); };
+$('stkZoom').oninput = function () { SK.z = this.value / 100; stkDraw(); };
+$('stkTxt').oninput = function () { stkDraw(); };
+(function () {
+  var cv = $('stkCv'), d = null;
+  cv.addEventListener('pointerdown', function (e) { d = { x: e.clientX, y: e.clientY, ox: SK.ox, oy: SK.oy }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
+  cv.addEventListener('pointermove', function (e) { if (!d) return; var k = 280 / cv.getBoundingClientRect().width; SK.ox = d.ox + (e.clientX - d.x) * k; SK.oy = d.oy + (e.clientY - d.y) * k; stkDraw(); });
+  cv.addEventListener('pointerup', function () { d = null; }); cv.addEventListener('pointercancel', function () { d = null; });
+})();
+function stkSndUI() { $('stkPlay').style.display = $('stkDelSnd').style.display = SK.snd ? '' : 'none'; $('stkRec').textContent = SK.rec ? '⏹ Parar (' + mdFmt((Date.now() - SK.rec.t0) / 1000) + ')' : SK.snd ? '🎤 Gravar de novo' : '🎤 Gravar som (até 5 s)'; }
+$('stkRec').onclick = async function () {
+  if (SK.rec) { var R = SK.rec; await recFinish(R); SK.rec = null; var mime = mdBare(R.mr.mimeType || 'audio/webm'), b = new Blob(R.chunks, { type: mime }); if (b.size > 500) { SK.snd = b; SK.smime = mime; } stkSndUI(); return; }
+  try { SK.rec = await recOpen(5, function () { stkSndUI(); }); SK.rec.done.then(function () { if (SK.rec) $('stkRec').onclick(); }); stkSndUI(); }
+  catch (e) { SK.rec = null; toast(e.message || 'Não consegui gravar.'); }
+};
+$('stkPlay').onclick = function () { if (SK.snd) mdPlayUrl(URL.createObjectURL(SK.snd)); };
+$('stkDelSnd').onclick = function () { SK.snd = null; SK.smime = null; stkSndUI(); };
+$('stkNo').onclick = function () { if (SK.rec) { recFinish(SK.rec); SK.rec = null; } $('mStk').classList.remove('on'); };
+$('stkSave').onclick = async function () {
+  if (!SK.img) { toast('Escolhe uma foto primeiro.'); return; }
+  var t = $('stkTxt').value.trim(); if (t && (chatClean(t) !== t || chatBlockReason(t))) { toast('Texto não pode ter palavrão, link nem telefone.'); return; }
+  if (SK.rec) await $('stkRec').onclick();
+  var b = this; b.disabled = true;
+  try {
+    var c = document.createElement('canvas'); c.width = c.height = 320; stkDraw(c);
+    var blob = await mdBlob(c, 'image/webp', 0.82), mime = 'image/webp';
+    if (!blob || blob.type !== 'image/webp') { blob = await mdBlob(c, 'image/png'); mime = 'image/png'; }
+    if (blob.size > 240000) { c.width = c.height = 256; stkDraw(c); blob = await mdBlob(c, mime === 'image/png' ? 'image/png' : 'image/webp', 0.7); }
+    if (blob.size > 240000) throw new Error('midia_grande');
+    if (SK.snd && SK.snd.size > 150000) throw new Error('midia_grande');
+    var r = await rpc('sticker_begin', { p_mime: mime, p_size: blob.size, p_shape: SK.circle ? 'circle' : 'square', p_snd_mime: SK.snd ? SK.smime : null });
+    var st = sb.storage.from('dm-stickers'), u = await st.upload(r.img, blob, { contentType: mime, cacheControl: '604800', upsert: false }); if (u.error) throw new Error('upload_falhou');
+    if (SK.snd && r.snd) { u = await st.upload(r.snd, SK.snd, { contentType: SK.smime, cacheControl: '604800', upsert: false }); if (u.error) throw new Error('upload_falhou'); }
+    var s = await rpc('sticker_commit', { p_id: r.id });
+    MD.mine = [s].concat(MD.mine || []); $('mStk').classList.remove('on'); toast('Figurinha salva em ⭐ Minhas!');
+    MD.tab = 'mine'; document.querySelectorAll('.stktabs button').forEach(function (x) { x.classList.toggle('on', x.dataset.t === 'mine'); });
+    if (DM.view === 'thread') { $('stkPanel').classList.add('on'); $('btnStk').classList.add('on'); stkRender(); }
+  } catch (e) { toast(chatErr(e)); }
+  b.disabled = false;
+};
 
 /* ================= v2.1: FASES ESPECIAIS (história + mini-jogos + mistério) ================= */
 var FZ = window.FASES || [], FS = null;
@@ -2155,7 +2544,11 @@ setInterval(function () { // contador de espera ao vivo no mapa (sem redesenhar 
 }, 1000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden && UID && ONLINE_OK) refreshMe().then(function () { checkExpiry(false); if ($('home').classList.contains('on')) renderHome(); }); });
 if ($('btnUpd')) $('btnUpd').onclick = function () { try { window.AndroidUpdate.check(); toast('Procurando atualização…'); } catch (e) {} };
-if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
+if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+  /* 2.9.5: confere sw.js novo a cada abertura; quando a versão nova assume, o próprio sw.js recarrega as abas abertas */
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { try { r.update(); } catch (e) {} }).catch(function () {});
+}
 window.__INM = { chatClean: chatClean, chatBlockReason: chatBlockReason, openChat: openChat, dmOpen: dmOpen, dmView: dmView, DM: function () { return DM; }, setCourse: setCourse, LANG: function () { return LANG; }, PG: PG, latCanon: latCanon, C: function () { return C; }, COURSES: COURSES, confirmExit: confirmExit, openLangPick: openLangPick, robotSVG: robotSVG, openPhoto: openPhoto, renderPerfil: renderPerfil, startLesson: function (u, l) { startLesson(u, l); }, syncNow: function () { var p = { by: S.by, course: S.course, done: S.done }; return p; }, clipsOf: clipsOf, remCfg: function () { return REM ? remCfg() : null; }, renderRem: renderRem, openRemAsk: openRemAsk, shouldAskRem: shouldAskRem, padDay: padDay, renderPromo: renderPromo, playPromoVideo: playPromoVideo, vidOk: vidOk, pvidCfg: pvidCfg, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
+window.__INM.MD = function () { return MD; }; window.__INM.recMime = recMime; window.__INM.mdHtml = mdHtml;  /* 2.9.5 (testes) */
 
 })();

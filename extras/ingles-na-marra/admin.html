@@ -64,6 +64,8 @@ a.btn{text-decoration:none;display:inline-block}
 .cmsg .ctx{display:grid;gap:2px;border-left:3px solid var(--line);padding-left:8px;font-size:13px;color:var(--muted)}.cmsg .cx.cur{color:var(--ink);font-weight:800}.cmsg .cx small{font-size:11px}
 .cmsg .tx{font-weight:600;font-size:15px;overflow-wrap:anywhere;white-space:pre-wrap}
 .cmsg .uav{width:30px;height:30px;font-size:13px}
+.cmsg .md{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}.cmsg .md img,.cmsg .md video{max-width:260px;max-height:220px;border-radius:10px;background:#1b2430}.cmsg .md audio{width:260px}.cmsg .md .stk{width:110px;height:110px;object-fit:contain;background:none}
+.cmsg .md .gone{color:var(--muted);font-size:13px;font-weight:700}
 .btn.wa{background:#25d366;box-shadow:0 3px 0 #1a9e4b}
 @media(max-width:480px){.inv .lk{flex-wrap:wrap}.inv .lk .who{flex-basis:100%}}
 </style>
@@ -109,7 +111,7 @@ a.btn{text-decoration:none;display:inline-block}
 
     <div class="card com" id="cCom">
       <h2>🎬 Gerar comercial</h2>
-      <p style="color:var(--muted);font-size:13px;font-weight:600;margin:-4px 0 10px">Vídeo vertical (~57 s) mostrando como o app funciona (agora com o chat no privado), com os <b>preços atuais</b> falados e na tela<span id="comPr"></span>. Leva cerca de 1 minuto (grava em tempo real): deixe esta tela aberta até terminar.</p>
+      <p style="color:var(--muted);font-size:13px;font-weight:600;margin:-4px 0 10px">Vídeo vertical (~62 s) mostrando como o app funciona (agora com áudio, foto, vídeo e figurinha com som no chat privado), com os <b>preços atuais</b> falados e na tela<span id="comPr"></span>. Leva cerca de 1 minuto (grava em tempo real): deixe esta tela aberta até terminar.</p>
       <div class="row" style="align-items:center"><button class="btn" id="btnCom">🎬 Gerar comercial</button></div>
       <div id="comRun" style="display:none"><div class="bar"><i id="comBar"></i></div><div class="st" id="comSt"></div></div>
       <video id="comVid" controls playsinline preload="metadata" style="display:none"></video>
@@ -126,12 +128,14 @@ a.btn{text-decoration:none;display:inline-block}
 
     <div class="card" id="cardChat">
       <h2>💬 Moderação do chat privado</h2>
-      <p style="margin:0 0 10px;color:var(--muted);font-size:14px">O chat agora é <b>no privado</b> (1:1): o aluno escolhe outro em <b>Alunos</b> ou na Liga e conversa só com ele. Palavrão vira *** e links/telefone/e-mail são recusados no servidor. Aqui aparecem <b>só as mensagens e os contatos denunciados</b> (com algumas linhas da conversa como contexto); as conversas sem denúncia não aparecem pra ninguém. Denunciada sai do ar na hora; 3 alunos diferentes denunciando a mesma pessoa a silenciam sozinha. <b>Apagar</b> tira de vez, <b>Restaurar</b> volta pra conversa (e a denúncia deixa de contar), <b>Silenciar aluno</b> impede de mandar mensagem.</p>
+      <p style="margin:0 0 10px;color:var(--muted);font-size:14px">O chat agora é <b>no privado</b> (1:1): o aluno escolhe outro em <b>Alunos</b> ou na Liga e conversa só com ele. Palavrão vira *** e links/telefone/e-mail são recusados no servidor. Aqui aparecem <b>só as mensagens e os contatos denunciados</b> (com algumas linhas da conversa como contexto); as conversas sem denúncia não aparecem pra ninguém. Denunciada sai do ar na hora; 3 alunos diferentes denunciando a mesma pessoa a silenciam sozinha. <b>Apagar</b> tira de vez, <b>Restaurar</b> volta pra conversa (e a denúncia deixa de contar), <b>Silenciar aluno</b> impede de mandar mensagem. <b>Mídia (2.9.5):</b> áudio, foto, vídeo e figurinha aparecem aqui quando denunciados (o arquivo fica guardado até tu resolver); sem denúncia, toda mídia some em 7 dias. <b>Resolver</b> = já olhei, a mensagem continua fora do ar e a mídia segue a regra dos 7 dias.</p>
       <div class="row">
         <div><label for="chatOn">Chat dos alunos</label><select id="chatOn"><option value="1">Ligado</option><option value="0">Desligado</option></select></div>
+        <div><label for="chatCap">Mídias por aluno por dia</label><input id="chatCap" type="number" min="0" max="500" style="width:90px"></div>
         <button class="btn" id="btnChatOn">Salvar</button>
         <button class="btn sec" id="btnChatLoad">Atualizar</button>
       </div>
+      <p id="chatSpace" style="margin:4px 0 0;color:var(--muted);font-size:12.5px"></p>
       <h2 style="margin-top:14px;font-size:15px">🚩 Mensagens denunciadas</h2>
       <div class="users" id="chatMsgs"></div>
       <h2 style="margin-top:14px;font-size:15px">🚩 Contatos denunciados</h2>
@@ -239,7 +243,7 @@ a.btn{text-decoration:none;display:inline-block}
 <script src="supabase.js"></script>
 <script src="config.js"></script>
 <script src="qrcode.js"></script>
-<script src="comercial/comercial.js"></script>
+<script src="comercial/comercial.js?v=33"></script>
 <script>
 (function () {
 'use strict';
@@ -283,17 +287,20 @@ function hm(iso) { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit'
 async function loadChat() {
   try {
     var d = await rpc('admin_dm_list');
-    $('chatOn').value = d.on ? '1' : '0';
+    $('chatOn').value = d.on ? '1' : '0'; $('chatCap').value = d.cap == null ? 50 : d.cap;
+    $('chatSpace').textContent = 'Espaço usado pela mídia do chat: ' + ((d.bytes || 0) / 1048576).toFixed(1) + ' MB de 800 MB (trava de segurança do plano grátis).';
     $('chatMsgs').innerHTML = d.msgs.length ? d.msgs.map(function (m) {
       var st = CHST[m.status] || ['no', m.status], f = m.from || {}, t = m.to || {};
       var ctx = (m.ctx || []).map(function (c) { return '<div class="cx' + (c.cur ? ' cur' : '') + '"><b>' + esc(c.mine ? f.name : t.name) + ':</b> ' + esc(c.body) + ' <small>' + hm(c.at) + '</small></div>'; }).join('');
       return '<div class="cmsg ' + esc(m.status) + '" data-id="' + m.id + '" data-uid="' + esc(f.uid) + '"><div class="hd">' + chatAva(f) + '<b>' + esc(f.name) + '</b><span>@' + esc(f.apelido || '') + ' · ' + esc(f.email || '') + '</span><span>→ ' + esc(t.name || '') + ' (@' + esc(t.apelido || '') + ')</span><span>' + hm(m.at) + '</span>' +
         '<span class="tag ' + st[0] + '">' + st[1] + '</span><span class="tag off">🚩 ' + m.reports + ' denúncia' + (m.reports > 1 ? 's' : '') + '</span>' + (f.muted ? '<span class="tag off">🔇 silenciado</span>' : '') + (f.adm ? '<span class="tag on">admin</span>' : '') + '</div>' +
-        '<div class="tx">' + esc(m.body) + '</div><div class="ctx">' + ctx + '</div><div class="acts">' +
+        (m.kind && m.kind !== 'text' ? '<div class="md">' + admMedia(m) + '</div>' : '') + (m.body ? '<div class="tx">' + esc(m.body) + '</div>' : '') + '<div class="ctx">' + ctx + '</div><div class="acts">' +
         (m.status !== 'deleted' ? '<button class="btn bad sm" data-c="del">🗑 Apagar</button>' : '') +
         (m.status !== 'ok' ? '<button class="btn ok sm" data-c="ok">↩ Restaurar</button>' : '') +
+        (!m.cleared ? '<button class="btn sec sm" data-c="resmsg">✔ Resolver</button>' : '<span class="tag no">resolvida</span>') +
         (f.adm ? '' : f.muted ? '<button class="btn sec sm" data-c="unmute">🔊 Tirar silêncio</button>' : '<button class="btn sec sm" data-c="mute">🔇 Silenciar aluno</button>') + '</div></div>';
     }).join('') : '<p style="color:var(--muted);margin:0">Nenhuma mensagem denunciada. 👍</p>';
+    admHydrate();
     $('chatUsers').innerHTML = (d.users || []).length ? d.users.map(function (r) {
       var tg = r.target || {}, rp = r.reporter || {};
       var ctx = (r.ctx || []).map(function (c) { return '<div class="cx' + (c.mine ? ' cur' : '') + '"><b>' + esc(c.mine ? tg.name : rp.name) + ':</b> ' + esc(c.body) + ' <small>' + hm(c.at) + '</small></div>'; }).join('') || '<div class="cx">(sem mensagens entre eles)</div>';
@@ -305,15 +312,42 @@ async function loadChat() {
     $('chatMuted').innerHTML = d.muted.length ? d.muted.map(function (u) { return '<div class="cmsg" data-uid="' + esc(u.uid) + '"><div class="hd"><b>' + esc(u.name) + '</b><span>@' + esc(u.apelido || '') + ' · ' + esc(u.email || '') + '</span><button class="btn sec sm" data-c="unmute" style="margin-left:auto">🔊 Tirar silêncio</button></div></div>'; }).join('') : '<p style="color:var(--muted);margin:0">Ninguém silenciado.</p>';
   } catch (e) { fail(e); }
 }
+/* 2.9.5: mídia denunciada (URL assinada: o admin só lê mídia de mensagem denunciada) */
+var STK_BASE = /^https?:/.test(location.protocol) ? 'stickers/' : 'https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/ingles-na-marra/stickers/';
+var KLBL = { audio: '🎤 Áudio', image: '📷 Foto', video: '🎬 Vídeo', sticker: '🤖 Figurinha do Robô', csticker: '⭐ Figurinha do aluno' };
+function admMedia(m) {
+  var meta = m.meta || {}, lb = '<span class="tag no">' + (KLBL[m.kind] || m.kind) + (meta.dur ? ' · ' + Math.round(meta.dur) + ' s' : '') + '</span>';
+  if (m.kind === 'sticker') return '<img class="stk" src="' + STK_BASE + esc(m.stk) + '.webp" alt="">' + (m.stk ? '<audio controls preload="none" src="' + STK_BASE + esc(m.stk) + '.mp3" onerror="this.remove()"></audio>' : '') + lb;
+  if (m.mst === 'deleted' || !m.p) return '<span class="gone">🗑 mídia apagada</span>' + lb;
+  if (m.kind === 'image') return '<img data-ap="' + esc(m.p) + '" alt="carregando…">' + lb;
+  if (m.kind === 'csticker') return '<img class="stk" data-ap="' + esc(m.p) + '" alt="carregando…">' + (m.s ? '<audio controls preload="none" data-ap="' + esc(m.s) + '"></audio>' : '') + lb;
+  if (m.kind === 'video') return '<video controls playsinline preload="none" data-ap="' + esc(m.p) + '"' + (m.t ? ' data-poster="' + esc(m.t) + '"' : '') + '></video>' + lb;
+  if (m.kind === 'audio') return '<audio controls preload="none" data-ap="' + esc(m.p) + '"></audio>' + lb;
+  return lb;
+}
+async function admHydrate() {
+  var els = document.querySelectorAll('#chatMsgs [data-ap], #chatMsgs [data-poster]'), ps = [];
+  els.forEach(function (e) { if (e.dataset.ap) ps.push(e.dataset.ap); if (e.dataset.poster) ps.push(e.dataset.poster); });
+  if (!ps.length) return;
+  try {
+    var r = await sb.storage.from('dm-media').createSignedUrls(ps, 3600), u = {};
+    (r.data || []).forEach(function (x) { if (x && x.signedUrl && !x.error) u[x.path] = x.signedUrl; });
+    els.forEach(function (e) {
+      if (e.dataset.poster && u[e.dataset.poster]) e.poster = u[e.dataset.poster];
+      if (e.dataset.ap) { if (u[e.dataset.ap]) e.src = u[e.dataset.ap]; else e.outerHTML = '<span class="gone">mídia indisponível</span>'; }
+    });
+  } catch (e) {}
+}
 $('btnChatLoad').onclick = loadChat;
-$('btnChatOn').onclick = async function () { try { await rpc('admin_chat_toggle', { p_on: $('chatOn').value === '1' }); toast($('chatOn').value === '1' ? 'Chat ligado.' : 'Chat desligado.'); loadChat(); } catch (e) { fail(e); } };
+$('btnChatOn').onclick = async function () { try { await rpc('admin_chat_toggle', { p_on: $('chatOn').value === '1' }); var cp = parseInt($('chatCap').value, 10); if (!isNaN(cp)) await rpc('admin_dm_media_cap', { p_cap: Math.max(0, Math.min(500, cp)) }); toast(($('chatOn').value === '1' ? 'Chat ligado.' : 'Chat desligado.') + ' Limite de mídia salvo.'); loadChat(); } catch (e) { fail(e); } };
 $('cardChat').addEventListener('click', async function (ev) {
   var b = ev.target.closest('button[data-c]'); if (!b) return;
   var box = b.closest('.cmsg'), id = box.dataset.id ? +box.dataset.id : null, uid = box.dataset.uid, c = b.dataset.c;
   try {
-    if (c === 'del') { if (!confirm('Apagar esta mensagem denunciada?')) return; await rpc('admin_dm_set', { p_id: id, p_status: 'deleted' }); toast('Mensagem apagada.'); }
+    if (c === 'del') { if (!confirm('Apagar esta mensagem denunciada? Se tiver mídia, o arquivo é apagado também.')) return; await rpc('admin_dm_set', { p_id: id, p_status: 'deleted' }); toast('Mensagem apagada.'); }
     else if (c === 'ok') { await rpc('admin_dm_set', { p_id: id, p_status: 'ok' }); toast('Mensagem restaurada.'); }
     else if (c === 'mute') { if (!confirm('Silenciar este aluno no chat? Ele continua usando o app, só não manda mensagem.')) return; await rpc('admin_chat_mute', { p_user: uid, p_on: true }); toast('Aluno silenciado.'); }
+    else if (c === 'resmsg') { await rpc('admin_dm_resolve_msg', { p_id: id }); toast('Denúncia resolvida.'); }
     else if (c === 'resolve') { await rpc('admin_dm_resolve_user', { p_reporter: box.dataset.rep, p_target: uid }); toast('Denúncia resolvida.'); }
     else if (c === 'unmute') { await rpc('admin_chat_mute', { p_user: uid, p_on: false }); toast('Silêncio retirado.'); }
     loadChat();
@@ -443,7 +477,7 @@ $('users').onclick = async function (ev) {
 /* ---------- Convidar alunos ---------- */
 var INV = {
   apk: 'https://is.gd/idiomasnamarraapk',
-  web: 'https://is.gd/idiomasnamarra3',
+  web: 'https://is.gd/idiomasnamarraapp',  // 2.9.5: link permanente (segue o main; nunca mais precisa trocar)
   msg: function () { return 'Aprende idiomas na marra! 💪 Inglês, espanhol, francês, russo, japonês e chinês, com um robô que te xinga. Baixa o app aqui: ' + INV.apk + ' — é grátis (com vidas ❤️); no Premium as vidas são infinitas e sem anúncios. iPhone/PC: ' + INV.web; }
 };
 function copyText(t) {

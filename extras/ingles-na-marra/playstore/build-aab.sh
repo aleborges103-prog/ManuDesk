@@ -9,7 +9,7 @@
 set -e
 export PATH=/workspace/work/tools/jdk/bin:$PATH
 cd /workspace/work/ingles-na-marra
-PLAY_CODE=26; PLAY_NAME=2.9.4; TARGET=36; MIN=21
+PLAY_CODE=28; PLAY_NAME=2.9.5; TARGET=36; MIN=21
 SDK=/workspace/work/android; AJ=$SDK/sdk/pf/android-36/android.jar; AJRES=$SDK/sdk/pf/android-34/android.jar; BT=$SDK/sdk/bt/android-14
 BTOOL=/workspace/work/tools/bundletool.jar; L=admob; A=apk; O=build-play
 [ -f $AJ ] || { echo "falta $AJ (platform-36_r02.zip de dl.google.com/android/repository)"; exit 1; }
@@ -19,7 +19,7 @@ APPID=$(grep '^ADMOB_APP_ID=' $A/admob.properties | cut -d= -f2 | tr -d ' \r')
 UNIT=$(grep '^ADMOB_REWARDED_DEFAULT=' $A/admob.properties | cut -d= -f2 | tr -d ' \r')
 rm -rf $O; mkdir -p $O/assets $O/gen $O/classes $O/dex $O/flat $O/mod
 # conteúdo web embutido (sem webfiles.json: o Play não atualiza conteúdo por fora)
-cp -r web/index.html web/app.js web/data.js web/config.js web/supabase.js web/qrcode.js web/icon-192.png web/audio $O/assets/
+cp -r web/index.html web/app.js web/data.js web/config.js web/supabase.js web/qrcode.js web/icon-192.png web/audio web/stickers $O/assets/
 # manifesto do Play
 python3 - $A/AndroidManifest.xml $O/play-manifest.xml $PLAY_CODE $PLAY_NAME $TARGET $MIN <<'PY'
 import sys, xml.etree.ElementTree as ET

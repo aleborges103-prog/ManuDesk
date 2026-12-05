@@ -1,0 +1,402 @@
+{
+ "texts": {
+  "p-picker": "🔥\n0\n⚡\n420\n❤️\n5\n⚙️\nEN\nE aí, vai estudar ou vai ficar me olhando?\n🇺🇸 Curso de\nInglês\ntrocar\n🎯\nMeta do dia\n0/30 XP\n💎 Premium: vidas infinitas e sem anúncios\nASSINAR\n👋\nUNIDADE 1\nCumprimentos\n★\nCOMEÇAR\nOi e tchau\n🔒\nEducação\n🔒\nComo vai?\n🔒\nApresentação\n🔒\nRevisão: conversa\n🔒\n⭐ FASE ESPECIAL\nO Gringo do Teatro\n🎨\nUNIDADE 2\nNúmeros e cores\n🔒\nUm a seis\n🔒\nSete a cem\n🔒\nCores básicas\n🔒\nMais cores\n🔒\nFrases com números\n🔒\n⭐ FASE ESPECIAL\nO Barco Certo\n👨‍👩‍👧\nUNIDADE 3\nFamília\n🔒\nPais e filhos\n🔒\nA família toda\n🔒\nGente da casa\n🔒\nApresentando\n🔒\nFalando da família\n🔒\n⭐ FASE ESPECIAL\nO Presente da Vovó\n🍔\nUNIDADE 4\nComida\n🔒\nO básico\n🔒\nBebidas e mais\n🔒\nNa cozinha\n🔒\nFome e sede\n🔒\nNo restaurante\n🔒\n⭐ FASE ESPECIAL\nQuem Pegou o Açaí?\n⏰\nUNIDADE 5\nRotina\n🔒\nVerbos do dia\n🔒\nQuando?\n🔒\nMeu dia\n🔒\nDias da semana\n🔒\nRotina completa\n🔒\n⭐ FASE ESPECIAL\nO Despertador Sabotado\n💪\nUNIDADE 6\nVerbos To Be e To Have\n🔒\nTo be: ser/estar\n🔒\nUsando o to be\n🔒\nTo have: ter\n🔒\nUsando o to have\n🔒\nNegativa e pergunta\n🔒\n⭐ FASE ESPECIAL\nA Entrevista no Distrito\n❓\nUNIDADE 7\nPerguntas\n🔒\nPalavras de pergunta\n🔒\nPerguntas curtas\n🔒\nPerguntas úteis\n🔒\nPuxando papo\n🔒\nQuando não entende\n🔒\n⭐ FASE ESPECIAL\nO Mapa do Tesouro\n✈️\nUNIDADE 8\nViagem e compras\n🔒\nViajando\n🔒\nComprando\n🔒\nSe virando\n🔒\nNa loja\n🔒\nPerrengue de viagem\n🔒\n⭐ FASE ESPECIAL\nO Passaporte Sumido\n🔁 REVISAR\nCONTINUAR\n📚\nAprender\n🏆\nLiga\n👤\nPerfil\nEN\nQual idioma tu quer aprender?\n\nEscolhe aí, que eu xingo em qualquer língua.\n\n🇺🇸\nInglês\ndo zero · 40 lições\n🇪🇸\nEspanhol\ndo zero · 40 lições · da Espanha\n🇫🇷\nFrancês\ndo zero · 40 lições\n🇷🇺\nRusso\ndo zero · 45 lições · alfabeto cirílico\n🇯🇵\nJaponês\ndo zero · 45 lições · hiragana e katakana\n🇨🇳\nChinês\ndo zero · 40 lições · mandarim, pinyin e tons",
+  "e-es": "✕\n❤️\n5\nES\nLição: Oi e tchau. Não me decepciona.\nO QUE SIGNIFICA?\n🔊“adiós”\n🗣️ a-DIÔS\nolá\nobrigado\ntchau\nboa noite\nVERIFICAR\n🇪🇸 Curso de espanhol",
+  "e-es-sel": "✕\n❤️\n5\nES\nLição: Oi e tchau. Não me decepciona.\nO QUE SIGNIFICA?\n🔊“adiós”\n🗣️ a-DIÔS\nolá\nobrigado\ntchau\nboa noite\nVERIFICAR\n🇪🇸 Curso de espanhol",
+  "e-es-errou": "✕\n❤️\n4\nES\nErrou até o hola, seu jumento!\nO QUE SIGNIFICA?\n🔊“adiós”\n🗣️ a-DIÔS\nolá\nobrigado\ntchau\nboa noite\n❌ Errou!\n“Errou até o hola, seu jumento!”\nResposta certa:\ntchau\n(adiós)\nCONTINUAR\n🇪🇸 Curso de espanhol",
+  "r-ru": "✕\n❤️\n5\nRU\nLição: Letras iguais ao português. Não me decepciona.\nCOMO SE LÊ?\n🔊“а”\na\nka\nko\nta\nVERIFICAR\n🇷🇺 Curso de russo",
+  "r-ru-sel": "✕\n❤️\n5\nRU\nLição: Letras iguais ao português. Não me decepciona.\nCOMO SE LÊ?\n🔊“а”\na\nka\nko\nta\nVERIFICAR\n🇷🇺 Curso de russo",
+  "r-ru-acertou": "✕\n❤️\n5\nRU\nAcertou. Milagre!\nCOMO SE LÊ?\n🔊“а”\na\nka\nko\nta\n✅ Mandou bem!\n“Acertou. Milagre!”\nCONTINUAR\n🇷🇺 Curso de russo",
+  "z-result": "RU\nLição concluída!\nLição feita! Volta amanhã, senão eu te xingo em dobro.\nXP GANHO\n+32\nACERTOS\n92%\nSEQUÊNCIA\n🔥 1\nCONTINUAR\n🇷🇺 Curso de russo",
+  "w-fr": "✕\n❤️\n5\nFR\nLição: Oi e tchau. Não me decepciona.\nO QUE SIGNIFICA?\n🔊“merci”\n🗣️ mér-SSÍ\ntchau\nobrigado\nboa noite\nbom dia\nVERIFICAR\n🇫🇷 Curso de francês",
+  "w-fr-sel": "✕\n❤️\n5\nFR\nLição: Oi e tchau. Não me decepciona.\nO QUE SIGNIFICA?\n🔊“merci”\n🗣️ mér-SSÍ\ntchau\nobrigado\nboa noite\nbom dia\nVERIFICAR\n🇫🇷 Curso de francês",
+  "w-fr-errou": "✕\n❤️\n4\nFR\nTu é abestado, é?\nO QUE SIGNIFICA?\n🔊“merci”\n🗣️ mér-SSÍ\ntchau\nobrigado\nboa noite\nbom dia\n❌ Errou!\n“Tu é abestado, é?”\nResposta certa:\nobrigado\n(merci)\nCONTINUAR\n🇫🇷 Curso de francês",
+  "w-ja": "✕\n❤️\n4\nJA\nLição: あ い う え お. Não me decepciona.\nCOMO SE LÊ?\n🔊“お”\ni\ne\no\nu\nVERIFICAR\n🇯🇵 Curso de japonês",
+  "w-ja-sel": "✕\n❤️\n4\nJA\nLição: あ い う え お. Não me decepciona.\nCOMO SE LÊ?\n🔊“お”\ni\ne\no\nu\nVERIFICAR\n🇯🇵 Curso de japonês",
+  "w-ja-errou": "✕\n❤️\n3\nJA\nTu é leso, é?\nCOMO SE LÊ?\n🔊“お”\ni\ne\no\nu\n❌ Errou!\n“Tu é leso, é?”\nResposta certa:\no\n(お)\nCONTINUAR\n🇯🇵 Curso de japonês",
+  "w-zh": "✕\n❤️\n4\nZH\nLição: Os quatro tons. Não me decepciona.\nQUAL DESTES É?\nQual destes se lê “mā · mãe (1º tom: alto e reto)”?\n妈\n马\n骂\n麻\nVERIFICAR\n🇨🇳 Curso de chinês",
+  "w-zh-sel": "✕\n❤️\n4\nZH\nLição: Os quatro tons. Não me decepciona.\nQUAL DESTES É?\nQual destes se lê “mā · mãe (1º tom: alto e reto)”?\n妈\n马\n骂\n麻\nVERIFICAR\n🇨🇳 Curso de chinês",
+  "w-zh-errou": "✕\n❤️\n3\nZH\nTu bem dança boi\nQUAL DESTES É?\nQual destes se lê “mā · mãe (1º tom: alto e reto)”?\n妈\n马\n骂\n麻\n❌ Errou!\n“Tu bem dança boi”\nResposta certa:\n妈\nCONTINUAR\n🇨🇳 Curso de chinês",
+  "w-en": "✕\n❤️\n3\nEN\nHoje tu não escapa, seu jumento.\nESCOLHA A TRADUÇÃO\nComo se diz “olá” em inglês?\ngoodbye\nhello\ngood morning\nthank you\nVERIFICAR\n🇺🇸 Curso de inglês",
+  "w-en-sel": "✕\n❤️\n3\nEN\nHoje tu não escapa, seu jumento.\nESCOLHA A TRADUÇÃO\nComo se diz “olá” em inglês?\ngoodbye\nhello\ngood morning\nthank you\nVERIFICAR\n🇺🇸 Curso de inglês",
+  "w-en-errou": "✕\n❤️\n2\nEN\nPor isso que a tua mãe te batia!\nESCOLHA A TRADUÇÃO\nComo se diz “olá” em inglês?\ngoodbye\nhello\ngood morning\nthank you\n❌ Errou!\n“Por isso que a tua mãe te batia!”\nResposta certa:\nhello\nCONTINUAR\n🇺🇸 Curso de inglês",
+  "w-en2": "✕\n❤️\n2\nEN\nPor isso que a tua mãe te batia!\nESCUTE E ESCOLHA\nO que tu ouviu?\n🔊\n🐢\ngoodbye\nthank you\ngood night\nwelcome\nVERIFICAR\n🇺🇸 Curso de inglês",
+  "w-en2-sel": "✕\n❤️\n2\nEN\nPor isso que a tua mãe te batia!\nESCUTE E ESCOLHA\nO que tu ouviu?\n🔊\n🐢\ngoodbye\nthank you\ngood night\nwelcome\nVERIFICAR\n🇺🇸 Curso de inglês",
+  "w-en2-errou": "✕\n❤️\n1\nEN\nTu quer entrar na zona de rebaixamento igual ao Vasco?\nESCUTE E ESCOLHA\nO que tu ouviu?\n🔊\n🐢\ngoodbye\nthank you\ngood night\nwelcome\n❌ Errou!\n“Tu quer entrar na zona de rebaixamento igual ao Vasco?”\nResposta certa:\nthank you\nCONTINUAR\n🇺🇸 Curso de inglês",
+  "g-liga": "🏆 Liga da semana\n⏳ 3d 23h 59m 54s\nBronze\nPrata\nOuro\nSafira\nRubi\nDiamante\nLiga Bronze\n· termina em 3d 23h 59m 54s\n\nTop 3 ganham troféu e sobem de liga. Os 3 últimos levam esculacho (no Bronze não dá pra cair). Semana vai de segunda a domingo (horário de Manaus).\n\n🪙\n40 pontos da liga\nPódio da semana: 1º +25 · 2º +15 · 3º +5\n40/100 pontos → 1 mês grátis\nChegou em 100, o mês grátis entra sozinho na virada da semana. Os pontos nunca vencem.\n⬆ ZONA DE PROMOÇÃO\n🥇\nN\nnina_marrenta (tu)\n420 XP\n🥈\nL\nleo_poliglota\n385 XP\n🥉\n🤖\n🤖 Zé Bitola\n340 XP\n4\nD\nduda.fala.tudo\n260 XP\n⬇ ZONA DE REBAIXAMENTO\n5\nC\ncaio_estuda\n150 XP\n6\n🤖\n🤖 Tia Byte\n90 XP\n7\nG\ngui_sem_tempo\n20 XP\n\n🤖 = robô rival (completa o grupo quando tem pouca gente). Robôs não ganham troféu.\nFoto imprópria? Toca nela pra denunciar.\n\n📚\nAprender\n🏆\nLiga\n👤\nPerfil\n🇫🇷 Curso de francês",
+  "g-liga-rows": "🏆 Liga da semana\n⏳ 3d 23h 59m 54s\nBronze\nPrata\nOuro\nSafira\nRubi\nDiamante\nLiga Bronze\n· termina em 3d 23h 59m 54s\n\nTop 3 ganham troféu e sobem de liga. Os 3 últimos levam esculacho (no Bronze não dá pra cair). Semana vai de segunda a domingo (horário de Manaus).\n\n🪙\n40 pontos da liga\nPódio da semana: 1º +25 · 2º +15 · 3º +5\n40/100 pontos → 1 mês grátis\nChegou em 100, o mês grátis entra sozinho na virada da semana. Os pontos nunca vencem.\n⬆ ZONA DE PROMOÇÃO\n🥇\nN\nnina_marrenta (tu)\n420 XP\n🥈\nL\nleo_poliglota\n385 XP\n🥉\n🤖\n🤖 Zé Bitola\n340 XP\n4\nD\nduda.fala.tudo\n260 XP\n⬇ ZONA DE REBAIXAMENTO\n5\nC\ncaio_estuda\n150 XP\n6\n🤖\n🤖 Tia Byte\n90 XP\n7\nG\ngui_sem_tempo\n20 XP\n\n🤖 = robô rival (completa o grupo quando tem pouca gente). Robôs não ganham troféu.\nFoto imprópria? Toca nela pra denunciar.\n\n📚\nAprender\n🏆\nLiga\n👤\nPerfil\n🇫🇷 Curso de francês"
+ },
+ "box_langs": {
+  "en": [
+   54,
+   738,
+   1026,
+   927
+  ],
+  "es": [
+   54,
+   945,
+   1026,
+   1134
+  ],
+  "fr": [
+   54,
+   1152,
+   1026,
+   1341
+  ],
+  "ru": [
+   54,
+   1359,
+   1026,
+   1548
+  ],
+  "ja": [
+   54,
+   1566,
+   1026,
+   1812
+  ],
+  "zh": [
+   54,
+   1830,
+   1026,
+   2076
+  ]
+ },
+ "es_item": {
+  "type": "mc_en2pt",
+  "it": {
+   "id": "0.0.1",
+   "en": [
+    "adiós"
+   ],
+   "pt": [
+    "tchau",
+    "adeus"
+   ],
+   "a": "audio/es/24a58a8485.mp3",
+   "h": "a-DIÔS"
+  },
+  "opts": [
+   "olá",
+   "obrigado",
+   "tchau",
+   "boa noite"
+  ]
+ },
+ "es_wrong": "olá",
+ "box_es_wrong": [
+  48,
+  792.890625,
+  1032,
+  948.890625
+ ],
+ "box_es_check": [
+  48,
+  1971,
+  1032,
+  2112
+ ],
+ "es_insult": {
+  "say": "Errou até o hola, seu jumento!",
+  "played": [
+   "http://localhost:8798/audio/robo/insult_es02.mp3"
+  ]
+ },
+ "ru_item": {
+  "type": "mc_en2pt",
+  "it": {
+   "id": "0.0.0",
+   "en": [
+    "а"
+   ],
+   "pt": [
+    "a"
+   ],
+   "a": "audio/ru/29915d3935.mp3",
+   "k": 1
+  },
+  "opts": [
+   "a",
+   "ka",
+   "ko",
+   "ta"
+  ]
+ },
+ "ru_q_played": [
+  "http://localhost:8798/audio/ru/29915d3935.mp3",
+  "http://localhost:8798/audio/ru/29915d3935.mp3"
+ ],
+ "box_ru_say": [
+  48,
+  592.5,
+  156,
+  700.5
+ ],
+ "box_ru_ok": [
+  48,
+  742.5,
+  1032,
+  898.5
+ ],
+ "ru_praise": {
+  "say": "Acertou. Milagre!",
+  "played": [
+   "http://localhost:8798/audio/robo/praise03.mp3"
+  ],
+  "sheet": "✅ Mandou bem!\n“Acertou. Milagre!”\nCONTINUAR"
+ },
+ "result": {
+  "title": "Lição concluída!",
+  "say": "Lição feita! Volta amanhã, senão eu te xingo em dobro.",
+  "xp": "+32",
+  "played": [
+   "http://localhost:8798/audio/robo/end06.mp3"
+  ]
+ },
+ "w_w-fr": {
+  "item": {
+   "type": "mc_en2pt",
+   "it": {
+    "id": "0.0.4",
+    "en": [
+     "merci"
+    ],
+    "pt": [
+     "obrigado",
+     "obrigada"
+    ],
+    "a": "audio/fr/7cb47c760a.mp3",
+    "h": "mér-SSÍ"
+   },
+   "opts": [
+    "tchau",
+    "obrigado",
+    "boa noite",
+    "bom dia"
+   ]
+  },
+  "wrong": "tchau",
+  "box_wrong": [
+   48,
+   792.890625,
+   1032,
+   948.890625
+  ],
+  "box_hearts": [
+   1004.578125,
+   64.5,
+   1038,
+   121.5
+  ],
+  "say": "Tu é abestado, é?",
+  "played": [
+   "http://localhost:8798/audio/robo/c8_r1.mp3"
+  ],
+  "hearts_after": 4
+ },
+ "w_w-ja": {
+  "item": {
+   "type": "mc_en2pt",
+   "it": {
+    "id": "0.0.4",
+    "en": [
+     "お"
+    ],
+    "pt": [
+     "o"
+    ],
+    "a": "audio/ja/d38617aa47.mp3",
+    "k": 1
+   },
+   "opts": [
+    "i",
+    "e",
+    "o",
+    "u"
+   ]
+  },
+  "wrong": "i",
+  "box_wrong": [
+   48,
+   729.890625,
+   1032,
+   885.890625
+  ],
+  "box_hearts": [
+   1004.578125,
+   64.5,
+   1038,
+   121.5
+  ],
+  "say": "Tu é leso, é?",
+  "played": [
+   "http://localhost:8798/audio/robo/c8_r2.mp3"
+  ],
+  "hearts_after": 3
+ },
+ "w_w-zh": {
+  "item": {
+   "type": "mc_pt2en",
+   "it": {
+    "id": "0.0.0",
+    "en": [
+     "妈"
+    ],
+    "pt": [
+     "mā · mãe (1º tom: alto e reto)"
+    ],
+    "a": "audio/zh/c68a759eee.mp3",
+    "k": 1
+   },
+   "opts": [
+    "妈",
+    "马",
+    "骂",
+    "麻"
+   ]
+  },
+  "wrong": "马",
+  "box_wrong": [
+   48,
+   1061.390625,
+   1032,
+   1223.390625
+  ],
+  "box_hearts": [
+   1004.578125,
+   64.5,
+   1038,
+   121.5
+  ],
+  "say": "Tu bem dança boi",
+  "played": [
+   "http://localhost:8798/audio/robo/c8_r3.mp3"
+  ],
+  "hearts_after": 3
+ },
+ "w_w-en": {
+  "item": {
+   "type": "mc_pt2en",
+   "it": {
+    "id": "0.0.0",
+    "en": [
+     "hello",
+     "hi"
+    ],
+    "pt": [
+     "olá",
+     "oi"
+    ],
+    "a": "audio/en/5d41402abc.mp3"
+   },
+   "opts": [
+    "goodbye",
+    "hello",
+    "good morning",
+    "thank you"
+   ]
+  },
+  "wrong": "goodbye",
+  "box_wrong": [
+   48,
+   786.890625,
+   1032,
+   942.890625
+  ],
+  "box_hearts": [
+   1004.578125,
+   64.5,
+   1038,
+   121.5
+  ],
+  "say": "Por isso que a tua mãe te batia!",
+  "played": [
+   "http://localhost:8798/audio/robo/c8_r4.mp3"
+  ],
+  "hearts_after": 2
+ },
+ "w_w-en2": {
+  "item": {
+   "type": "listen_pick",
+   "it": {
+    "id": "0.0.5",
+    "en": [
+     "thank you",
+     "thanks"
+    ],
+    "pt": [
+     "obrigado",
+     "obrigada"
+    ],
+    "a": "audio/en/455472b522.mp3"
+   },
+   "opts": [
+    "goodbye",
+    "thank you",
+    "good night",
+    "welcome"
+   ]
+  },
+  "wrong": "goodbye",
+  "box_wrong": [
+   48,
+   1046.390625,
+   1032,
+   1202.390625
+  ],
+  "box_hearts": [
+   1004.578125,
+   64.5,
+   1038,
+   121.5
+  ],
+  "say": "Tu quer entrar na zona de rebaixamento igual ao Vasco?",
+  "played": [
+   "http://localhost:8798/audio/robo/c8_r5.mp3"
+  ],
+  "hearts_after": 1
+ },
+ "box_liga_me": [
+  42,
+  1548,
+  1038,
+  1722
+ ],
+ "box_liga_me2": [
+  42,
+  1098,
+  1038,
+  1272
+ ],
+ "errors": [],
+ "blocked": [],
+ "old_name_in_screen": {
+  "p-picker": false,
+  "e-es": false,
+  "e-es-sel": false,
+  "e-es-errou": false,
+  "r-ru": false,
+  "r-ru-sel": false,
+  "r-ru-acertou": false,
+  "z-result": false,
+  "w-fr": false,
+  "w-fr-sel": false,
+  "w-fr-errou": false,
+  "w-ja": false,
+  "w-ja-sel": false,
+  "w-ja-errou": false,
+  "w-zh": false,
+  "w-zh-sel": false,
+  "w-zh-errou": false,
+  "w-en": false,
+  "w-en-sel": false,
+  "w-en-errou": false,
+  "w-en2": false,
+  "w-en2-sel": false,
+  "w-en2-errou": false,
+  "g-liga": false,
+  "g-liga-rows": false
+ }
+}

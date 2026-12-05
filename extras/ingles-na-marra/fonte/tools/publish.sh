@@ -13,11 +13,12 @@ R=${R:-/workspace/work/manudesk/src}; D=$R/extras/ingles-na-marra  # R=outro/clo
 WEB_MIN_CODE_APP=5      # 1º APK do aluno com o atualizador (2.3)
 WEB_MIN_CODE_ADMIN=7    # 1º APK admin com o atualizador (1.6)
 RAW=https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras
-APPF="index.html app.js data.js config.js supabase.js qrcode.js icon-192.png audio"
+APPF="index.html app.js data.js config.js supabase.js qrcode.js icon-192.png audio stickers"
 ADMF="admin.html config.js supabase.js qrcode.js icon-192.png comercial/comercial.js"
 # 1) conteúdo web
 for f in index.html app.js data.js config.js supabase.js qrcode.js icon-192.png icon-512.png admin.html manifest.json sw.js assets.json; do [ -f web/$f ] && cp web/$f $D/; done
 rm -rf $D/audio && cp -r web/audio $D/audio
+rm -rf $D/stickers && cp -r web/stickers $D/stickers   # 2.9.5: figurinhas do Robô (webp + mp3)
 mkdir -p $D/comercial && cp comercial/cf/pub/comercial.js $D/comercial/
 python3 tools/webindex.py $D/web-app.json keep:apk/assets/webfiles.json,$D/web-app.json $D $APPF
 python3 tools/webindex.py $D/web-admin.json keep:admin-apk/assets/webfiles.json,$D/web-admin.json $D $ADMF

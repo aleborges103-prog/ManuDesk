@@ -1,11 +1,11 @@
 {
  "app": {
-  "versionCode": 25,
-  "versionName": "2.9.4",
+  "versionCode": 27,
+  "versionName": "2.9.5",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarra.apk",
-  "size": 22039152,
-  "sha256": "8d20434baf575e80d58350b70af4defab748dae5d7d32266fa63e07aa2bf64aa",
-  "notes": "Versão 2.9.4: 💬 o Chat agora é no privado! Toca no nome de um aluno (na lista do Chat ou na Liga) e conversa só vocês dois. Palavrão vira ***, links e telefone não passam, e tem Denunciar e Bloquear contato. Mesmo app, mesmo progresso."
+  "size": 22364619,
+  "sha256": "f3e6e8d53c4c1173ffacfcfa07edbb18df4a74bb85f92db2c0d26038159b4f6a",
+  "notes": "Versão 2.9.5: 🎤 no chat privado agora dá pra mandar áudio (segura o microfone), 📷 foto, 🎬 vídeo de até 15 s e 🤖 figurinhas, inclusive com som, e criar as tuas! Foto e vídeo chegam borrados até tocar, e toda mídia some em 7 dias."
  },
  "admin": {
   "versionCode": 8,
@@ -13,16 +13,16 @@
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/InglesNaMarraAdmin.apk",
   "size": 168877,
   "sha256": "ac0bef8bdfbfd08a69e343b2d387de427d75f8d1266c0503445cb0daaeae8667",
-  "notes": "Painel: 💬 Moderação do chat privado mostra só as mensagens e os contatos denunciados (com um pouco da conversa como contexto): apagar, restaurar, resolver, silenciar aluno e ligar/desligar o chat."
+  "notes": "Painel: 💬 a moderação do chat mostra a mídia denunciada (foto, vídeo, áudio, figurinha) com Apagar, Restaurar, Resolver e Silenciar, limite de mídias por aluno por dia, e gerador de comercial 3.3 (cena de áudio, foto e figurinha com som)."
  },
  "web": {
   "app": {
-   "v": 29940371,
+   "v": 29940632,
    "minCode": 5,
    "index": "web-app.json"
   },
   "admin": {
-   "v": 29940386,
+   "v": 29940638,
    "minCode": 7,
    "index": "web-admin.json"
   }

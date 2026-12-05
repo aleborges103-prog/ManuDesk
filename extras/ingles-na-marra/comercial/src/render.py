@@ -1,4 +1,4 @@
-# Comercial do gerador do admin (1080x1920, 30 fps): base 3.2 (8 cenas: 3.0 + chat privado 2.9.4) desenhada aqui; o final de preços vem do drawEnd (pub/comercial.js) no Chromium.
+# Comercial do gerador do admin (1080x1920, 30 fps): base 3.3 (9 cenas: 3.2 + mídia no chat 2.9.5; 3.2 = 3.0 + chat privado 2.9.4) desenhada aqui; o final de preços vem do drawEnd (pub/comercial.js) no Chromium.
 # python3 render.py <frame_ini> <frame_fim> <saida.mp4>   |   python3 render.py still <t> ...
 import sys, json, math, os, subprocess, random
 from functools import lru_cache
@@ -317,7 +317,32 @@ def s_chat(f, u, D, T):
     if u >= acts: hl_box(f, META3['box_acts'], u, acts, cx, cy, 6)
     cap(f, ['*CHAT* NO', 'PRIVADO [e:💬]'], u, 0.1, acts, size=124)
     cap(f, ['SEM PALAVRÃO: TEM', '*DENUNCIAR* E *BLOQUEAR*'], u, acts, D + 0.3, size=92)
-FN = {'hook': s_hook, 'idiomas': s_idiomas, 'licoes': s_licoes, 'vidas': s_vidas, 'erros': s_erros, 'semvidas': s_semvidas, 'extras': s_extras, 'chat': s_chat}
+META4 = json.load(open(CF + '/capture_media_meta.json'))   # base 3.3: telas da mídia no chat (app 2.9.5): m-rec, m-blur, m-rev
+STK = Image.open(WEB + '/stickers/r12.webp').convert('RGBA')
+def s_midia(f, u, D, T):
+    sc = SC['midia']; sent, tpv, stk = sc['sent'], sc['tpv'], sc['stk']; cy = phone_in(u); cx = PCX
+    if u < sent: c = screen('m-rec')
+    elif u < tpv + 0.12: c = content_swap('m-rec', 'm-blur', (u - sent) / 0.18, 'fade')
+    else: c = content_swap('m-blur', 'm-rev', (u - tpv - 0.12) / 0.15, 'fade')
+    place_phone(f, phone(c), cx, cy)
+    if u < sent:
+        hl_box(f, META4['box_recbar'], u, 0.35, cx, cy, 6)
+        x, y = scr2frame(*bx(META4['box_mic'])[:2], cx, cy); k = (u * 1.6) % 1.0
+        ImageDraw.Draw(f, 'RGBA').ellipse([x - 50 - 60 * k, y - 50 - 60 * k, x + 50 + 60 * k, y + 50 + 60 * k], outline=(255, 222, 70, int(230 * (1 - k))), width=8)
+    elif u < stk:
+        hl_box(f, META4['box_photo'], u, sent + 0.15, cx, cy, 8)
+        x, y = scr2frame(*bx(META4['box_photo'])[:2], cx, cy); tap(f, x, y, (u - tpv) / 0.4)
+    else:
+        hl_box(f, META4['box_stk'], u, stk, cx, cy, 8)
+        x, y = scr2frame(*bx(META4['box_stk'])[:2], cx, cy); tap(f, x, y, (u - stk) / 0.4)
+        k = back(clamp((u - stk - 0.1) / 0.35))
+        if k > 0:
+            put_center(f, STK, W - 230, 1250, 1.25 * k * (1 + 0.05 * math.sin(u * 14)), rot=-8 + 5 * math.sin(u * 9))
+            put_center(f, emoji_img('🔊', 110), W - 110, 1050, k, rot=10 * math.sin(u * 12))
+    cap(f, ['MANDA *ÁUDIO* [e:🎤]'], u, 0.1, sent, size=124)
+    cap(f, ['FOTO E *VÍDEO* [e:📸]', 'CHEGA BORRADA'], u, sent, stk, size=112)
+    cap(f, ['FIGURINHA', '*COM SOM* [e:🔊]'], u, stk, D + 0.3, size=124)
+FN = {'midia': s_midia, 'hook': s_hook, 'idiomas': s_idiomas, 'licoes': s_licoes, 'vidas': s_vidas, 'erros': s_erros, 'semvidas': s_semvidas, 'extras': s_extras, 'chat': s_chat}
 BASE = TL['base']; NBASE = int(math.ceil(BASE * FPS - 1e-6))   # quadros 0..NBASE-1 = base; daí em diante = final (Chromium)
 def frame_at(T):
     f = background(T)

@@ -1,0 +1,70 @@
+{
+ "texts": {
+  "h-start": "✕\n❤️\n5\nEN\nLição: Oi e tchau. Não me decepciona.\nO QUE SIGNIFICA?\n🔊“good night”\nboa noite\ntchau\nolá\nbem-vindo\nVERIFICAR\n🇺🇸 Curso de inglês",
+  "h-out": "✕\n❤️\n0\nEN\nÔ Nina! Teu inglês é uma piada!\nO QUE SIGNIFICA?\n🔊“good night”\nboa noite\ntchau\nolá\nbem-vindo\n❌ Errou!\n“Ô Nina! Teu inglês é uma piada!”\nResposta certa:\nboa noite\n(good night)\nCONTINUAR\nEN\nAcabaram tuas vidas, ô vacilão!\n\n“Zerou as vidas. Nem videogame de camelô é tão difícil assim.”\n\nTuas 5 vidas voltam em 29:57\nCada vez que zerar hoje, a espera aumenta 5 min (próxima: 35 min).\n\n🎬 VER ANÚNCIO E GANHAR 5 ❤️ AGORA\n💎 ASSINAR: VIDAS INFINITAS E SEM ANÚNCIOS\n⏳ ESPERAR 29:57\n🇺🇸 Curso de inglês",
+  "h-plans": "←\n💳 Assinar\nEN\nCansou de perder vida? Abre a carteira, pão-duro: vidas infinitas e zero anúncio.\n❤️ Tu tá no modo grátis: 5 vidas, cada erro gasta 1. Zerou: espera ou vê um anúncio. Premium = vidas infinitas e sem anúncios.\nESCOLHA TEU PLANO\nMensal\n1 mês · vidas ∞ · sem anúncios\nR$ 19,90\n\nSemestral\n6 meses · vidas ∞ · sem anúncios\nR$ 49,90\nR$ 8,32/mês\nAnual\n12 meses · vidas ∞ · sem anúncios\nR$ 99,90\nR$ 8,33/mês\n🇺🇸 Curso de inglês"
+ },
+ "start_hearts": 5,
+ "box_hearts": [
+  1004.578125,
+  64.5,
+  1038,
+  121.5
+ ],
+ "hearts_after_wrong": 0,
+ "out": {
+  "title": "Acabaram tuas vidas, ô vacilão!",
+  "say": "“Zerou as vidas. Nem videogame de camelô é tão difícil assim.”",
+  "txt": "Tuas 5 vidas voltam em 29:58\nCada vez que zerar hoje, a espera aumenta 5 min (próxima: 35 min).",
+  "ad_btn": "🎬 Ver anúncio e ganhar 5 ❤️ agora",
+  "ad_visible": true,
+  "sub_btn": "💎 Assinar: vidas infinitas e sem anúncios",
+  "wait_btn": "⏳ Esperar 29:58"
+ },
+ "box_ad": [
+  54,
+  1485,
+  1026,
+  1683
+ ],
+ "box_sub": [
+  54,
+  1713,
+  1026,
+  1911
+ ],
+ "box_wait": [
+  54,
+  1941,
+  1026,
+  2094
+ ],
+ "plans_txt": "Mensal\n1 mês · vidas ∞ · sem anúncios\nR$ 19,90\n\nSemestral\n6 meses · vidas ∞ · sem anúncios\nR$ 49,90\nR$ 8,32/mês\nAnual\n12 meses · vidas ∞ · sem anúncios\nR$ 99,90\nR$ 8,33/mês",
+ "sub_status": "❤️ Tu tá no modo grátis: 5 vidas, cada erro gasta 1. Zerou: espera ou vê um anúncio. Premium = vidas infinitas e sem anúncios.",
+ "pay_say": "Cansou de perder vida? Abre a carteira, pão-duro: vidas infinitas e zero anúncio.",
+ "box_plans": [
+  42,
+  999,
+  1038,
+  2052
+ ],
+ "box_substatus": [
+  42,
+  624,
+  1038,
+  912
+ ],
+ "ad_calls": [
+  [
+   "preload",
+   ""
+  ]
+ ],
+ "errors": [],
+ "blocked": [],
+ "old_name_in_screen": {
+  "h-start": false,
+  "h-out": false,
+  "h-plans": false
+ }
+}

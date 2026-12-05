@@ -1,4 +1,4 @@
 {
- "app": "Versão 2.9.4: 💬 o Chat agora é no privado! Toca no nome de um aluno (na lista do Chat ou na Liga) e conversa só vocês dois. Palavrão vira ***, links e telefone não passam, e tem Denunciar e Bloquear contato. Mesmo app, mesmo progresso.",
- "admin": "Painel: 💬 Moderação do chat privado mostra só as mensagens e os contatos denunciados (com um pouco da conversa como contexto): apagar, restaurar, resolver, silenciar aluno e ligar/desligar o chat."
+ "app": "Versão 2.9.5: 🎤 no chat privado agora dá pra mandar áudio (segura o microfone), 📷 foto, 🎬 vídeo de até 15 s e 🤖 figurinhas, inclusive com som, e criar as tuas! Foto e vídeo chegam borrados até tocar, e toda mídia some em 7 dias.",
+ "admin": "Painel: 💬 a moderação do chat mostra a mídia denunciada (foto, vídeo, áudio, figurinha) com Apagar, Restaurar, Resolver e Silenciar, limite de mídias por aluno por dia, e gerador de comercial 3.3 (cena de áudio, foto e figurinha com som)."
 }

@@ -410,6 +410,62 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 .cm.pm.me .cb{border-radius:16px 16px 4px 16px}
 .cm.pm .cn{margin-top:2px;justify-content:flex-end}
 .rk.tap{cursor:pointer}.rkdm{font-size:16px;margin-left:-2px}
+/* 2.9.5: mídia no chat */
+.cbar .ib{flex:none;width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:#fff;font-size:20px;display:grid;place-items:center;padding:0}
+.cbar .ib.on{border-color:var(--pri);background:#fff3e6}
+#btnMic{flex:none;width:46px;height:46px;border-radius:50%;background:var(--ok);color:#fff;font-size:22px;border:0;box-shadow:0 4px 0 var(--ok2);touch-action:none;user-select:none;-webkit-user-select:none;display:grid;place-items:center}
+#btnMic.rec{background:#e8344e;box-shadow:0 4px 0 #b8323a;transform:scale(1.15)}
+#btnMic:disabled{background:#e3ded4;box-shadow:0 4px 0 #cfc9bc}
+#recBar{display:none;flex:1;align-items:center;gap:8px;font-weight:900;color:#e8344e;min-width:0;overflow:hidden}
+#recBar.on{display:flex}#recBar .rdot{width:10px;height:10px;border-radius:50%;background:#e8344e;animation:bulb 1s infinite}
+#recBar .rw{flex:1;display:flex;align-items:center;gap:2px;height:26px;overflow:hidden;justify-content:flex-end}
+#recBar .rw i{flex:none;display:block;width:3px;background:#e8344e;border-radius:2px}
+#recBar small{color:var(--muted);font-weight:800;white-space:nowrap;font-size:12px}
+#recBar.cancel{color:var(--muted)}
+#stkPanel{display:none;border-top:2px solid var(--line);background:#fff;max-height:42vh;flex-direction:column}
+#stkPanel.on{display:flex}
+.stktabs{display:flex;gap:6px;padding:6px 8px;border-bottom:2px solid var(--line)}
+.stktabs button{flex:1;border:2px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-weight:900;font-size:13px;padding:6px}
+.stktabs button.on{border-color:var(--pri);color:var(--pri2);background:#fff3e6}
+.stkgrid{overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;padding:8px}
+.stkgrid button{position:relative;border:0;background:none;padding:2px;aspect-ratio:1}
+.stkgrid img{width:100%;height:100%;object-fit:contain}
+.stkgrid .snd,.stkb .snd{position:absolute;right:2px;bottom:2px;font-size:13px;background:#fff;border-radius:10px;padding:0 3px;box-shadow:0 1px 3px #0003}
+.stkgrid .del{position:absolute;top:-2px;right:-2px;background:#e8344e;color:#fff;border-radius:50%;width:22px;height:22px;font-size:13px;line-height:22px;font-weight:900}
+.stkgrid .new{border:2px dashed var(--line);border-radius:14px;font-size:13px;font-weight:900;color:var(--blue);display:grid;place-items:center;aspect-ratio:1}
+.cm .cb.bare{background:none;border:0;padding:0}
+.stkb{position:relative;width:132px;height:132px;display:block}
+.stkb img{width:100%;height:100%;object-fit:contain;display:block}
+.stkb.circ img{border-radius:50%}
+.mbox{position:relative;border-radius:12px;overflow:hidden;background:#1b2430;min-width:150px;min-height:90px;max-width:240px;display:block;margin:-2px -6px 2px}
+.mbox img,.mbox video{display:block;width:100%;max-height:300px;object-fit:cover}
+.mbox .play{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:34px;text-shadow:0 2px 6px #000a}
+.mbox .play small{position:absolute;right:8px;bottom:6px;font-size:12px;font-weight:900}
+.blur img,.blur video{filter:blur(22px) brightness(.85);transform:scale(1.15)}
+.blur .play{display:none}
+.reveal{display:none;position:absolute;inset:0;place-items:center;text-align:center;color:#fff;font-weight:900;font-size:14px;text-shadow:0 1px 4px #000;z-index:2;background:none;border:0;width:100%}
+.blur .reveal{display:grid}
+.stkb.blur{border-radius:16px;overflow:hidden;background:#cfd6de}
+.mau{display:flex;align-items:center;gap:8px;min-width:200px;max-width:250px}
+.mau .aup{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:var(--ok);color:#fff;font-size:16px;display:grid;place-items:center;padding:0}
+.cm.me .mau .aup{background:var(--ok2)}
+.mau .wv{flex:1;display:flex;align-items:center;gap:2px;height:30px}
+.mau .wv i{flex:1;max-width:4px;background:#c8cfd8;border-radius:2px;min-height:3px}
+.mau .wv i.p{background:var(--ok2)}
+.mau small{font-size:11px;font-weight:800;color:var(--muted);min-width:30px}
+.mexp{font-size:13px;color:var(--muted);font-weight:800;padding:4px 0}
+.mcap{font-size:15px;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
+#mView{background:#000e;align-items:center}
+#mView img,#mView video{max-width:100vw;max-height:86vh;object-fit:contain}
+#mView .x{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;color:#fff;font-size:26px;background:#0006;border:0;border-radius:50%;width:44px;height:44px}
+#mvPrev img,#mvPrev video{max-width:100%;max-height:46vh;border-radius:14px;display:block;margin:0 auto 10px;background:#000}
+#mvCap{width:100%;font:inherit;font-weight:700;font-size:15px;padding:10px 12px;border:2px solid var(--line);border-radius:14px;margin-bottom:8px}
+#stkCv{display:block;margin:0 auto 8px;border-radius:16px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/20px 20px;touch-action:none;max-width:100%}
+.stkrow{display:flex;gap:8px;align-items:center;margin:6px 0}
+.stkrow input[type=text]{flex:1;min-width:0;font:inherit;font-weight:700;font-size:15px;padding:9px 11px;border:2px solid var(--line);border-radius:12px}
+.stkrow input[type=range]{flex:1}
+.stkrow .btn{padding:9px 10px;font-size:13px}
+.mprog{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:8px 0}.mprog i{display:block;height:100%;background:var(--pri);width:0}
 .nav button{position:relative}
 .ndot{position:absolute;top:3px;left:calc(50% + 6px);background:#e8344e;color:#fff;border-radius:10px;min-width:18px;height:18px;padding:0 5px;font-size:11px;font-style:normal;font-weight:900;display:grid;place-items:center;border:2px solid #fff}
 #mExit .btn.stay{box-shadow:0 0 0 4px #ffd54a,0 4px 0 var(--pri2)}
@@ -517,7 +573,8 @@ input[type=range]{width:150px;accent-color:var(--pri)}
       <div class="dmacts" id="dmActs"><button class="btn sec" id="dmRep">🚩 Denunciar</button><button class="btn sec" id="dmBlk">🚫 Bloquear contato</button></div>
       <div id="chatList"><div class="cempty">Carregando…</div></div>
       <div class="cnote" id="chatNote"></div>
-      <div class="cbar"><input id="chatIn" maxlength="300" placeholder="Escreve aí…" autocomplete="off" enterkeyhint="send"><button class="btn" id="btnChatSend">Enviar</button></div>
+      <div id="stkPanel"><div class="stktabs"><button data-t="pack" class="on">🤖 Robô</button><button data-t="mine">⭐ Minhas figurinhas</button></div><div class="stkgrid" id="stkGrid"></div></div>
+      <div class="cbar"><button class="ib" id="btnStk" aria-label="Figurinhas">😀</button><button class="ib" id="btnAtt" aria-label="Mandar foto ou vídeo">📎</button><div id="recBar"><span class="rdot"></span><span id="recT">0:00</span><span class="rw" id="recW"></span><small id="recHint">◀ deslize pra cancelar</small></div><input id="chatIn" maxlength="300" placeholder="Escreve aí…" autocomplete="off" enterkeyhint="send"><button class="btn" id="btnChatSend" style="display:none">Enviar</button><button id="btnMic" aria-label="Segure pra gravar áudio">🎤</button></div>
     </div>
   </section>
 
@@ -653,12 +710,42 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 <input type="file" id="fileCam" accept="image/*" capture="user" style="display:none">
 <input type="file" id="fileGal" accept="image/*" style="display:none">
 
+<!-- 2.9.5: mídia no chat -->
+<input type="file" id="dmPhotoIn" accept="image/*" style="display:none">
+<input type="file" id="dmVideoIn" accept="video/*" style="display:none">
+<input type="file" id="stkPhotoIn" accept="image/*" style="display:none">
+<div class="modal" id="mAttach"><div class="card">
+  <h3 style="margin-top:0">Mandar pra <span id="attName"></span></h3>
+  <button class="btn sec" id="attPhoto" style="width:100%;margin:6px 0">📷 Foto (câmera ou galeria)</button>
+  <button class="btn sec" id="attVideo" style="width:100%;margin:6px 0">🎬 Vídeo (até 15 s)</button>
+  <button class="btn sec" id="attStk" style="width:100%;margin:6px 0">⭐ Criar figurinha</button>
+  <p class="muted" style="font-size:12.5px;margin:6px 0" id="attInfo">Foto e vídeo chegam borrados: a pessoa toca pra ver. Toda mídia some em 7 dias.</p>
+  <button class="btn sec" id="attCancel" style="width:100%;margin:6px 0">Cancelar</button>
+</div></div>
+<div class="modal" id="mMediaPrev"><div class="card">
+  <div id="mvPrev"></div>
+  <div class="mprog" id="mvProg" style="display:none"><i></i></div>
+  <p class="muted" id="mvInfo" style="font-size:13px;margin:0 0 8px;text-align:center"></p>
+  <input id="mvCap" maxlength="300" placeholder="Legenda (opcional)" autocomplete="off">
+  <div style="display:flex;gap:10px"><button class="btn sec" id="mvNo">Cancelar</button><button class="btn" id="mvYes">Enviar</button></div>
+</div></div>
+<div class="modal" id="mView"><button class="x" id="mvX" aria-label="Fechar">✕</button><div id="mvBox"></div></div>
+<div class="modal" id="mStk"><div class="card">
+  <h3 style="margin:0 0 8px">⭐ Criar figurinha</h3>
+  <canvas id="stkCv" width="280" height="280"></canvas>
+  <div class="stkrow"><button class="btn sec" id="stkPick">🖼️ Escolher foto</button><button class="btn sec" id="stkShape">⚪ Redonda</button></div>
+  <div class="stkrow"><span>🔍</span><input type="range" id="stkZoom" min="100" max="400" value="100"></div>
+  <div class="stkrow"><input type="text" id="stkTxt" maxlength="20" placeholder="Texto (opcional)" autocomplete="off"></div>
+  <div class="stkrow"><button class="btn sec" id="stkRec">🎤 Gravar som (até 5 s)</button><button class="btn sec" id="stkPlay" style="display:none;flex:none">▶</button><button class="btn sec" id="stkDelSnd" style="display:none;flex:none">🗑️</button></div>
+  <p class="muted" id="stkInfo" style="font-size:12.5px;margin:4px 0 8px">Arrasta a foto pra ajustar. Fica em “Minhas figurinhas” (até 30). Quem recebe vê borrada até tocar.</p>
+  <div style="display:flex;gap:10px"><button class="btn sec" id="stkNo">Cancelar</button><button class="btn" id="stkSave">Salvar</button></div>
+</div></div>
 <!-- 2.9.4: regras do chat privado (aparece na 1ª vez) -->
 <div class="modal" id="mChatRules"><div class="card" style="text-align:center">
   <div style="font-size:50px;line-height:1">💬</div>
   <h3 style="margin-top:8px">Chat no privado</h3>
   <p style="font-size:15px;margin:0 0 8px">Toca no nome de um aluno (aqui ou na Liga) e conversa só vocês dois. <b>Nada de conteúdo ofensivo e nada de dados pessoais</b> (telefone, endereço, e-mail, links).</p>
-  <p class="muted" style="font-size:14px;margin:0 0 12px">Palavrão vira ***. Recebeu algo errado? Na conversa tem <b>Denunciar</b> e <b>Bloquear contato</b> no topo (e Denunciar embaixo de cada mensagem). Quem abusar é silenciado pelo admin. No ⚙️ dá pra receber mensagem só de quem já conversou contigo.</p>
+  <p class="muted" style="font-size:14px;margin:0 0 12px">Palavrão vira ***. Dá pra mandar áudio, foto, vídeo e figurinha: foto e vídeo chegam borrados (toca pra ver) e somem em 7 dias. Recebeu algo errado? Na conversa tem <b>Denunciar</b> e <b>Bloquear contato</b> no topo (e Denunciar embaixo de cada mensagem). Quem abusar é silenciado pelo admin. No ⚙️ dá pra receber mensagem só de quem já conversou contigo.</p>
   <button class="btn" id="btnChatRulesOk" style="width:100%">Entendi</button>
 </div></div>
 
