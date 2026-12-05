@@ -185,7 +185,7 @@ var FL = (function () {
     }).catch(function (e) { ocrW = null; throw e; });
     return ocrW;
   };
-  /* fonte: canvas. Retorna {digitos, texto} com palavras de confiança razoável */
+  /* fonte: canvas. Retorna {digitos, forte, texto, words} (words = todas as palavras com bbox, para borrar) */
   function ocrCanvas(c) {
     return D.ocrWorker().then(function (w) { return w.recognize(c); }).then(function (r) {
       var ws = (r.data && r.data.words) || [], dig = 0, forte = 0, txt = [];
@@ -195,7 +195,7 @@ var FL = (function () {
         var n = (x.text.match(/[0-9]/g) || []).length;
         dig += n; if (n >= 2 && x.confidence >= 70) forte += n;
       });
-      return { digitos: dig, forte: forte, texto: txt.join(' ') };
+      return { digitos: dig, forte: forte, texto: txt.join(' '), words: ws };
     });
   }
   /* Bloqueia: 3+ dígitos lidos com confiança, ou uma palavra com 2+ dígitos, ou números por extenso.
@@ -221,6 +221,106 @@ var FL = (function () {
       });
     });
   };
+  /* ---------- 1.3: borra números em fotos (em vez de recusar) ----------
+     Lê a foto (normal + girada 90°), pixeliza cada palavra com dígito ou número por extenso, lê de novo o
+     resultado e, se ainda der para ler números, borra mais forte; se mesmo assim sobrar, recusa como antes.
+     Resolve {tem:false} (sem números) | {tem:true, ok:true, blob, n} (borrada) | {tem:true, ok:false} (recusar). */
+  var RX_EXT = /^(zero|um|uma|dois|duas|tres|quatro|cinco|seis|meia|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezasseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|mil|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)$/;
+  function suspeita(w) {
+    var t = String(w.text || '');
+    if (/[0-9]/.test(t) || Filtro.temNumero(t)) return true;
+    var k = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+    return k.length > 1 && RX_EXT.test(k);
+  }
+  /* Lê c (normal e girada) e devolve {tem, caixas:[{x0,y0,x1,y1}] em coordenadas de c} */
+  function lerCaixas(c) {
+    var W = c.width, H = c.height, k = Math.min(1, 1600 / Math.max(W, H)), caixas = [];
+    function junta(ws, girada) {
+      ws.forEach(function (w) {
+        if (!w.bbox || !suspeita(w)) return;
+        var b = w.bbox, cx;
+        if (b.x1 - b.x0 < 4 || b.y1 - b.y0 < 4) return;
+        if (!girada) cx = { x0: b.x0 / k, y0: b.y0 / k, x1: b.x1 / k, y1: b.y1 / k };
+        else { var cw = Math.round(H * k); cx = { x0: b.y0 / k, x1: b.y1 / k, y0: (cw - b.x1) / k, y1: (cw - b.x0) / k }; }   /* desfaz a rotação de 90° */
+        /* forte = leitura confiável (borra já na 1ª passada); fracas só se a conferência ainda achar números */
+        var nd = (String(w.text).match(/[0-9]/g) || []).length;
+        cx.forte = (nd >= 2 && w.confidence >= 30) || (nd === 1 && w.confidence >= 85) || (nd === 0 && w.confidence >= 60);
+        caixas.push(cx);
+      });
+    }
+    return ocrCanvas(canvasDe(c, W, H, false)).then(function (r1) {
+      junta(r1.words, false);
+      return ocrCanvas(canvasDe(c, W, H, true)).then(function (r2) {
+        junta(r2.words, true);
+        return { tem: avaliar(r1) || avaliar(r2), caixas: caixas };
+      });
+    });
+  }
+  /* Pixeliza (mosaico forte) uma área retangular do canvas. forca 1 = normal, 2 = mais forte */
+  function pixelizar(c, cx, forca) {
+    var g = c.getContext('2d'), w0 = cx.x1 - cx.x0, h0 = cx.y1 - cx.y0, lado = Math.min(w0, h0);
+    var pad = lado * (forca > 1 ? 0.5 : 0.25) + 4;
+    var x = Math.max(0, Math.floor(cx.x0 - pad)), y = Math.max(0, Math.floor(cx.y0 - pad));
+    var w = Math.min(c.width, Math.ceil(cx.x1 + pad)) - x, h = Math.min(c.height, Math.ceil(cx.y1 + pad)) - y;
+    if (w < 2 || h < 2) return;
+    var bloco = Math.max(6, Math.round(lado * (forca > 1 ? 0.9 : 0.5)));
+    var pw = Math.max(1, Math.round(w / bloco)), ph = Math.max(1, Math.round(h / bloco));
+    var t = document.createElement('canvas'); t.width = pw; t.height = ph;
+    var tg = t.getContext('2d'); tg.imageSmoothingEnabled = true;
+    /* reduz em etapas (média melhor que um salto só) */
+    var m = document.createElement('canvas'); m.width = Math.max(pw, Math.round(w / 2)); m.height = Math.max(ph, Math.round(h / 2));
+    m.getContext('2d').drawImage(c, x, y, w, h, 0, 0, m.width, m.height);
+    tg.drawImage(m, 0, 0, pw, ph);
+    g.save(); g.imageSmoothingEnabled = false; g.drawImage(t, 0, 0, pw, ph, x, y, w, h); g.restore();
+  }
+  D.borrarNumeros = function (blob) {
+    var url = URL.createObjectURL(blob);
+    return carregarImg(url).then(function (img) {
+      URL.revokeObjectURL(url);
+      var k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+      var c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      var todas = [];
+      return lerCaixas(c).then(function (r) {
+        if (!r.tem) return { tem: false };
+        var fortes = r.caixas.filter(function (cx) { return cx.forte; });
+        if (!fortes.length) fortes = r.caixas;
+        if (!fortes.length) return { tem: true, ok: false };
+        todas = fortes.slice();
+        fortes.forEach(function (cx) { pixelizar(c, cx, 1); });
+        return lerCaixas(c).then(function (r2) {          /* confere o resultado */
+          if (!r2.tem) return { tem: true, ok: true };
+          todas = todas.concat(r2.caixas, r.caixas);      /* 2ª passada: tudo que pareceu número, mais forte */
+          todas.forEach(function (cx) { pixelizar(c, cx, 2); });
+          return lerCaixas(c).then(function (r3) { return { tem: true, ok: !r3.tem }; });
+        });
+      }).then(function (res) {
+        if (!res.tem || !res.ok) return res;
+        return new Promise(function (ok, no) { c.toBlob(function (b) { b ? ok({ tem: true, ok: true, blob: b, n: todas.length }) : no(new Error('Não consegui gerar a foto.')); }, 'image/jpeg', 0.85); });
+      });
+    }, function (e) { URL.revokeObjectURL(url); throw e; });
+  };
+  /* Detecta rostos (só o detector leve) num canvas/imagem: [{x,y,width,height}] */
+  var detOk = null;
+  D.faceDetectorCarregar = function () {
+    if (detOk) return detOk;
+    detOk = (window.faceapi ? Promise.resolve() : script('vendor/face/face-api.js')).then(function () {
+      if (faceapi.nets.tinyFaceDetector.isLoaded) return;
+      return faceapi.nets.tinyFaceDetector.loadFromUri(abs('vendor/face/model'));
+    }).catch(function (e) { detOk = null; throw e; });
+    return detOk;
+  };
+  D.acharRostos = function (fonte) {
+    return D.faceDetectorCarregar().then(function () {
+      var tam = [608, 416, 320], i = 0;
+      function tenta() {
+        if (i >= tam.length) return [];
+        return faceapi.detectAllFaces(fonte, OPC(tam[i++])).then(function (r) { return r.length ? r : tenta(); });
+      }
+      return tenta();
+    }).then(function (r) { return r.map(function (d) { var b = d.box || d.detection.box; return { x: b.x, y: b.y, width: b.width, height: b.height }; }); });
+  };
+
   /* Vídeo: lê duração e confere 4 quadros (10%, 35%, 60%, 85%) */
   D.infoVideo = function (file) {
     return new Promise(function (res, rej) {

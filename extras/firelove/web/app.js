@@ -57,18 +57,39 @@
       '<label>Fotos do casal (1 a 6, rosto visível, sem nudez e sem números escritos)</label><div class="miniat" id="f_fotos"></div>' +
       '<div class="row" style="margin-top:8px"><button type="button" class="s" id="f_cam">📷 Tirar foto</button><button type="button" class="s" id="f_gal">🖼️ Galeria</button></div>';
   }
-  /* Confere foto: OCR anti-números. Resolve true se pode usar. */
-  function fotoLimpa(blob, onde) {
-    carregando(true, 'Verificando a foto (números escritos são proibidos)...');
-    return FL.imagemTemNumero(blob).then(function (tem) {
+  /* 1.3 — Confere foto: OCR anti-números. Se achar números, BORRA as áreas (tesseract, no aparelho), mostra o
+     resultado e usa a versão borrada; se mesmo borrando ainda der para ler, recusa como antes.
+     Resolve o Blob que pode ser enviado, ou null. editar=true oferece "Editar mais" na prévia. */
+  function fotoLimpa(blob, onde, editar) {
+    carregando(true, 'Verificando a foto (números escritos são borrados)...');
+    return FL.borrarNumeros(blob).then(function (r) {
       carregando(false);
-      if (tem) {
+      if (!r.tem) return blob;
+      if (!r.ok) {
         sb.rpc('fl_log_hit', { p_onde: 'foto-' + onde, p_trecho: '[imagem com números]' }).then(function () {});
-        aviso('Encontramos números escritos nesta imagem. Fotos com números, telefones ou contatos não são permitidas. Escolha outra foto.', '🚫 Foto recusada');
-        return false;
+        aviso('Encontramos números escritos nesta imagem e não deu para borrar tudo. Fotos com números, telefones ou contatos não são permitidas. Escolha outra foto.', '🚫 Foto recusada');
+        return null;
       }
-      return true;
-    }, function (e) { carregando(false); aviso('Não consegui verificar a imagem agora (' + FL.erro(e) + '). Tente de novo.'); return false; });
+      sb.rpc('fl_log_hit', { p_onde: 'foto-' + onde, p_trecho: '[números borrados automaticamente]' }).then(function () {});
+      return new Promise(function (res) {
+        var u = URL.createObjectURL(r.blob), escolha = null, maisEd = false;
+        var m = modal('<p class="dlg-msg" style="margin-top:0">🔒 <b>Borramos números encontrados na foto.</b> Telefones e contatos não são permitidos no FireLove. Confira como ficou:</p>' +
+          '<div class="prev-borr"><img id="pbimg" src="' + u + '" alt=""></div>' +
+          '<button class="b" id="pbok">Usar esta foto</button>' + (editar ? '<button class="b b2" id="pbed">✏️ Editar mais</button>' : '') +
+          '<button class="lnk" id="pbno" style="display:block;margin:4px auto 0">Cancelar</button>',
+          { titulo: 'Foto ajustada', fixo: true, aoFechar: function () { URL.revokeObjectURL(u); res(maisEd ? prepararFoto(r.blob, onde) : escolha); } });
+        U.$('#pbok', m.el).onclick = function () { escolha = r.blob; m.fechar(); };
+        U.$('#pbno', m.el).onclick = function () { m.fechar(); };
+        if (editar) U.$('#pbed', m.el).onclick = function () { maisEd = true; m.fechar(); };
+      });
+    }, function (e) { carregando(false); aviso('Não consegui verificar a imagem agora (' + FL.erro(e) + '). Tente de novo.'); return null; });
+  }
+  /* 1.3 — Foto para postar/enviar: editor (pincel, figurinhas, cobrir rosto) -> borra números -> Blob final ou null.
+     A foto original nunca sai do aparelho: só o JPEG exportado é enviado. */
+  function prepararFoto(blob, onde) {
+    if (!blob) return Promise.resolve(null);
+    var ed = window.Editor ? Editor.abrir(blob) : Promise.resolve(blob);
+    return ed.then(function (b) { return b ? fotoLimpa(b, onde, !!window.Editor) : null; });
   }
   function ligarForm(el, fotosAtuais) {
     U.$$('.chip', el).forEach(function (b) { b.onclick = function () { b.classList.toggle('on'); }; });
@@ -86,7 +107,7 @@
       if (blobs.length > vagas) toast('Máximo de 6 fotos.');
       blobs = blobs.slice(0, Math.max(0, vagas));
       var p = Promise.resolve();
-      blobs.forEach(function (b) { p = p.then(function () { return fotoLimpa(b, 'perfil').then(function (ok) { if (ok) st.novas.push({ blob: b, url: URL.createObjectURL(b) }); }); }); });
+      blobs.forEach(function (b) { p = p.then(function () { return fotoLimpa(b, 'perfil').then(function (f) { if (f) st.novas.push({ blob: f, url: URL.createObjectURL(f) }); }); }); });
       return p.then(desenhar);
     }
     U.$('#f_cam', el).onclick = function () { FL.tirarFoto(false).then(function (b) { if (b) addBlobs([b]); }); };
@@ -380,16 +401,17 @@
     var m = modal('<textarea id="nt" maxlength="2000" placeholder="O que vocês querem contar? (sem números ou contatos)"></textarea><div id="nf" style="margin-top:8px"></div>' +
       '<div class="row" style="margin-top:8px"><button class="s" id="n1">📷 Câmera</button><button class="s" id="n2">🖼️ Foto</button><button class="s" id="n3">🎬 Vídeo' + (prem ? '' : ' 🔒') + '</button></div>' +
       '<label>Quem pode ver</label><div class="seg"><button class="on" data-vis="todos">🌎 Todos</button><button data-vis="seguidos">👥 Só quem eu sigo</button></div>' +
-      '<p class="mu sm">Sem nudez. Fotos e vídeos com números escritos são recusados automaticamente.</p><button class="b" id="np">Publicar</button>', { titulo: 'Nova postagem' });
+      '<p class="mu sm">Sem nudez. Ao escolher a foto, dá para pintar, pôr figurinhas e cobrir rostos. Números escritos nas fotos são borrados automaticamente; vídeos com números são recusados.</p><button class="b" id="np">Publicar</button>', { titulo: 'Nova postagem' });
     var vis = 'todos';
     U.$$('[data-vis]', m.el).forEach(function (b) { b.onclick = function () { vis = b.dataset.vis; U.$$('[data-vis]', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
     var mostra = function () {
       var nf = U.$('#nf', m.el);
       if (!midia) { nf.innerHTML = ''; return; }
-      nf.innerHTML = '<div class="miniat"><div class="m">' + (midia.tipo === 'video' ? '<video src="' + midia.url + '" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>' : '<img src="' + midia.url + '">') + '<button id="nx">✕</button></div></div>';
+      nf.innerHTML = '<div class="miniat"><div class="m">' + (midia.tipo === 'video' ? '<video src="' + midia.url + '" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>' : '<img src="' + midia.url + '">' + (window.Editor ? '<button class="ed-edit" id="ned" aria-label="Editar">✏️</button>' : '')) + '<button id="nx">✕</button></div></div>';
       U.$('#nx', m.el).onclick = function () { midia = null; mostra(); };
+      if (U.$('#ned', m.el)) U.$('#ned', m.el).onclick = function () { var atual = midia; prepararFoto(atual.blob, 'post').then(function (f) { if (f && midia === atual) { midia = { tipo: 'foto', blob: f, url: URL.createObjectURL(f) }; mostra(); } }); };
     };
-    var setFoto = function (b) { if (!b) return; fotoLimpa(b, 'post').then(function (ok) { if (ok) { midia = { tipo: 'foto', blob: b, url: URL.createObjectURL(b) }; mostra(); } }); };
+    var setFoto = function (b) { if (!b) return; prepararFoto(b, 'post').then(function (f) { if (f) { midia = { tipo: 'foto', blob: f, url: URL.createObjectURL(f) }; mostra(); } }); };
     U.$('#n1', m.el).onclick = function () { FL.tirarFoto(false).then(setFoto); };
     U.$('#n2', m.el).onclick = function () { escolherFoto(false).then(function (fs) { if (fs[0]) return FL.reduzir(fs[0]).then(setFoto); }).catch(function (e) { aviso(FL.erro(e)); }); };
     U.$('#n3', m.el).onclick = function () {
@@ -617,9 +639,9 @@
         var m = modal('<button class="b b2" id="x1">📷 Câmera</button><button class="b b2" id="x2">🖼️ Galeria</button>', { titulo: 'Enviar foto' });
         var go = function (b) {
           if (!b) return;
-          fotoLimpa(b, 'chat').then(function (ok) {
-            if (!ok) return; carregando(true, 'Enviando foto...');
-            return FL.enviarFoto('chat', S.me.id, b).then(function (p) { carregando(false); enviar('', p); });
+          prepararFoto(b, 'chat').then(function (f) {
+            if (!f) return; carregando(true, 'Enviando foto...');
+            return FL.enviarFoto('chat', S.me.id, f).then(function (p) { carregando(false); enviar('', p); });
           }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
         };
         U.$('#x1', m.el).onclick = function () { m.fechar(); FL.tirarFoto(false).then(go); };
