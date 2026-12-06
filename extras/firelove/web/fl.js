@@ -348,6 +348,8 @@ var FL = (function () {
     }).catch(function (e) { detOk = null; throw e; });
     return detOk;
   };
+  /* opções do detector (voltou em 06/12/2026: tinha saído junto com a selfie na 1.5.1 e o "Cobrir rosto" falhava com "OPC is not defined") */
+  var OPC = function (tam) { return new faceapi.TinyFaceDetectorOptions({ inputSize: tam || 416, scoreThreshold: 0.4 }); };
   D.acharRostos = function (fonte) {
     return D.faceDetectorCarregar().then(function () {
       var tam = [608, 416, 320], i = 0;

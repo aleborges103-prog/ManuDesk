@@ -985,7 +985,7 @@
       var hb = document.createElement('button'); hb.textContent = '⋯'; U.$('header').appendChild(hb);
       hb.onclick = function () {
         var m = modal('<button class="b b2" id="o1">👤 Ver perfil</button><button class="b b2" id="o2">🚫 Bloquear</button><button class="b b3" id="o3">⚠️ Denunciar conversa</button>', { titulo: c.apelido });
-        U.$('#o1', m.el).onclick = function () { m.fechar(); irPara(function () { verCasal(id); }); };
+        U.$('#o1', m.el).onclick = function () { m.fechar(); pararChat(); irPara(function () { verCasal(id); }); };
         U.$('#o2', m.el).onclick = function () { m.fechar(); bloquear(c); };
         U.$('#o3', m.el).onclick = function () { m.fechar(); denunciar(c, 'chat', null); };
       };

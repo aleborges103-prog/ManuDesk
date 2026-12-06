@@ -1,5 +1,5 @@
 /* FireLove — gerador do comercial no painel ADM ("🎬 Gerar comercial").
-   Base pré-renderizada (vídeo do comercial v3 corrigido, até "Tem live ao vivo.") + final desenhado em <canvas>
+   Base pré-renderizada (vídeo do comercial v4 — rede social liberal para casais e solteiros +18, app 1.6 — até "Cadastro com CPF: só entram maiores de 18.", sem a cena de planos) + final desenhado em <canvas>
    com os planos e preços lidos do banco (fl_plans) na hora, falados com clipes pré-gravados (edge-tts pt-BR-FranciscaNeural +4%,
    a mesma voz do comercial). Grava com MediaRecorder (mp4 quando o navegador deixa, senão webm).
    Nunca mostra QR, chave ou nome do Pix. Também roda no Node só para calcular a fala/linha do tempo (testes). */
@@ -185,12 +185,12 @@ function badge18(big) {
     g.fillStyle = RED; g.beginPath(); g.arc(55, 55, 43, 0, 7); g.fill(); g.lineWidth = 4; g.strokeStyle = WHITE; g.stroke();
     g.font = '900 34px ' + FM; g.fillStyle = WHITE; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('+18', 55, 57);
   } else {
-    var txt = 'Só para casais maiores de 18 anos', m = mkCanvas(4, 4).getContext('2d'); m.font = '700 34px ' + FM; var tw = Math.ceil(m.measureText(txt).width) + 150;
-    c = mkCanvas(tw, 84); g = c.getContext('2d');
-    g.fillStyle = 'rgba(0,0,0,0.63)'; rrect(g, 1, 1, tw - 2, 82, 41); g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.stroke();
-    g.fillStyle = RED; g.beginPath(); g.arc(42, 42, 32, 0, 7); g.fill();
-    g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = '900 25px ' + FM; g.fillStyle = WHITE; g.fillText('+18', 42, 44);
-    g.textAlign = 'left'; g.font = '700 34px ' + FM; g.fillText(txt, 94, 43);
+    var txt = 'Casais e solteiros', m = mkCanvas(4, 4).getContext('2d'); m.font = '800 36px ' + FM; var tw = Math.ceil(m.measureText(txt).width) + 160;   // v4: "Casais e solteiros (+18)"
+    c = mkCanvas(tw, 88); g = c.getContext('2d');
+    g.fillStyle = 'rgba(0,0,0,0.65)'; rrect(g, 1, 1, tw - 2, 86, 43); g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,0.59)'; g.stroke();
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = '800 36px ' + FM; g.fillStyle = WHITE; g.fillText(txt, 34, 45);
+    g.fillStyle = RED; g.beginPath(); g.arc(tw - 48, 44, 34, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = WHITE; g.stroke();
+    g.textAlign = 'center'; g.font = '900 26px ' + FM; g.fillStyle = WHITE; g.fillText('+18', tw - 48, 46);
   }
   cache[key] = c; return c;
 }
