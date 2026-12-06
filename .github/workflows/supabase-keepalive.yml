@@ -1,9 +1,9 @@
-# Keeps the free-tier Supabase project for "Ingles na Marra" active
+# Keeps the free-tier Supabase projects for "Ingles na Marra" and "FireLove" active
 # (free projects are paused after ~7 days without activity).
 # Runs a real, read-only database query through PostgREST with the PUBLIC anon key.
 # Key source: repo secret SUPABASE_ANON_KEY if it exists; otherwise the anon key
 # already published in extras/ingles-na-marra/config.js (public by design, RLS protects data).
-name: Supabase keepalive (Ingles na Marra)
+name: Supabase keepalive (Ingles na Marra + FireLove)
 
 on:
   schedule:
@@ -28,7 +28,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: extras/ingles-na-marra/config.js
+          sparse-checkout: |
+            extras/ingles-na-marra/config.js
+            extras/firelove/web/config.js
           sparse-checkout-cone-mode: false
 
       - name: Query the database via PostgREST
@@ -51,6 +53,27 @@ jobs:
             sleep 20
           done
           echo "::error::Supabase did not answer 2xx (last HTTP $CODE). The project may be paused: restore it at https://supabase.com/dashboard/project/eieuwzacnpjddmcgstzz"
+          exit 1
+
+      # FireLove (ref hwnekdayirfcndmuubue): read-only REST query on the public plans table with the
+      # publishable key already published in extras/firelove/web/config.js. Runs even if the step above failed.
+      - name: FireLove - query the database via PostgREST
+        if: always()
+        env:
+          FL_URL: https://hwnekdayirfcndmuubue.supabase.co
+        run: |
+          set -euo pipefail
+          KEY=$(grep -oE "sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_.-]+" extras/firelove/web/config.js | head -n1)
+          [ -n "$KEY" ] || { echo "::error::FireLove key not found"; exit 1; }
+          echo "::add-mask::$KEY"
+          for attempt in 1 2 3; do
+            CODE=$(curl -sS -o fl_body.txt -w '%{http_code}' --max-time 30 \
+              "$FL_URL/rest/v1/fl_plans?select=id&limit=1" -H "apikey: $KEY" || echo 000)
+            echo "attempt $attempt -> HTTP $CODE, body: $(head -c 200 fl_body.txt 2>/dev/null)"
+            if [ "${CODE:0:1}" = "2" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::FireLove Supabase did not answer 2xx (last HTTP $CODE). Restore it at https://supabase.com/dashboard/project/hwnekdayirfcndmuubue"
           exit 1
 
       - name: Keep this scheduled workflow from being auto-disabled
