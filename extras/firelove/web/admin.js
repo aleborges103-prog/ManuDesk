@@ -77,8 +77,8 @@
         box(s.face_ok, 'rosto verificado', 'casais:semface') + box(s.banidos, 'e-mails banidos', 'seguranca:banidos') +
         box(s.pag_aguardando, 'pagamentos em aberto', 'pagamentos') + box(s.revisao || 0, 'revisão de idade', 'conteudo:revisao') + box(s.denuncias_abertas, 'denúncias abertas', 'denuncias') + box(U.money(s.receita_mes), 'recebido no mês', '') + box(U.money(s.receita_total), 'recebido no total', '') +
         box(s.posts, 'postagens', 'conteudo:posts') + box(s.comentarios, 'comentários', 'conteudo:comentarios') + box(s.lives_agora, 'lives agora', 'conteudo:lives') + box(s.curtidas, 'curtidas', '') + box(s.seguidores, 'seguidas', '') + box(s.mensagens, 'mensagens', '') +
-        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + '<div class="card" data-go="seguranca:prints" style="cursor:pointer" id="prsplit"><span class="mu sm">prints 7 dias por plataforma…</span></div>' + box(s.filtro_7d, 'bloqueios de número (7 dias)', 'seguranca:filtro') + '</div>' + cardLinks();
-      ligarLinks(mn);
+        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + '<div class="card" data-go="seguranca:prints" style="cursor:pointer" id="prsplit"><span class="mu sm">prints 7 dias por plataforma…</span></div>' + box(s.filtro_7d, 'bloqueios de número (7 dias)', 'seguranca:filtro') + '</div>' + cardComercial() + cardLinks();
+      ligarLinks(mn); ligarComercial(mn);
       contarPrints7d().then(function (k) {
         var d = U.$('#prsplit', mn); if (!d) return;
         d.innerHTML = '<div class="plat and">🛡️ ANDROID — BLOQUEADO: ' + k.and + '</div><div class="plat sus">⚠️ IPHONE/WEB — SUSPEITA (NÃO CONFIRMADO): ' + k.sus + '</div>' + (k.unk ? '<div class="plat unk">❔ PLATAFORMA DESCONHECIDA: ' + k.unk + '</div>' : '') + '<span class="mu sm">tentativas de print (7 dias)</span>';
@@ -96,6 +96,67 @@
       (r.data || []).forEach(function (x) { k[FL.rotuloPlataforma(x.plataforma).cls]++; });
       return k;
     });
+  }
+
+  /* ================= GERAR COMERCIAL (base pronta + final com os planos/preços do banco; grava no aparelho) ================= */
+  var COM = { blob: null, url: null, name: '', type: '' };
+  function cardComercial() {
+    return '<div class="card" id="cCom" style="margin-top:12px"><b>🎬 Gerar comercial</b>' +
+      '<p class="mu sm" style="margin:6px 0 10px">Vídeo vertical (~1 min) do FireLove (segurança, privacidade, editor, lives) com os <b>planos e preços atuais</b> falados e na tela<span id="comPr"></span>, e os links is.gd/firelove e is.gd/fireloveapk. Não mostra QR, chave nem nome do Pix. Grava em tempo real: deixe esta tela aberta até terminar.</p>' +
+      (NATIVE ? '<div class="banner i" style="margin-bottom:10px">📱 No app do ADM o Android não deixa salvar nem compartilhar vídeo. Para baixar ou mandar no WhatsApp, gere pelo navegador: toque em <b>🌐 Abrir no navegador</b> e entre com sua conta.</div>' : '') +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="s p" id="btnCom">🎬 Gerar comercial</button>' + (NATIVE ? '<button class="s" id="btnComNav">🌐 Abrir no navegador</button>' : '') + '</div>' +
+      '<div id="comRun" style="display:none;margin-top:10px"><div style="height:10px;border-radius:6px;background:var(--bd);overflow:hidden"><i id="comBar" style="display:block;height:100%;width:0;background:var(--c);transition:width .3s"></i></div><div class="mu sm" id="comSt" style="margin-top:6px"></div></div>' +
+      '<video id="comVid" controls playsinline preload="metadata" style="display:none;width:100%;max-height:70vh;margin-top:10px;border-radius:12px;background:#000"></video>' +
+      '<div id="comActs" style="display:none;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="s p" id="btnComDl">⬇️ Baixar vídeo</button><button class="s" id="btnComSh">↗️ Compartilhar</button><button class="s" id="btnComWa">💬 Enviar no WhatsApp</button></div></div>';
+  }
+  function ligarComercial(mn) {
+    var $ = function (id) { return U.$('#' + id, mn); };
+    function show(msg, f) { var r = $('comRun'); if (!r) return; r.style.display = ''; $('comSt').textContent = msg; if (f != null) $('comBar').style.width = Math.round(clamp01(f) * 100) + '%'; }
+    function clamp01(x) { return Math.max(0, Math.min(1, x)); }
+    if ($('btnComNav')) $('btnComNav').onclick = function () { abrirUrl(FL_CFG.adminUrl + '#inicio'); };
+    if (COM.blob) { var v0 = $('comVid'); v0.src = COM.url; v0.style.display = ''; $('comActs').style.display = 'flex'; }
+    $('btnCom').onclick = function () {
+      var b = this;
+      if (!window.FLComercial) return aviso('O gerador não carregou. Confira a internet e toque em ↻.');
+      if (!FLComercial.supported()) return aviso('Este aparelho/navegador não grava vídeo. Tente no Chrome (Android/PC) ou no Safari atualizado (iPhone).');
+      b.disabled = true; $('comActs').style.display = 'none'; show('Buscando os planos e preços atuais…', 0.02);
+      // iPhone/Safari: áudio e vídeo só tocam se forem destravados dentro do toque
+      var AC = window.AudioContext || window.webkitAudioContext, ac = null, vid = document.createElement('video');
+      try { ac = new AC(); ac.resume(); } catch (e) { ac = null; }
+      try { vid.playsInline = true; vid.setAttribute('playsinline', ''); var pp = vid.play(); if (pp && pp.catch) pp.catch(function () {}); } catch (e) { }
+      sb.from('fl_plans').select('*').eq('ativo', true).order('ordem').then(function (r) {
+        if (r.error) throw r.error;
+        var plans = r.data || []; if (!plans.length) throw new Error('Nenhum plano ativo em Planos.');
+        var P = FLComercial.normPlans(plans); $('comPr').textContent = ' (' + P.map(function (p) { return p.name + ' ' + FLComercial.money(p.price); }).join(' · ') + ')';
+        return FLComercial.generate({ plans: plans, audioContext: ac, video: vid, onProgress: function (m, f) { show(m, f); } });
+      }).then(function (r) {
+        if (COM.url) URL.revokeObjectURL(COM.url);
+        var d = new Date(), z = function (n) { return ('0' + n).slice(-2); }, stamp = d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes());
+        COM = { blob: r.blob, url: URL.createObjectURL(r.blob), name: 'comercial-firelove-' + stamp + '.' + r.ext, type: r.type, ext: r.ext };
+        window.FL_LAST_COMERCIAL = { blob: r.blob, type: r.type, ext: r.ext, mime: r.mime, duration: r.duration, spoken: r.schedule.spoken, plans: r.schedule.plans, subs: r.schedule.subs, width: r.width, height: r.height };
+        var v = $('comVid'); if (v) { v.src = COM.url; v.style.display = ''; $('comActs').style.display = 'flex'; }
+        show('Pronto! ' + Math.round(r.duration) + ' s · ' + r.ext.toUpperCase() + ' · ' + (r.blob.size / 1048576).toFixed(1) + ' MB', 1);
+      }).catch(function (e) { show('Não deu: ' + FL.erro(e), 0); }).then(function () { b.disabled = false; });
+    };
+    function nativo() { aviso('No app do ADM o Android não deixa salvar nem compartilhar vídeo. Toque em 🌐 Abrir no navegador, entre com sua conta e gere o comercial lá: no navegador o vídeo pode ser baixado e enviado no WhatsApp.'); }
+    function baixar() {
+      if (NATIVE) return nativo();
+      var a = document.createElement('a'); a.href = COM.url; a.download = COM.name; document.body.appendChild(a); a.click(); a.remove(); toast('Baixando ' + COM.name);
+    }
+    function arquivo() { try { return new File([COM.blob], COM.name, { type: COM.type }); } catch (e) { return null; } }
+    $('btnComDl').onclick = function () { if (NATIVE) return nativo(); if (COM.blob) baixar(); };
+    $('btnComSh').onclick = function () {
+      if (NATIVE) return nativo(); if (!COM.blob) return;
+      var f = arquivo();
+      if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: 'FireLove' }).catch(function () {});
+      toast('Este navegador não compartilha arquivos: baixando o vídeo.'); baixar();
+    };
+    $('btnComWa').onclick = function () {
+      if (NATIVE) return nativo(); if (!COM.blob) return;
+      var f = arquivo();
+      if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: 'FireLove', text: MSG_DIV }).catch(function () {});
+      baixar(); setTimeout(function () { aviso('O vídeo foi baixado. Agora vamos abrir o WhatsApp com a mensagem: anexe o vídeo baixado (📎 › Galeria/Arquivos).').then(function () { abrirUrl('https://wa.me/?text=' + encodeURIComponent(MSG_DIV)); }); }, 600);
+    };
   }
 
   /* ================= LINKS PARA DIVULGAR ================= */
