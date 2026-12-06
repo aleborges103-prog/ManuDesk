@@ -77,8 +77,36 @@ var Live = (function () {
       pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).then(function () { sinal({ t: 'offer', to: vid2, sdp: pc.localDescription.toJSON() }); });
       contar();
     }
+    /* 1.4: a cada ~20 s confere um quadro da câmera (idade estimada no aparelho). Criança/menor em 2 quadros seguidos = encerra a live. */
+    var vigia = null;
+    function vigiarIdade() {
+      if (vigia || !FL.checarIdade) return;
+      var ocupado = false;
+      function amostra() {
+        if (encerrado || ocupado || !vid.videoWidth) return Promise.resolve(null);
+        ocupado = true;
+        return FL.checarIdade(vid).then(function (r) { ocupado = false; return r; }, function () { ocupado = false; return null; });
+      }
+      function rodada() {
+        amostra().then(function (r) {
+          if (!r || r.status !== 'bloqueio' || encerrado) return;
+          setTimeout(function () {
+            amostra().then(function (r2) {
+              if (!r2 || r2.status !== 'bloqueio' || encerrado) return;
+              if (window.FL_APP_IDADE) FL_APP_IDADE.bloquearMenor('live', r2, true);
+              m.fechar();
+              aviso('A live foi encerrada: detectamos uma criança ou menor de idade na câmera.\n\n' + FL.MSG_MENOR + ' Lives com menores levam ao banimento da conta.', '🚫 Live encerrada');
+            });
+          }, 2000);
+        });
+      }
+      setTimeout(rodada, 3000);
+      vigia = setInterval(rodada, 20000);
+    }
+    L._vigiaIdade = function () { return !!vigia; };
     function encerrar() {
       if (encerrado) return; encerrado = true;
+      if (vigia) { clearInterval(vigia); vigia = null; }
       sinal({ t: 'fim' });
       Object.keys(peers).forEach(fecharPeer);
       FL.pararStream(stream);
@@ -116,7 +144,7 @@ var Live = (function () {
         else if (p.t === 'cor') coracao(m);
       });
       ch.subscribe(function (st) {
-        if (st === 'SUBSCRIBED') { info.textContent = 'Você está AO VIVO. Até ' + maxViewers + ' espectadores (vídeo vai direto do seu aparelho).'; sinal({ t: 'inicio' }); setTimeout(function () { info.textContent = ''; }, 6000); }
+        if (st === 'SUBSCRIBED') { vigiarIdade(); info.textContent = 'Você está AO VIVO. Até ' + maxViewers + ' espectadores (vídeo vai direto do seu aparelho).'; sinal({ t: 'inicio' }); setTimeout(function () { info.textContent = ''; }, 6000); }
         else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') info.textContent = 'Falha na conexão da live (' + st + ').';
       });
       ligarComentarios(sb, m, ch, me, live.id);

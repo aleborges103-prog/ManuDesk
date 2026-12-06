@@ -8,12 +8,13 @@
 
   function termosHTML() {
     return '<div class="termos">' +
-      '<h4>1. Só para maiores de 18 anos</h4><p>O FireLove é um espaço para casais adultos. As duas pessoas do casal precisam ter 18 anos ou mais. Perfis com sinais de menores de idade são excluídos.</p>' +
+      '<h4>1. Só para maiores de 18 anos</h4><p>O FireLove é um espaço para casais adultos. As duas pessoas do casal precisam ter 18 anos ou mais. Perfis com sinais de menores de idade são excluídos. Pelo ECA Digital, conferimos a idade com uma selfie ao vivo no cadastro (contas antigas: no próximo acesso); se houver dúvida, a conta fica pausada até a administração conferir.</p>' +
       '<h4>2. Consentimento e respeito</h4><p>O perfil é do casal: os dois concordam em participar. Respeite os limites dos outros casais. "Não" encerra a conversa. Assédio, ofensa e pressão levam a banimento.</p>' +
       '<h4>3. Fotos, vídeos e lives</h4><p>Proibido nudez ou conteúdo sexual explícito no perfil, nas postagens e nas lives. Use só fotos e vídeos de vocês. Não publique imagens de outras pessoas sem autorização.</p>' +
+      '<p><b>🧒 Proibido imagens de crianças ou menores de 18 anos</b> — em fotos, vídeos, chat e lives, mesmo vestidos, de rosto coberto ou sendo filhos de vocês. O app estima a idade dos rostos no próprio aparelho: fotos com menores são recusadas, fotos com dúvida só aparecem depois de revisadas pela administração, e a live é encerrada. Quem publicar imagens de menores tem a conta banida.</p>' +
       '<h4>4. Proibido números e contatos</h4><p>Não é permitido escrever números (telefone, WhatsApp, valores, códigos) em textos, comentários, bio, conversas, nem em fotos e vídeos — nem por extenso, separados por símbolos ou em emoji. O FireLove bloqueia automaticamente e registra as tentativas.</p>' +
       '<h4>5. Prints e gravações de tela</h4><p>É proibido tirar print ou gravar a tela. No app Android a tela fica preta e a tentativa é registrada; repetir pode levar ao banimento. No iPhone/navegador não é possível bloquear, mas a regra vale igual e vazamentos levam ao banimento.</p>' +
-      '<h4>6. Verificação facial e privacidade (LGPD)</h4><p>No cadastro fazemos uma selfie ao vivo comparada com as fotos do perfil, tudo no seu aparelho. A selfie e os dados do rosto NÃO são enviados nem guardados: guardamos só "verificado sim/não" e a data. Suas fotos ficam privadas e só são vistas por casais aprovados e logados. Conversas só são lidas pelos dois casais da conversa.</p>' +
+      '<h4>6. Verificação facial e privacidade (LGPD)</h4><p>No cadastro fazemos uma selfie ao vivo comparada com as fotos do perfil, tudo no seu aparelho. A selfie e os dados do rosto NÃO são enviados nem guardados: guardamos só "verificado sim/não" e a data. Suas fotos ficam privadas e só são vistas por casais aprovados e logados. Conversas só são lidas pelos dois casais da conversa; a exceção são fotos que a verificação de idade marcar como duvidosas, que a administração vê antes de liberar (junto com a versão original, antes da edição, que é apagada após a revisão).</p>' +
       '<h4>7. Planos</h4><p>Free: postar fotos, comentar, curtir todo mundo e seguir. Premium: tudo do Free + postar vídeos, conversar no privado com qualquer casal, ver quem curtiu e quem segue vocês, transmitir e assistir lives, estrela dourada ★. Pagamento por PIX; o Premium vale pelo período do plano, a contar da confirmação.</p>' +
       '<h4>8. Banimento</h4><p>Contas banidas não podem entrar de novo, e o e-mail banido não pode criar nova conta.</p>' +
       '<h4>9. Excluir a conta</h4><p>A qualquer momento em Perfil → "Excluir minha conta". Perfil, fotos, vídeos, postagens, curtidas e conversas são apagados.</p></div>';
@@ -60,7 +61,10 @@
   /* 1.3 — Confere foto: OCR anti-números. Se achar números, BORRA as áreas (tesseract, no aparelho), mostra o
      resultado e usa a versão borrada; se mesmo borrando ainda der para ler, recusa como antes.
      Resolve o Blob que pode ser enviado, ou null. editar=true oferece "Editar mais" na prévia. */
-  function fotoLimpa(blob, onde, editar) {
+  function fotoLimpa(blob, onde, editar, acc) {
+    return fotoLimpa0(blob, onde, editar, acc).then(function (f) { if (f && acc && !f.flIdade) f.flIdade = acc; return f; });
+  }
+  function fotoLimpa0(blob, onde, editar, acc) {
     carregando(true, 'Verificando a foto (números escritos são borrados)...');
     return FL.borrarNumeros(blob).then(function (r) {
       carregando(false);
@@ -77,7 +81,7 @@
           '<div class="prev-borr"><img id="pbimg" src="' + u + '" alt=""></div>' +
           '<button class="b" id="pbok">Usar esta foto</button>' + (editar ? '<button class="b b2" id="pbed">✏️ Editar mais</button>' : '') +
           '<button class="lnk" id="pbno" style="display:block;margin:4px auto 0">Cancelar</button>',
-          { titulo: 'Foto ajustada', fixo: true, aoFechar: function () { URL.revokeObjectURL(u); res(maisEd ? prepararFoto(r.blob, onde) : escolha); } });
+          { titulo: 'Foto ajustada', fixo: true, aoFechar: function () { URL.revokeObjectURL(u); res(maisEd ? prepararFoto(r.blob, onde, acc) : escolha); } });
         U.$('#pbok', m.el).onclick = function () { escolha = r.blob; m.fechar(); };
         U.$('#pbno', m.el).onclick = function () { m.fechar(); };
         if (editar) U.$('#pbed', m.el).onclick = function () { maisEd = true; m.fechar(); };
@@ -86,10 +90,46 @@
   }
   /* 1.3 — Foto para postar/enviar: editor (pincel, figurinhas, cobrir rosto) -> borra números -> Blob final ou null.
      A foto original nunca sai do aparelho: só o JPEG exportado é enviado. */
-  function prepararFoto(blob, onde) {
+  function prepararFoto(blob, onde, antes) {
     if (!blob) return Promise.resolve(null);
-    var ed = window.Editor ? Editor.abrir(blob) : Promise.resolve(blob);
-    return ed.then(function (b) { return b ? fotoLimpa(b, onde, !!window.Editor) : null; });
+    /* 1.4: a idade é conferida na foto ORIGINAL antes do editor (cobrir o rosto com figurinha não engana) e de novo na final */
+    return verIdade(blob, onde).then(function (r1) {
+      if (!r1) return null;
+      var acc = FL.piorIdade(antes, r1);
+      if (!acc.orig) acc.orig = blob;   /* original (antes do editor): só sobe se a foto for para revisão e tiver sido editada */
+      var ed = window.Editor ? Editor.abrir(blob) : Promise.resolve(blob);
+      return ed.then(function (b) {
+        if (!b) return null;
+        return (b === blob ? Promise.resolve(r1) : verIdade(b, onde)).then(function (r2) {
+          if (!r2) return null;
+          return fotoLimpa(b, onde, !!window.Editor, FL.piorIdade(acc, r2));
+        });
+      });
+    });
+  }
+  /* 1.4 — proibido fotos de crianças/menores: estima a idade dos rostos no aparelho.
+     Resolve o resultado {status:'ok'|'revisao', idade} ou null (recusada e avisada). */
+  function bloquearMenor(onde, r, live) {
+    sb.rpc('fl_log_hit', { p_onde: 'idade-' + onde, p_trecho: '[menor de idade ' + (live ? 'na live' : 'na foto') + ': idade estimada ' + (r && r.idade != null ? Math.round(r.idade) : '?') + ' anos]' }).then(function () {});
+    if (!live) aviso(FL.MSG_MENOR + '\n\nO FireLove é só para adultos: imagens com crianças ou adolescentes são recusadas, e insistir leva ao banimento da conta.', '🚫 Foto recusada');
+  }
+  function verIdade(fonte, onde) {
+    carregando(true, 'Verificando a foto...');
+    return FL.checarIdade(fonte).then(function (r) {
+      carregando(false);
+      if (r.status === 'bloqueio') { bloquearMenor(onde, r); return null; }
+      return r;
+    });
+  }
+  window.FL_APP_IDADE = { bloquearMenor: bloquearMenor };
+  function subirOriginal(ri, final) {
+    if (!ri || !ri.orig || ri.orig === final) return Promise.resolve(null);
+    var p = S.me.id + '/' + FL.nomeArq('jpg');
+    return sb.storage.from('fl-revisao').upload(p, ri.orig, { contentType: ri.orig.type || 'image/jpeg', upsert: false })
+      .then(function (r) { return r.error ? null : p; }, function () { return null; });
+  }
+  function avisoRevisao(oque) {
+    aviso('Não deu para confirmar com certeza que todos na imagem são adultos, então ' + oque + ' foi para a revisão da administração.\n\nAté ser aprovada, só vocês veem (aparece como "Aguardando revisão"). ' + FL.MSG_MENOR, '⏳ Aguardando revisão');
   }
   function ligarForm(el, fotosAtuais) {
     U.$$('.chip', el).forEach(function (b) { b.onclick = function () { b.classList.toggle('on'); }; });
@@ -107,7 +147,12 @@
       if (blobs.length > vagas) toast('Máximo de 6 fotos.');
       blobs = blobs.slice(0, Math.max(0, vagas));
       var p = Promise.resolve();
-      blobs.forEach(function (b) { p = p.then(function () { return fotoLimpa(b, 'perfil').then(function (f) { if (f) st.novas.push({ blob: f, url: URL.createObjectURL(f) }); }); }); });
+      blobs.forEach(function (b) {
+        p = p.then(function () {
+          return verIdade(b, 'perfil').then(function (r) { return r ? fotoLimpa(b, 'perfil', false, r) : null; })
+            .then(function (f) { if (f) st.novas.push({ blob: f, url: URL.createObjectURL(f), idade: f.flIdade }); });
+        });
+      });
       return p.then(desenhar);
     }
     U.$('#f_cam', el).onclick = function () { FL.tirarFoto(false).then(function (b) { if (b) addBlobs([b]); }); };
@@ -134,6 +179,13 @@
   }
   function salvarFotos(dono, st) {
     return Promise.all(st.novas.map(function (n) { return FL.enviarFoto('perfil', dono, n.blob); })).then(function (novos) {
+      /* 1.4: foto com idade duvidosa -> vai para a Revisão do ADM (denúncia automática com a foto) */
+      var revs = [];
+      st.novas.forEach(function (n, i) {
+        if (n.idade && n.idade.status === 'revisao') revs.push({ reporter: dono, target: dono, contexto: 'idade-auto', motivo: 'Pode ser menor de idade', midia: novos[i],
+          detalhe: 'Verificação automática de idade na foto do perfil' + (n.idade.idade != null ? ' (idade estimada: ' + Math.round(n.idade.idade) + ' anos)' : ' (não deu para estimar)') + '.' });
+      });
+      if (revs.length) sb.from('fl_reports').insert(revs).then(function () {});
       return FL.apagarArquivos(st.removidas).then(function () { return st.atuais.concat(novos); });
     });
   }
@@ -143,24 +195,73 @@
     return FL.faceDescritores(blobs).then(function (descs) {
       carregando(false);
       if (!descs.length) { aviso('Não encontramos rosto nas fotos do perfil. Use pelo menos uma foto com o rosto bem visível.', 'Verificação facial'); return { ok: false, semRosto: true }; }
+      var ultIdade = null, ultSelfie = null;
       var tentativa = function (n) {
         return FL.faceSelfie(descs).then(function (r) {
-          if (r.ok) { toast('Rosto verificado ✓'); return { ok: true }; }
+          if (r.idade && r.idade.n) { ultIdade = r.idade; ultSelfie = r.selfie; }
+          if (r.idade && r.idade.status === 'menor') { recusarMenorCadastro(r.idade); return { ok: false, menor: true }; }
+          if (r.ok) { toast('Rosto verificado ✓'); return { ok: true, idade: r.idade, selfie: r.selfie }; }
           if (r.motivo === 'cancelado' || r.motivo === 'camera') return dlg('Verificação não concluída. Vocês podem tentar de novo ou enviar o perfil para análise manual da administração (pode demorar).', 'Tentar de novo', false, 'Análise manual').then(function (de) { return de ? tentativa(n + 1) : { ok: false, manual: true }; });
           var txt = r.motivo === 'diferente' ? 'O rosto da selfie não parece com as fotos do perfil.' : 'Não consegui concluir a verificação.';
-          if (n >= 3) return aviso(txt + ' O perfil vai para análise manual.').then(function () { return { ok: false, manual: true }; });
-          return dlg(txt + ' Tente de novo com boa luz, sem óculos escuros, olhando para a câmera.', 'Tentar de novo', false, 'Análise manual').then(function (de) { return de ? tentativa(n + 1) : { ok: false, manual: true }; });
+          if (n >= 3) return aviso(txt + ' O perfil vai para análise manual.').then(function () { return { ok: false, manual: true, idade: ultIdade, selfie: ultSelfie }; });
+          return dlg(txt + ' Tente de novo com boa luz, sem óculos escuros, olhando para a câmera.', 'Tentar de novo', false, 'Análise manual').then(function (de) { return de ? tentativa(n + 1) : { ok: false, manual: true, idade: ultIdade, selfie: ultSelfie }; });
         });
       };
       return tentativa(1);
     }).catch(function (e) { carregando(false); aviso('A verificação facial não carregou neste aparelho (' + FL.erro(e) + '). O perfil vai para análise manual.'); return { ok: false, manual: true }; });
   }
 
+  /* ================= ECA Digital (1.4): idade pela selfie ao vivo ================= */
+  var LGPD_IDADE = '<p class="mu sm lgpd">🔒 <b>LGPD e ECA Digital (Lei 15.211/2025):</b> para proteger crianças e adolescentes, conferimos a idade pela selfie ao vivo. A análise é feita <b>no seu aparelho</b>; guardamos só o resultado (maior de idade: sim / em revisão / não), a idade estimada e a data. Se houver dúvida, 1 foto da selfie fica guardada de forma privada, só a administração vê, e é apagada logo após a decisão. Base legal: cumprimento de obrigação legal e proteção de menores (LGPD art. 7º, II e art. 11, II, a).</p>';
+  function recusarMenorCadastro(r) {
+    try { sb.rpc('fl_log_hit', { p_onde: 'idade-cadastro', p_trecho: '[selfie de menor: idade estimada ' + (r && r.idade != null ? Math.round(r.idade) : '?') + ']' }).then(function () {}, function () {}); } catch (e) {}
+    aviso('O FireLove é só para maiores de 18 anos. Pela selfie, não foi possível confirmar que vocês são adultos, então o cadastro não pode continuar.\n\n' + FL.MSG_MENOR, '🚫 Cadastro recusado');
+  }
+  /* grava o resultado da idade (e a selfie só se ficou em revisão) */
+  function gravarIdade(r, selfie) {
+    var st = r && r.n ? r.status : 'revisao';
+    var sobe = st === 'revisao' && selfie ? (function () {
+      var p = S.user.id + '/selfie-' + FL.nomeArq('jpg');
+      return sb.storage.from('fl-revisao').upload(p, selfie, { contentType: 'image/jpeg', upsert: false }).then(function (x) { return x.error ? null : p; }, function () { return null; });
+    })() : Promise.resolve(null);
+    return sobe.then(function (p) { return sb.rpc('fl_set_idade_check', { p_status: st, p_idade: r && r.idade != null ? r.idade : null, p_selfie: p }); })
+      .then(function (x) { if (x.error) throw x.error; return st; });
+  }
+  /* conta antiga (ou cadastro sem idade): selfie obrigatória antes de usar o app */
+  function telaIdade() {
+    document.body.classList.remove('comtabs'); window.FL_TELA = 'idade';
+    app('<header><h1>Confirmação de idade</h1></header><main><div class="card" id="idc"><div style="font-size:46px;text-align:center">🪪📸</div>' +
+      '<h3 style="text-align:center">Confirmem que são maiores de 18</h3><p>Pela nova lei de proteção de crianças e adolescentes no ambiente digital (<b>ECA Digital</b>), o FireLove precisa conferir a idade de todos os perfis. É rápido: uma <b>selfie ao vivo</b> com a câmera, olhando para a tela e virando um pouco o rosto.</p>' +
+      LGPD_IDADE + '<button class="b" id="idgo">📸 Fazer a selfie agora</button><button class="b b2" id="idsa">Sair</button><p class="mu sm" id="idmsg"></p></div></main>');
+    U.$('#idsa').onclick = sair;
+    U.$('#idgo').onclick = function () {
+      carregando(true, 'Abrindo a verificação...');
+      FL.faceCarregar().then(function () { carregando(false); return FL.faceSelfie([], { titulo: 'Confirmação de idade' }); }).then(function (r) {
+        if (!r.idade || !r.idade.n) { U.$('#idmsg').textContent = r.motivo === 'camera' ? 'Não consegui abrir a câmera. Permita o uso da câmera e tente de novo.' : 'Não deu para ver o rosto. Tente de novo com boa luz.'; return; }
+        carregando(true, 'Salvando...');
+        return gravarIdade(r.idade, r.selfie).then(function (st) {
+          carregando(false);
+          if (st === 'ok') { toast('Idade confirmada ✓'); return iniciar(); }
+          return carregarMe().then(telaIdadeTravada);
+        });
+      }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+    };
+  }
+  function telaIdadeTravada() {
+    document.body.classList.remove('comtabs'); window.FL_TELA = 'idade-travada';
+    var menor = S.me.idade_status === 'menor';
+    app('<header><h1>FireLove</h1></header><main><div class="card" style="text-align:center"><div style="font-size:46px">' + (menor ? '🚫' : '⏳') + '</div>' +
+      (menor ? '<h3>Conta bloqueada</h3><p>O FireLove é só para maiores de 18 anos. Pela verificação de idade, esta conta não pode ser usada.</p>'
+        : '<h3>Conta em revisão de idade</h3><p>Não deu para confirmar pela selfie que vocês são maiores de 18. A administração vai conferir em breve. Enquanto isso, a conta fica pausada: o perfil não aparece e não dá para postar, conversar ou fazer live.</p>') +
+      LGPD_IDADE + '<button class="b b2" id="itv">↻ Verificar de novo</button><button class="b b2" id="its">Sair</button></div></main>');
+    U.$('#itv').onclick = iniciar; U.$('#its').onclick = sair;
+  }
+
   function telaCadastro() {
     document.body.classList.remove('comtabs'); window.FL_TELA = 'cadastro';
     app('<header><button id="cv">‹ Voltar</button><h1>Criar conta do casal</h1></header><main><div class="card" id="cf">' + formCasal({}, true) +
       '<label style="display:flex;align-items:flex-start;gap:4px;color:var(--tx);margin-top:16px"><input type="checkbox" id="f_18"><span>Somos maiores de 18 anos e concordamos com os <a href="#" id="f_ter">termos</a>.</span></label>' +
-      '<p class="mu sm">Ao continuar, faremos uma <b>selfie ao vivo</b> para conferir que vocês são as pessoas das fotos (nada é guardado).</p>' +
+      '<p class="mu sm">Ao continuar, faremos uma <b>selfie ao vivo</b> para conferir que vocês são as pessoas das fotos e que são <b>maiores de 18</b> (ECA Digital).</p>' + LGPD_IDADE +
       '<button class="b" id="f_ok">Continuar para a verificação facial</button></div></main>');
     var el = U.$('#cf'), st = ligarForm(el, []);
     U.$('#f_ter').onclick = function (e) { e.preventDefault(); verTermos(); };
@@ -179,7 +280,7 @@
         if (r.data === true) throw new Error('FL_EMAIL_BANIDO');
         return verificarRosto(st.novas.map(function (n) { return n.blob; }));
       }).then(function (fc) {
-        if (!fc.ok && !fc.manual) return;
+        if (!fc || fc.menor || (!fc.ok && !fc.manual)) return;
         carregando(true, 'Criando a conta...');
         return sb.auth.signUp({ email: email, password: senha }).then(function (r) {
           if (r.error) throw r.error;
@@ -187,7 +288,8 @@
           var uid = r.data.user.id; d.id = uid;
           return sb.from('fl_profiles').insert(d).then(function (x) { if (x.error) throw x.error; return salvarFotos(uid, st); })
             .then(function (fotos) { return sb.from('fl_profiles').update({ fotos: fotos }).eq('id', uid); })
-            .then(function () { return sb.rpc('fl_set_face_check', { p_ok: !!fc.ok }); });
+            .then(function () { return sb.rpc('fl_set_face_check', { p_ok: !!fc.ok }); })
+            .then(function () { S.user = r.data.user; return fc.idade && fc.idade.n ? gravarIdade(fc.idade, fc.selfie) : null; });   /* sem idade: o app pede a selfie ao entrar */
         }).then(function () { carregando(false); toast('Conta criada!'); iniciar(); });
       }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
     };
@@ -207,10 +309,13 @@
         S.cfg = rs[1].data || {};
         carregando(false);
         if (!S.me) return telaCompletar();
-        if (S.me.status === 'bloqueado') return telaBloqueado();
+        if (S.me.status === 'bloqueado' && S.me.idade_status !== 'menor') return telaBloqueado();
+        if (!S.me.idade_status) return telaIdade();                                    /* ECA Digital: conta ainda sem selfie de idade */
+        if (S.me.idade_status !== 'ok') return telaIdadeTravada();
         ouvirMensagens();
         abrirAba(S.tab || 'feed');
         avisoCapturaWeb();
+        suporteAoAbrir();
       });
     }).catch(function (e) { carregando(false); app('<main><div class="card"><p>' + U.esc(FL.erro(e)) + '</p><button class="b" id="rt">Tentar de novo</button><button class="b b2" id="sa">Sair</button></div></main>'); U.$('#rt').onclick = iniciar; U.$('#sa').onclick = sair; });
   }
@@ -222,7 +327,7 @@
   }
   function telaCompletar() {
     app('<header><h1>Complete o perfil</h1><button id="sa">Sair</button></header><main><div class="card" id="cf"><p class="mu">Falta o perfil do casal para esta conta.</p>' + formCasal({}, false) +
-      '<label style="display:flex;gap:4px;color:var(--tx);margin-top:16px"><input type="checkbox" id="f_18"><span>Somos maiores de 18 anos e concordamos com os <a href="#" id="f_ter">termos</a>.</span></label><button class="b" id="f_ok">Continuar para a verificação facial</button></div></main>');
+      '<label style="display:flex;gap:4px;color:var(--tx);margin-top:16px"><input type="checkbox" id="f_18"><span>Somos maiores de 18 anos e concordamos com os <a href="#" id="f_ter">termos</a>.</span></label>' + LGPD_IDADE + '<button class="b" id="f_ok">Continuar para a verificação facial</button></div></main>');
     var el = U.$('#cf'), st = ligarForm(el, []);
     U.$('#sa').onclick = sair; U.$('#f_ter').onclick = function (e) { e.preventDefault(); verTermos(); };
     U.$('#f_ok').onclick = function () {
@@ -230,11 +335,12 @@
       if (!st.novas.length) return aviso('Adicionem pelo menos uma foto do casal com o rosto visível.');
       if (!U.$('#f_18').checked) return aviso('Confirmem que são maiores de 18 anos e concordam com os termos.');
       verificarRosto(st.novas.map(function (n) { return n.blob; })).then(function (fc) {
-        if (!fc.ok && !fc.manual) return;
+        if (!fc || fc.menor || (!fc.ok && !fc.manual)) return;
         d.id = S.user.id; carregando(true, 'Salvando...');
         return sb.from('fl_profiles').insert(d).then(function (x) { if (x.error) throw x.error; return salvarFotos(d.id, st); })
           .then(function (f) { return sb.from('fl_profiles').update({ fotos: f }).eq('id', d.id); })
           .then(function () { return sb.rpc('fl_set_face_check', { p_ok: !!fc.ok }); })
+          .then(function () { return fc.idade && fc.idade.n ? gravarIdade(fc.idade, fc.selfie) : null; })
           .then(function () { carregando(false); iniciar(); });
       }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
     };
@@ -309,7 +415,7 @@
   function avatar(c, cls) { return c && c.fotos && c.fotos[0] ? '<img class="' + (cls || 'av') + '" data-foto="' + U.esc(c.fotos[0]) + '">' : '<div class="' + (cls || 'av') + ' semfoto"></div>'; }
 
   /* ================= FEED ================= */
-  var SEL_POST = 'id,user_id,texto,midia,tipo,visibilidade,created_at,autor:fl_profiles!fl_posts_user_id_fkey(id,apelido,fotos,premium_until,status),fl_comments(count),fl_post_likes(count)';
+  var SEL_POST = 'id,user_id,texto,midia,tipo,visibilidade,revisao,created_at,autor:fl_profiles!fl_posts_user_id_fkey(id,apelido,fotos,premium_until,status),fl_comments(count),fl_post_likes(count)';
   function abaFeed() {
     var mn = casca('FireLove', '<div class="card compor" id="cmp">' + avatar(S.me) + '<div class="falso">No que vocês estão pensando?</div><button class="s" id="cfo">📷</button></div><div id="fd"><div class="vazio"><span class="spin"></span></div></div>');
     U.$('#cmp').onclick = function () { novaPostagem(); };
@@ -336,9 +442,11 @@
   }
   function postCard(p, euCurti) {
     var a = p.autor, nc = (p.fl_comments[0] || {}).count || 0, nl = (p.fl_post_likes[0] || {}).count || 0;
-    var midia = !p.midia ? '' : p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>' : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">';
+    var rev = p.revisao === 'pendente' ? '<div class="rev-tag">⏳ <b>Aguardando revisão</b> — só vocês veem esta postagem até a administração aprovar.</div>'
+      : p.revisao === 'rejeitada' ? '<div class="rev-tag e">🚫 <b>Não aprovada</b> — a administração recusou esta imagem (fotos de crianças ou menores de idade são proibidas). Só vocês veem este aviso.</div>' : '';
+    var midia = !p.midia || p.revisao === 'rejeitada' ? '' : p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>' : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">';
     return '<div class="card post" data-p="' + p.id + '"><div class="ph" data-autor="' + a.id + '">' + avatar(a) + '<div class="t"><b>' + U.esc(a.apelido) + FL.estrela(a) + '</b><span class="mu sm">' + U.quando(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? (p.user_id === S.me.id ? '👥 Só quem eu sigo' : '👥 Restrito') : '🌎 Todos') + '</span></div>' +
-      '<button class="s menu" data-menu="' + p.id + '">⋯</button></div>' + (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') + midia +
+      '<button class="s menu" data-menu="' + p.id + '">⋯</button></div>' + rev + (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') + midia +
       '<div class="pacoes"><button data-like="' + p.id + '" class="' + (euCurti ? 'on' : '') + '">' + (euCurti ? '❤️' : '🤍') + ' <span>' + nl + '</span></button><button data-com="' + p.id + '">💬 <span>' + nc + '</span> comentário' + (nc === 1 ? '' : 's') + '</button></div><div class="coms" id="cm_' + p.id + '"></div></div>';
   }
   function ligarPosts(el, ps, curti, recarregar) {
@@ -358,7 +466,7 @@
       b.onclick = function (ev) {
         ev.stopPropagation();
         var p = por(b.dataset.menu), meu = p.user_id === S.me.id;
-        var m = modal(meu ? '<button class="b b3" id="pm1">🗑️ Apagar postagem</button>' : '<button class="b b2" id="pm2">👤 Ver perfil</button><button class="b b3" id="pm3">⚠️ Denunciar postagem</button>', { titulo: 'Postagem' });
+        var m = modal(meu ? '<button class="b b3" id="pm1">🗑️ Apagar postagem</button>' : '<button class="b b2" id="pm2">👤 Ver perfil</button><button class="b b3" id="pm4">🧒 Denunciar: menor de idade</button><button class="b b3" id="pm3">⚠️ Denunciar postagem</button>', { titulo: 'Postagem' });
         if (meu) U.$('#pm1', m.el).onclick = function () {
           m.fechar(); dlg('Apagar esta postagem?', 'Apagar', true).then(function (ok) {
             if (!ok) return;
@@ -368,6 +476,7 @@
         else {
           U.$('#pm2', m.el).onclick = function () { m.fechar(); irPara(function () { verCasal(p.user_id); }); };
           U.$('#pm3', m.el).onclick = function () { m.fechar(); denunciar(p.autor, 'post', p.id); };
+          U.$('#pm4', m.el).onclick = function () { m.fechar(); denunciar(p.autor, 'post', p.id, FL.MOTIVO_MENOR); };
         }
       };
     });
@@ -401,7 +510,7 @@
     var m = modal('<textarea id="nt" maxlength="2000" placeholder="O que vocês querem contar? (sem números ou contatos)"></textarea><div id="nf" style="margin-top:8px"></div>' +
       '<div class="row" style="margin-top:8px"><button class="s" id="n1">📷 Câmera</button><button class="s" id="n2">🖼️ Foto</button><button class="s" id="n3">🎬 Vídeo' + (prem ? '' : ' 🔒') + '</button></div>' +
       '<label>Quem pode ver</label><div class="seg"><button class="on" data-vis="todos">🌎 Todos</button><button data-vis="seguidos">👥 Só quem eu sigo</button></div>' +
-      '<p class="mu sm">Sem nudez. Ao escolher a foto, dá para pintar, pôr figurinhas e cobrir rostos. Números escritos nas fotos são borrados automaticamente; vídeos com números são recusados.</p><button class="b" id="np">Publicar</button>', { titulo: 'Nova postagem' });
+      '<p class="mu sm">Sem nudez e <b>sem crianças ou menores de idade</b> na imagem. Ao escolher a foto, dá para pintar, pôr figurinhas e cobrir rostos. Números escritos nas fotos são borrados automaticamente; vídeos com números são recusados.</p><button class="b" id="np">Publicar</button>', { titulo: 'Nova postagem' });
     var vis = 'todos';
     U.$$('[data-vis]', m.el).forEach(function (b) { b.onclick = function () { vis = b.dataset.vis; U.$$('[data-vis]', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
     var mostra = function () {
@@ -409,7 +518,7 @@
       if (!midia) { nf.innerHTML = ''; return; }
       nf.innerHTML = '<div class="miniat"><div class="m">' + (midia.tipo === 'video' ? '<video src="' + midia.url + '" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>' : '<img src="' + midia.url + '">' + (window.Editor ? '<button class="ed-edit" id="ned" aria-label="Editar">✏️</button>' : '')) + '<button id="nx">✕</button></div></div>';
       U.$('#nx', m.el).onclick = function () { midia = null; mostra(); };
-      if (U.$('#ned', m.el)) U.$('#ned', m.el).onclick = function () { var atual = midia; prepararFoto(atual.blob, 'post').then(function (f) { if (f && midia === atual) { midia = { tipo: 'foto', blob: f, url: URL.createObjectURL(f) }; mostra(); } }); };
+      if (U.$('#ned', m.el)) U.$('#ned', m.el).onclick = function () { var atual = midia; prepararFoto(atual.blob, 'post', atual.blob.flIdade).then(function (f) { if (f && midia === atual) { midia = { tipo: 'foto', blob: f, url: URL.createObjectURL(f) }; mostra(); } }); };
     };
     var setFoto = function (b) { if (!b) return; prepararFoto(b, 'post').then(function (f) { if (f) { midia = { tipo: 'foto', blob: f, url: URL.createObjectURL(f) }; mostra(); } }); };
     U.$('#n1', m.el).onclick = function () { FL.tirarFoto(false).then(setFoto); };
@@ -427,9 +536,14 @@
           return FL.videoTemNumero(info).then(function (tem) {
             carregando(false);
             if (tem) { sb.rpc('fl_log_hit', { p_onde: 'video-post', p_trecho: '[vídeo com números]' }).then(function () {}); return aviso('Encontramos números escritos neste vídeo. Vídeos com números/contatos não são permitidos.', '🚫 Vídeo recusado'); }
-            var ext = (f.name.match(/\.(mp4|mov|m4v|webm)$/i) || [0, 'mp4'])[1].toLowerCase(); if (ext === 'm4v') ext = 'mp4';
-            var tipo = ext === 'mov' ? 'video/quicktime' : ext === 'webm' ? 'video/webm' : 'video/mp4';
-            midia = { tipo: 'video', blob: f, url: info.url, ext: ext, ctype: tipo }; mostra();
+            carregando(true, 'Verificando o vídeo (crianças/menores são proibidos)...');
+            return FL.videoIdade(info).then(function (ri) {
+              carregando(false);
+              if (ri.status === 'bloqueio') { bloquearMenor('video-post', ri); return; }
+              var ext = (f.name.match(/\.(mp4|mov|m4v|webm)$/i) || [0, 'mp4'])[1].toLowerCase(); if (ext === 'm4v') ext = 'mp4';
+              var tipo = ext === 'mov' ? 'video/quicktime' : ext === 'webm' ? 'video/webm' : 'video/mp4';
+              midia = { tipo: 'video', blob: f, url: info.url, ext: ext, ctype: tipo, idade: ri }; mostra();
+            });
           });
         });
       }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
@@ -437,10 +551,15 @@
     U.$('#np', m.el).onclick = function () {
       var t = U.$('#nt', m.el).value.trim(); if (!t && !midia) return toast('Escreva algo ou escolha uma foto.');
       if (t && !FL.textoOk(t, 'post')) return;
+      var ri = midia ? (midia.idade || midia.blob.flIdade || { status: 'revisao', idade: null }) : null, pend = !!ri && ri.status !== 'ok';
       carregando(true, midia && midia.tipo === 'video' ? 'Enviando o vídeo...' : 'Publicando...');
-      (midia ? FL.enviar('posts', S.me.id, midia.blob, midia.ext || 'jpg', midia.ctype || 'image/jpeg') : Promise.resolve(null)).then(function (p) {
-        return sb.from('fl_posts').insert({ user_id: S.me.id, texto: t || null, midia: p, tipo: midia ? midia.tipo : null, visibilidade: vis }).then(function (r) { if (r.error) { if (p) FL.apagarArquivos([p]); throw r.error; } });
-      }).then(function () { carregando(false); m.fechar(); toast('Publicado! 🔥'); S.pilha = []; abrirAba('feed'); }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+      var orig = null;
+      (pend && midia.tipo === 'foto' ? subirOriginal(ri, midia.blob) : Promise.resolve(null)).then(function (o) {
+        orig = o;
+        return midia ? FL.enviar('posts', S.me.id, midia.blob, midia.ext || 'jpg', midia.ctype || 'image/jpeg') : null;
+      }).then(function (p) {
+        return sb.from('fl_posts').insert({ user_id: S.me.id, texto: t || null, midia: p, tipo: midia ? midia.tipo : null, visibilidade: vis, revisao: pend ? 'pendente' : 'ok', idade_est: ri && ri.idade != null ? ri.idade : null, revisao_orig: orig }).then(function (r) { if (r.error) { if (p) FL.apagarArquivos([p]); throw r.error; } });
+      }).then(function () { carregando(false); m.fechar(); if (pend) avisoRevisao('a postagem'); else toast('Publicado! 🔥'); S.pilha = []; abrirAba('feed'); }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
     };
   }
 
@@ -488,7 +607,7 @@
         (c.desejos.length ? '<label>Desejos</label><div class="wrap">' + c.desejos.map(function (d) { return '<span class="tag">' + U.esc(d) + '</span>'; }).join('') + '</div>' : '') +
         (c.desejos_txt ? '<p class="mu" style="white-space:pre-wrap">' + U.esc(c.desejos_txt) + '</p>' : '') +
         (c.procurando.length ? '<label>Procuram</label><div class="wrap">' + c.procurando.map(function (d) { return '<span class="tag g">' + U.esc(d) + '</span>'; }).join('') + '</div>' : '') +
-        '<div class="row" style="margin-top:14px"><button class="s" id="bb">🚫 Bloquear</button><button class="s r" id="bd">⚠️ Denunciar</button></div></div>' +
+        '<div class="wrap" style="margin-top:14px"><button class="s" id="bb">🚫 Bloquear</button><button class="s r" id="bd">⚠️ Denunciar</button><button class="s r" id="bdm">🧒 Menor de idade</button></div></div>' +
         '<h3 class="sec">Postagens</h3><div id="pc"><span class="spin"></span></div>';
       FL.preencher(mn);
       carregarFeed(U.$('#pc'), id, 30);
@@ -510,6 +629,7 @@
       U.$('#bm').onclick = function () { if (!prem) return travado('chamar'); irPara(function () { abrirChat(id); }); };
       U.$('#bb').onclick = function () { bloquear(c); };
       U.$('#bd').onclick = function () { denunciar(c, 'perfil', null); };
+      U.$('#bdm').onclick = function () { denunciar(c, 'perfil', null, FL.MOTIVO_MENOR); };
     }).catch(function (e) { mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
   }
   function bloquear(c) {
@@ -521,8 +641,8 @@
       });
     });
   }
-  function denunciar(c, contexto, ref) {
-    var m = modal('<p class="mu">Denunciar <b>' + U.esc(c.apelido) + '</b>. A administração vai analisar.</p><label>Motivo</label><select id="dm">' + FL.MOTIVOS.map(function (x) { return '<option>' + U.esc(x) + '</option>'; }).join('') + '</select><label>Detalhes (opcional)</label><textarea id="dd" maxlength="1000"></textarea>' +
+  function denunciar(c, contexto, ref, motivo) {
+    var m = modal('<p class="mu">Denunciar <b>' + U.esc(c.apelido) + '</b>. A administração vai analisar.</p>' + (motivo === FL.MOTIVO_MENOR ? '<p class="rev-tag e" style="margin:0 0 8px">🧒 Imagens de crianças ou menores de 18 anos são proibidas. A denúncia vai com prioridade para a administração.</p>' : '') + '<label>Motivo</label><select id="dm">' + FL.MOTIVOS.map(function (x) { return '<option' + (x === motivo ? ' selected' : '') + '>' + U.esc(x) + '</option>'; }).join('') + '</select><label>Detalhes (opcional)</label><textarea id="dd" maxlength="1000"></textarea>' +
       '<label style="display:flex;gap:4px;color:var(--tx)"><input type="checkbox" id="dbq"' + (contexto === 'post' ? '' : ' checked') + '><span>Bloquear este casal também</span></label><button class="b b3" id="denv">Enviar denúncia</button>', { titulo: 'Denunciar' });
     U.$('#denv', m.el).onclick = function () {
       var bq = U.$('#dbq', m.el).checked;
@@ -571,7 +691,67 @@
     var t = U.$('[data-aba="conversas"]'); if (!t) return; var b = U.$('.bd', t);
     if (S.naoLidas) { if (!b) { b = document.createElement('span'); b.className = 'bd'; t.appendChild(b); } b.textContent = S.naoLidas; } else if (b) b.parentNode.removeChild(b);
   }
-  function contarNaoLidas() { if (!S.me) return; sb.rpc('fl_unread_count').then(function (r) { S.naoLidas = r.data || 0; badge(); }); }
+  function contarNaoLidas() {
+    if (!S.me) return;
+    Promise.all([sb.rpc('fl_unread_count'), contarSuporte()]).then(function (rs) { S.naoLidas = (rs[0].data || 0) + (S.supNaoLidas || 0); badge(); });
+  }
+  /* ================= FIRELOVE SUPORTE (1.4): mensagens oficiais do ADM =================
+     Só o ADM escreve como Suporte (banco: RLS + gatilho). Aparece fixo no topo de Conversas (Free e Premium) e em Perfil.
+     Mensagem nova abre um aviso ao abrir o app até tocarem "Li e entendi". */
+  var SELO = '<span class="selo-of">✔ OFICIAL</span>';
+  function contarSuporte() {
+    return sb.from('fl_support_msgs').select('id', { count: 'exact', head: true }).eq('user_id', S.me.id).eq('de_adm', true).is('lida_em', null)
+      .then(function (r) { S.supNaoLidas = r.count || 0; return S.supNaoLidas; }, function () { return 0; });
+  }
+  function cardSuporte() {
+    return '<div class="card conv sup-card" id="supc"><div class="av sup-av">🔥</div><div class="t"><b>FireLove Suporte ' + SELO + '</b><span>Mensagens oficiais da administração</span></div>' +
+      (S.supNaoLidas ? '<span class="nlida">' + S.supNaoLidas + '</span>' : '') + '</div>';
+  }
+  function ligarCardSuporte(el) { var c = U.$('#supc', el); if (c) c.onclick = function () { irPara(abrirSuporte); }; }
+  function marcarLidas(ids) {
+    if (!ids.length) return Promise.resolve();
+    return sb.rpc('fl_suporte_li', { p_ids: ids }).then(function () { return contarNaoLidas(); });
+  }
+  function suporteAoAbrir() {
+    sb.from('fl_support_msgs').select('id,texto,created_at').eq('user_id', S.me.id).eq('de_adm', true).is('lida_em', null).order('created_at').limit(10).then(function (r) {
+      var l = r.data || []; if (!l.length) return;
+      var m = modal('<div class="sup-pop"><div class="sup-h"><span class="sup-av">🔥</span><b>FireLove Suporte</b> ' + SELO + '</div>' +
+        l.map(function (x) { return '<div class="sup-msg"><p>' + U.esc(x.texto) + '</p><span class="mu sm">' + U.dataHora(x.created_at) + '</span></div>'; }).join('') +
+        '<button class="b" id="supli">✓ Li e entendi</button><button class="lnk" id="supre" style="display:block;margin:6px auto 0">Responder ao Suporte</button></div>', { fixo: true });
+      U.$('#supli', m.el).onclick = function () { marcarLidas(l.map(function (x) { return x.id; })).then(function () { m.fechar(); toast('Obrigado! Confirmação registrada.'); }); };
+      U.$('#supre', m.el).onclick = function () { marcarLidas(l.map(function (x) { return x.id; })).then(function () { m.fechar(); irPara(abrirSuporte); }); };
+    });
+  }
+  function abrirSuporte() {
+    pararChat();
+    var mn = casca('FireLove Suporte', '<div class="vazio"><span class="spin"></span></div>', { voltar: true, semAbas: true, semAviso: true, semLive: true });
+    var bar = document.createElement('div'); bar.className = 'envio';
+    bar.innerHTML = '<textarea id="st" placeholder="Responder ao Suporte (sem números)" maxlength="2000"></textarea><button id="se">➤</button>';
+    document.body.appendChild(bar);
+    function carregar() {
+      sb.from('fl_support_msgs').select('*').eq('user_id', S.me.id).order('created_at').limit(300).then(function (r) {
+        if (!U.$('#ch') && !mn.isConnected) return;
+        var l = r.data || [];
+        mn.innerHTML = '<div class="card sup-info">' + SELO + ' <span class="sm">Este é o único canal oficial da administração do FireLove. Nenhum casal consegue escrever aqui como Suporte.</span></div><div class="chat" id="ch">' +
+          (l.length ? l.map(function (x) {
+            return '<div class="bal' + (x.de_adm ? ' sup' : ' eu') + '">' + (x.de_adm ? '<b class="sup-de">🔥 FireLove Suporte ' + SELO + '</b>' : '') + U.esc(x.texto) + '<small>' + U.dataHora(x.created_at) + (x.de_adm && x.lida_em ? ' · ✓ lida' : '') + '</small></div>';
+          }).join('') : '<div class="vazio">Nenhuma mensagem do Suporte ainda.<br><span class="sm">Se precisarem, escrevam aqui.</span></div>') + '</div>';
+        window.scrollTo(0, document.body.scrollHeight);
+        marcarLidas(l.filter(function (x) { return x.de_adm && !x.lida_em; }).map(function (x) { return x.id; }));
+      });
+    }
+    U.$('#se').onclick = function () {
+      var t = U.$('#st').value.trim(); if (!t) return;
+      if (!FL.textoOk(t, 'suporte')) return;
+      U.$('#se').disabled = true;
+      sb.from('fl_support_msgs').insert({ user_id: S.me.id, de_adm: false, texto: t }).then(function (r) {
+        U.$('#se').disabled = false;
+        if (r.error) return aviso(FL.erro(r.error));
+        U.$('#st').value = ''; toast('Enviado ao Suporte.'); carregar();
+      });
+    };
+    carregar();
+  }
   function ouvirMensagens() {
     contarNaoLidas();
     if (S.canal) return;
@@ -589,10 +769,10 @@
   }
   function abaConversas() {
     if (!FL.isPremium(S.me)) {
-      var mn0 = casca('Conversas', '<div class="card" style="text-align:center"><div style="font-size:46px">💬🔒</div><h3>Conversas são exclusivas do Premium</h3>' +
+      var mn0 = casca('Conversas', cardSuporte() + '<div class="card" style="text-align:center"><div style="font-size:46px">💬🔒</div><h3>Conversas são exclusivas do Premium</h3>' +
         (S.naoLidas ? '<p><b>Vocês têm ' + S.naoLidas + ' mensage' + (S.naoLidas === 1 ? 'm' : 'ns') + ' esperando.</b></p>' : '') +
         '<p class="mu">Na conta Free vocês postam fotos, comentam, curtem e seguem. Para chamar e responder casais no privado, assinem o Premium.</p><button class="b bo" id="vp">👑 Ver planos Premium</button></div>');
-      U.$('#vp', mn0).onclick = function () { travado('responder'); };
+      U.$('#vp', mn0).onclick = function () { travado('responder'); }; ligarCardSuporte(mn0);
       return;
     }
     var mn = casca('Conversas', '<div class="vazio"><span class="spin"></span></div>');
@@ -603,12 +783,12 @@
       return (ordem.length ? sb.from('fl_profiles').select('id,apelido,fotos,premium_until,status').in('id', ordem) : Promise.resolve({ data: [] })).then(function (rc) {
         var mp = {}; (rc.data || []).forEach(function (c) { mp[c.id] = c; });
         var vis = ordem.filter(function (o) { return mp[o]; });
-        mn.innerHTML = vis.length ? '<div class="card">' + vis.map(function (o) {
+        mn.innerHTML = cardSuporte() + (vis.length ? '<div class="card">' + vis.map(function (o) {
           var c = mp[o], u = por[o].ult;
           return '<div class="conv" data-id="' + o + '">' + avatar(c) + '<div class="t"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b><span>' + (u.from_id === S.me.id ? 'Vocês: ' : '') + (u.texto ? U.esc(u.texto) : '📷 Foto') + '</span></div><div style="text-align:right"><span class="mu sm">' + U.quando(u.created_at) + '</span>' + (por[o].n ? '<br><span class="nlida">' + por[o].n + '</span>' : '') + '</div></div>';
-        }).join('') + '</div>' : '<div class="vazio">Nenhuma conversa ainda.<br>Abra o perfil de um casal e toque em 💬 Chamar.</div>';
-        FL.preencher(mn);
-        U.$$('.conv', mn).forEach(function (d) { d.onclick = function () { irPara(function () { abrirChat(d.dataset.id); }); }; });
+        }).join('') + '</div>' : '<div class="vazio">Nenhuma conversa ainda.<br>Abra o perfil de um casal e toque em 💬 Chamar.</div>');
+        FL.preencher(mn); ligarCardSuporte(mn);
+        U.$$('.conv[data-id]', mn).forEach(function (d) { d.onclick = function () { irPara(function () { abrirChat(d.dataset.id); }); }; });
       });
     }).catch(function (e) { mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
   }
@@ -641,7 +821,10 @@
           if (!b) return;
           prepararFoto(b, 'chat').then(function (f) {
             if (!f) return; carregando(true, 'Enviando foto...');
-            return FL.enviarFoto('chat', S.me.id, f).then(function (p) { carregando(false); enviar('', p); });
+            var ri = f.flIdade || { status: 'revisao', idade: null };
+            return (ri.status !== 'ok' ? subirOriginal(ri, f) : Promise.resolve(null)).then(function (orig) {
+              return FL.enviarFoto('chat', S.me.id, f).then(function (p) { carregando(false); enviar('', p, ri, orig); });
+            });
           }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
         };
         U.$('#x1', m.el).onclick = function () { m.fechar(); FL.tirarFoto(false).then(go); };
@@ -651,11 +834,12 @@
       S.poll = setInterval(carregarChat, 8000);
     });
   }
-  function enviar(txt, foto) {
+  function enviar(txt, foto, idade, orig) {
     if (!txt && !foto) return;
-    var id = S.chatCom;
-    sb.from('fl_messages').insert({ from_id: S.me.id, to_id: id, texto: txt || null, foto: foto || null }).then(function (r) {
+    var id = S.chatCom, pend = !!foto && (!idade || idade.status !== 'ok');
+    sb.from('fl_messages').insert({ from_id: S.me.id, to_id: id, texto: txt || null, foto: foto || null, revisao: pend ? 'pendente' : 'ok', idade_est: idade && idade.idade != null ? idade.idade : null, revisao_orig: orig || null }).then(function (r) {
       if (r.error) { if (foto) FL.apagarArquivos([foto]); throw r.error; }
+      if (pend) avisoRevisao('a foto');
       if (U.$('#ct')) U.$('#ct').value = '';
       carregarChat();
     }).catch(function (e) { aviso(FL.erro(e)); });
@@ -665,11 +849,13 @@
     var id = S.chatCom; if (!id || !U.$('#ch')) return;
     sb.from('fl_messages').select('*').or('and(from_id.eq.' + S.me.id + ',to_id.eq.' + id + '),and(from_id.eq.' + id + ',to_id.eq.' + S.me.id + ')').order('created_at', { ascending: true }).limit(300).then(function (r) {
       if (r.error || !U.$('#ch') || S.chatCom !== id) return;
-      var l = r.data || [], chave = id + ':' + l.length + ':' + (l.length ? l[l.length - 1].id : '');
+      var l = r.data || [], chave = id + ':' + l.length + ':' + (l.length ? l[l.length - 1].id : '') + ':' + l.map(function (m) { return m.revisao === 'ok' ? '' : m.revisao[0]; }).join('');
       if (chave !== ultimoChat) {
         ultimoChat = chave;
         U.$('#ch').innerHTML = l.length ? l.map(function (m) {
-          return '<div class="bal' + (m.from_id === S.me.id ? ' eu' : '') + '">' + (m.foto ? '<img data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '">' : '') + (m.texto ? U.esc(m.texto) : '') + '<small>' + U.dataHora(m.created_at) + '</small></div>';
+          var fot = !m.foto ? '' : m.revisao === 'rejeitada' ? '<span class="rev-tag e">🚫 Foto recusada pela administração (menores de idade são proibidos)</span>'
+            : '<img data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '">' + (m.revisao === 'pendente' ? '<span class="rev-tag">⏳ Aguardando revisão — o outro casal só vê depois de aprovada</span>' : '');
+          return '<div class="bal' + (m.from_id === S.me.id ? ' eu' : '') + '">' + fot + (m.texto ? U.esc(m.texto) : '') + '<small>' + U.dataHora(m.created_at) + '</small></div>';
         }).join('') : '<div class="vazio">Digam oi! 👋<br><span class="sm">Sejam gentis e respeitem os limites do outro casal. Números e contatos são bloqueados.</span></div>';
         FL.preencher(U.$('#ch')).then(function () { window.scrollTo(0, document.body.scrollHeight); });
         window.scrollTo(0, document.body.scrollHeight);
@@ -722,11 +908,11 @@
       '<div class="card"><h3>Ajustes</h3>' +
       '<button class="b bo" id="a1">👑 ' + (prem ? 'Renovar Premium' : 'Planos Premium') + '</button>' +
       (c.face_ok ? '' : '<button class="b b2" id="a7">🙂 Fazer verificação facial</button>') +
-      '<button class="b b2" id="a2">🧾 Meus pagamentos</button><button class="b b2" id="a3">🚫 Casais bloqueados</button><button class="b b2" id="a4">📄 Termos de uso e privacidade</button>' +
+      '<button class="b b2" id="a2">🧾 Meus pagamentos</button><button class="b b2" id="a3">🚫 Casais bloqueados</button><button class="b b2" id="a4">📄 Termos de uso e privacidade</button><button class="b b2" id="a8">🔥 FireLove Suporte' + (S.supNaoLidas ? ' <span class="nlida">' + S.supNaoLidas + '</span>' : '') + '</button>' +
       '<button class="b b2" id="a5">Sair</button><button class="b b3" id="a6">Excluir minha conta</button><p class="mu sm" style="text-align:center">' + U.esc(S.user.email) + '</p>' +
       '<p class="mu sm" style="text-align:center">' + FL.avisoCapturaTxt + '</p></div>');
     FL.preencher(mn);
-    sb.rpc('fl_follow_info', { p_user: c.id }).then(function (r) { var fi = r.data || {}; U.$('#fi').innerHTML = '<b>' + (fi.seguidores || 0) + '</b> seguidores · <b>' + (fi.seguindo || 0) + '</b> seguindo'; });
+    sb.rpc('fl_follow_info', { p_user: c.id }).then(function (r) { var fi = r.data || {}, e = U.$('#fi'); if (e) e.innerHTML = '<b>' + (fi.seguidores || 0) + '</b> seguidores · <b>' + (fi.seguindo || 0) + '</b> seguindo'; });
     carregarFeed(U.$('#mp'), c.id, 30);
     U.$('#pe').onclick = function () { irPara(editarPerfil); };
     U.$('#pn').onclick = novaPostagem;
@@ -737,6 +923,7 @@
     U.$('#a2').onclick = function () { irPara(meusPagamentos); };
     U.$('#a3').onclick = function () { irPara(bloqueados); };
     U.$('#a4').onclick = verTermos;
+    U.$('#a8').onclick = function () { irPara(abrirSuporte); };
     U.$('#a5').onclick = function () { dlg('Sair da conta?', 'Sair').then(function (ok) { if (ok) sair(); }); };
     U.$('#a6').onclick = excluirConta;
   }

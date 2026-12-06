@@ -93,7 +93,10 @@ var FL = (function () {
       return D.sb.storage.from(FL_CFG.bucket).list(pa + '/' + dono, { limit: 1000 }).then(function (r) {
         return D.apagarArquivos((r.data || []).map(function (f) { return pa + '/' + dono + '/' + f.name; }));
       }).catch(function () {});
-    }).concat([D.sb.storage.from('fl-comprovantes').list(dono, { limit: 1000 }).then(function (r) {   /* 1.2: comprovantes de PIX */
+    }).concat([D.sb.storage.from('fl-revisao').list(dono, { limit: 1000 }).then(function (r) {   /* 1.4: originais em revisão de idade */
+      var l = (r.data || []).map(function (f) { return dono + '/' + f.name; });
+      return l.length ? D.sb.storage.from('fl-revisao').remove(l) : null;
+    }).catch(function () {}), D.sb.storage.from('fl-comprovantes').list(dono, { limit: 1000 }).then(function (r) {   /* 1.2: comprovantes de PIX */
       var l = (r.data || []).map(function (f) { return dono + '/' + f.name; });
       return l.length ? D.sb.storage.from('fl-comprovantes').remove(l) : null;
     }).catch(function () {})]));
@@ -321,6 +324,91 @@ var FL = (function () {
     }).then(function (r) { return r.map(function (d) { var b = d.box || d.detection.box; return { x: b.x, y: b.y, width: b.width, height: b.height }; }); });
   };
 
+  /* ---------- 1.4: proibido fotos de crianças/menores ----------
+     Estima a idade de cada rosto no aparelho (face-api ageGenderNet + landmarks tiny; nada sai do aparelho).
+     Roda na foto e na foto espelhada e fica com a MENOR idade de cada rosto (mais conservador).
+     Resultado: { status: 'ok' | 'revisao' | 'bloqueio', idade: menor idade estimada (ou null), rostos: n, motivo } */
+  D.IDADE = { bloqueia: 16, revisa: 22, minRosto: 40 };
+  D.MSG_MENOR = 'Não é permitido postar fotos de crianças ou menores de idade.';
+  var idOk = null;
+  D.idadeCarregar = function () {
+    if (idOk) return idOk;
+    idOk = (window.faceapi ? Promise.resolve() : script('vendor/face/face-api.js')).then(function () {
+      var base = abs('vendor/face/model'), n = faceapi.nets, l = [];
+      if (!n.tinyFaceDetector.isLoaded) l.push(n.tinyFaceDetector.loadFromUri(base));
+      if (!n.faceLandmark68TinyNet.isLoaded) l.push(n.faceLandmark68TinyNet.loadFromUri(base));
+      if (!n.ageGenderNet.isLoaded) l.push(n.ageGenderNet.loadFromUri(base));
+      return Promise.all(l);
+    }).catch(function (e) { idOk = null; throw e; });
+    return idOk;
+  };
+  function paraCanvas(fonte) {
+    if (fonte instanceof Blob) {
+      var u = URL.createObjectURL(fonte);
+      return carregarImg(u).then(function (img) { URL.revokeObjectURL(u); return paraCanvas(img); }, function (e) { URL.revokeObjectURL(u); throw e; });
+    }
+    var w = fonte.naturalWidth || fonte.videoWidth || fonte.width, h = fonte.naturalHeight || fonte.videoHeight || fonte.height;
+    var k = Math.min(1, 1024 / Math.max(w, h));
+    var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    c.getContext('2d').drawImage(fonte, 0, 0, c.width, c.height);
+    return Promise.resolve(c);
+  }
+  function idadesEm(c, tam) {
+    var i = 0, usado = null;
+    function tenta() {
+      if (i >= tam.length) return Promise.resolve([]);
+      usado = tam[i++];
+      return faceapi.detectAllFaces(c, OPC(usado)).withFaceLandmarks(true).withAgeAndGender().then(function (r) { return r.length ? r : tenta(); });
+    }
+    return tenta().then(function (r) {
+      var l = r.map(function (x) { var b = x.detection.box; return { x: b.x, y: b.y, w: b.width, h: b.height, s: x.detection.score, idade: x.age }; });
+      l.tam = usado; return l;
+    });
+  }
+  function iou(a, b) {
+    var x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y), x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
+    var i = Math.max(0, x2 - x1) * Math.max(0, y2 - y1); return i / (a.w * a.h + b.w * b.h - i || 1);
+  }
+  D.avaliarIdades = function (rostos) {
+    var cfg = D.IDADE, st = 'ok', menor = null, motivo = '';
+    rostos.forEach(function (f) {
+      if (menor === null || f.idade < menor) menor = f.idade;
+      var certo = f.s >= 0.5 && Math.min(f.w, f.h) >= cfg.minRosto;
+      if (f.idade < cfg.bloqueia) { if (certo) { st = 'bloqueio'; motivo = 'menor'; } else if (st !== 'bloqueio') { st = 'revisao'; motivo = 'menor-incerto'; } }
+      else if (f.idade < cfg.revisa && st === 'ok') { st = 'revisao'; motivo = 'limite'; }
+      else if (!certo && st === 'ok') { st = 'revisao'; motivo = 'rosto-pequeno'; }
+    });
+    return { status: st, idade: menor === null ? null : Math.round(menor * 10) / 10, rostos: rostos.length, motivo: motivo };
+  };
+  D.checarIdade = function (fonte) {
+    return D.idadeCarregar().then(function () { return paraCanvas(fonte); }).then(function (c) {
+      var m = document.createElement('canvas'); m.width = c.width; m.height = c.height;
+      var g = m.getContext('2d'); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0);
+      return idadesEm(c, [608, 416, 320]).then(function (a) {
+        return idadesEm(m, a.length ? [a.tam] : [416]).then(function (b) {
+          b.forEach(function (f) { f.x = c.width - f.x - f.w; });
+          b.forEach(function (fb) {
+            var par = null; a.forEach(function (fa) { if (!par && iou(fa, fb) > 0.3) par = fa; });
+            if (par) { par.idade = Math.min(par.idade, fb.idade); par.s = Math.max(par.s, fb.s); } else a.push(fb);
+          });
+          return D.avaliarIdades(a);
+        });
+      });
+    }).catch(function (e) { return { status: 'revisao', idade: null, rostos: 0, motivo: 'erro: ' + (e && e.message || e) }; });
+  };
+  /* junta dois resultados ficando com o pior */
+  D.piorIdade = function () {
+    var ord = { ok: 0, revisao: 1, bloqueio: 2 }, r = { status: 'ok', idade: null, rostos: 0, motivo: '' };
+    [].slice.call(arguments).forEach(function (x) {
+      if (!x) return;
+      if (ord[x.status] > ord[r.status]) { r.status = x.status; r.motivo = x.motivo; }
+      if (x.idade !== null && x.idade !== undefined && (r.idade === null || x.idade < r.idade)) r.idade = x.idade;
+      r.rostos = Math.max(r.rostos, x.rostos || 0);
+      if (!r.orig && x.orig) r.orig = x.orig;
+    });
+    return r;
+  };
+
   /* Vídeo: lê duração e confere 4 quadros (10%, 35%, 60%, 85%) */
   D.infoVideo = function (file) {
     return new Promise(function (res, rej) {
@@ -346,6 +434,15 @@ var FL = (function () {
     }
     return prox();
   };
+  /* 1.4: idade em 4 quadros do vídeo */
+  D.videoIdade = function (info) {
+    var marcas = [0.1, 0.35, 0.6, 0.85], i = 0, acc = null;
+    function prox() {
+      if (i >= marcas.length) return Promise.resolve(acc || { status: 'ok', idade: null, rostos: 0, motivo: '' });
+      return quadro(info.v, info.dur * marcas[i++]).then(D.checarIdade).then(function (r) { acc = D.piorIdade(acc, r); return acc.status === 'bloqueio' ? acc : prox(); });
+    }
+    return prox();
+  };
   D.capaVideo = function (info) {
     return quadro(info.v, Math.min(1, info.dur / 2)).then(function (c) { return new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.8); }); });
   };
@@ -356,7 +453,9 @@ var FL = (function () {
     if (faceOk) return faceOk;
     faceOk = (window.faceapi ? Promise.resolve() : script('vendor/face/face-api.js')).then(function () {
       var base = abs('vendor/face/model');
-      return Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(base), faceapi.nets.faceLandmark68TinyNet.loadFromUri(base), faceapi.nets.faceRecognitionNet.loadFromUri(base)]);
+      var n = faceapi.nets;
+      return Promise.all([n.tinyFaceDetector.isLoaded || n.tinyFaceDetector.loadFromUri(base), n.faceLandmark68TinyNet.isLoaded || n.faceLandmark68TinyNet.loadFromUri(base),
+        n.faceRecognitionNet.isLoaded || n.faceRecognitionNet.loadFromUri(base), n.ageGenderNet.isLoaded || n.ageGenderNet.loadFromUri(base).catch(function () {})]);
     }).catch(function (e) { faceOk = null; throw e; });
     return faceOk;
   };
@@ -378,13 +477,22 @@ var FL = (function () {
     }).then(function (l) { return [].concat.apply([], l); });
   };
   /* Selfie ao vivo: rosto em vários quadros + pequeno movimento (vire o rosto) e compara com as fotos.
-     Resolve {ok, distancia, motivo} */
-  D.faceSelfie = function (descritores) {
+     1.4 (ECA Digital): também estima a idade em cada quadro -> idade {status ok|revisao|menor, idade (mediana), n}.
+     Sem descritores (conta antiga só conferindo a idade) não compara rosto. selfie = JPEG de um quadro, só quando idade = revisao.
+     Resolve {ok, distancia, motivo, idade, selfie} */
+  D.idadeDaSelfie = function (idades) {
+    if (!idades.length) return { status: 'revisao', idade: null, n: 0 };
+    var l = idades.slice().sort(function (a, b) { return a - b; }), med = l[Math.floor(l.length / 2)], min = l[0];
+    var st = med < D.IDADE.bloqueia ? 'menor' : (med < D.IDADE.revisa || min < D.IDADE.bloqueia) ? 'revisao' : 'ok';
+    return { status: st, idade: Math.round(med * 10) / 10, n: l.length };
+  };
+  D.faceSelfie = function (descritores, opts) {
+    opts = opts || {};
     return new Promise(function (res) {
       var stream = null, rodando = true, resultado = null;
       var m = modal('<p class="mu sm" id="fsmsg">Abrindo a câmera frontal…</p><div class="cam selfie"><video playsinline autoplay muted class="espelho"></video><div class="oval"></div></div>' +
-        '<button class="b" id="fsgo" disabled>Começar verificação</button><p class="mu sm" style="text-align:center">🔒 A selfie é analisada só no seu aparelho e não é enviada nem guardada.</p>',
-        { titulo: 'Verificação facial', fixo: true, aoFechar: function () { rodando = false; D.pararStream(stream); res(resultado || { ok: false, motivo: 'cancelado' }); } });
+        '<button class="b" id="fsgo" disabled>Começar verificação</button><p class="mu sm" style="text-align:center">🔒 A selfie é analisada só no seu aparelho. Guardamos só o resultado (rosto confere, maior de idade) e a data. Só se houver dúvida sobre a idade, 1 foto fica guardada de forma privada para a administração conferir e é apagada após a decisão.</p>',
+        { titulo: opts.titulo || 'Verificação facial', fixo: true, aoFechar: function () { rodando = false; D.pararStream(stream); res(resultado || { ok: false, motivo: 'cancelado' }); } });
       var vid = U.$('video', m.el), msg = U.$('#fsmsg', m.el), bt = U.$('#fsgo', m.el);
       D.abrirCamera(true).then(function (s) {
         stream = s; vid.srcObject = s; vid.play().catch(function () {});
@@ -397,10 +505,11 @@ var FL = (function () {
         (function loop() {
           if (!rodando) return;
           if (Date.now() - inicio > 25000) { resultado = { ok: false, motivo: 'tempo' }; msg.textContent = 'Não consegui ver seu rosto direito. Tente com mais luz.'; bt.disabled = false; bt.textContent = 'Tentar de novo'; return; }
-          faceapi.detectSingleFace(vid, OPC(320)).withFaceLandmarks(true).withFaceDescriptor().then(function (d) {
+          var q = faceapi.detectSingleFace(vid, OPC(320)).withFaceLandmarks(true);
+          (faceapi.nets.ageGenderNet.isLoaded ? q.withAgeAndGender().withFaceDescriptor() : q.withFaceDescriptor()).then(function (d) {
             if (d) {
               var box = d.detection.box, nariz = d.landmarks.getNose()[3];
-              amostras.push({ desc: d.descriptor, rel: (nariz.x - box.x) / box.width });
+              amostras.push({ desc: d.descriptor, rel: (nariz.x - box.x) / box.width, idade: typeof d.age === 'number' ? d.age : null });
               if (amostras.length === 3 && passo === 0) { passo = 1; msg.innerHTML = '<b>Agora vire o rosto devagar para o lado ↔</b>'; }
             }
             var rels = amostras.map(function (a) { return a.rel; });
@@ -410,12 +519,19 @@ var FL = (function () {
           }).catch(function () { setTimeout(loop, 300); });
         })();
         function concluir() {
-          var melhor = 9;
-          amostras.forEach(function (a) { descritores.forEach(function (d) { melhor = Math.min(melhor, faceapi.euclideanDistance(a.desc, d)); }); });
+          var melhor = 9, comparar = descritores && descritores.length;
+          amostras.forEach(function (a) { (descritores || []).forEach(function (d) { melhor = Math.min(melhor, faceapi.euclideanDistance(a.desc, d)); }); });
+          var idade = D.idadeDaSelfie(amostras.filter(function (a) { return a.idade !== null; }).map(function (a) { return a.idade; }));
           amostras = null;
-          resultado = { ok: melhor < 0.55, distancia: Math.round(melhor * 100) / 100, motivo: melhor < 0.55 ? 'ok' : 'diferente' };
-          rodando = false; D.pararStream(stream);
-          m.fechar();
+          var bom = comparar ? melhor < 0.55 : true;
+          resultado = { ok: bom, distancia: comparar ? Math.round(melhor * 100) / 100 : null, motivo: bom ? 'ok' : 'diferente', idade: idade, selfie: null };
+          rodando = false;
+          var fim = function () { D.pararStream(stream); m.fechar(); };
+          if (idade.status !== 'revisao') return fim();
+          try {   /* só quando há dúvida: 1 quadro para a administração conferir (bucket privado, apagado após a decisão) */
+            var c = canvasDe(vid, vid.videoWidth, vid.videoHeight, false);
+            c.toBlob(function (b) { resultado.selfie = b || null; fim(); }, 'image/jpeg', 0.8);
+          } catch (e) { fim(); }
         }
       };
     });
@@ -437,6 +553,7 @@ var FL = (function () {
 
   D.DESEJOS = ['Amizade', 'Conversa', 'Jantar a quatro', 'Viagens', 'Festas', 'Encontro casual', 'Troca de casais', 'Ménage', 'Exibicionismo', 'Voyeurismo', 'Massagem', 'Praia/Naturismo', 'Clube/Casa de swing', 'Só observar', 'Sem pressa'];
   D.PROCURA = ['Casal', 'Mulher', 'Homem', 'Amizade com casais', 'Grupo'];
-  D.MOTIVOS = ['Perfil falso', 'Foto imprópria ou nudez pública', 'Número de telefone / contato escondido', 'Assédio ou ofensa', 'Pode ser menor de idade', 'Golpe / pede dinheiro', 'Print ou vazamento de conversa', 'Spam', 'Outro'];
+  D.MOTIVO_MENOR = 'Menor de idade (criança ou adolescente na foto ou no perfil)';
+  D.MOTIVOS = ['Perfil falso', 'Foto imprópria ou nudez pública', 'Número de telefone / contato escondido', 'Assédio ou ofensa', D.MOTIVO_MENOR, 'Golpe / pede dinheiro', 'Print ou vazamento de conversa', 'Spam', 'Outro'];
   return D;
 })();
