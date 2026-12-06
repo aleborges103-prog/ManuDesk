@@ -267,3 +267,24 @@ code{font-size:12px;background:#f6eeeb;padding:1px 4px;border-radius:4px;word-br
 .alerta-pag.pr-sus{background:#b35c00}
 .alerta-pag.pr-sus .mu{color:#ffe7c2}
 .alerta-pag.pr-unk{background:#455a64}
+/* 1.5 — áudio no chat */
+.envio button.mic{background:#fde8e2;color:var(--c2);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.envio button.mic.on{background:var(--c);color:#fff;transform:scale(1.15);transition:transform .15s}
+.grav{flex:1;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 6px;overflow:hidden;-webkit-user-select:none;user-select:none}
+.grav .grav-dot{width:12px;height:12px;border-radius:50%;background:#e0281e;flex:0 0 auto;animation:gravpisca 1s infinite}
+.grav .grav-t{font-variant-numeric:tabular-nums;min-width:40px}
+.grav .grav-d{color:var(--mu);font-size:14px;white-space:nowrap;flex:1}
+.envio .grav button.grav-x{background:#fff;color:var(--err);border:1px solid var(--bd);height:44px}
+.envio .grav button.grav-ok{height:44px;margin-left:auto}
+@keyframes gravpisca{50%{opacity:.25}}
+.aud{display:flex;align-items:center;gap:8px;min-width:190px;padding:2px 0}
+.aud .aud-p{flex:0 0 auto;width:38px;height:38px;border-radius:50%;border:0;background:var(--c);color:#fff;font-size:15px;line-height:38px;padding:0}
+.bal.eu .aud .aud-p{background:#fff;color:var(--c)}
+.aud .aud-bar{flex:1;height:6px;border-radius:3px;background:rgba(0,0,0,.12);position:relative;cursor:pointer}
+.bal.eu .aud .aud-bar{background:rgba(255,255,255,.35)}
+.aud .aud-bar i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:3px;background:var(--c)}
+.bal.eu .aud .aud-bar i{background:#fff}
+.aud .aud-t{font-size:12px;font-variant-numeric:tabular-nums;min-width:34px;text-align:right;opacity:.85}
+.aud.erro .aud-t{font-size:11px}
+.bal.com-aud{min-width:230px}
+.cpf-m{font-family:ui-monospace,Menlo,monospace;letter-spacing:.5px}

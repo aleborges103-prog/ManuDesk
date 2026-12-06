@@ -80,7 +80,7 @@ var Live = (function () {
     /* 1.4: a cada ~20 s confere um quadro da câmera (idade estimada no aparelho). Criança/menor em 2 quadros seguidos = encerra a live. */
     var vigia = null;
     function vigiarIdade() {
-      if (vigia || !FL.checarIdade) return;
+      if (vigia || !FL.checarIdade || !FL.filtros.fotos) return;   /* 1.5: só com o Filtro de fotos ligado no ADM */
       var ocupado = false;
       function amostra() {
         if (encerrado || ocupado || !vid.videoWidth) return Promise.resolve(null);

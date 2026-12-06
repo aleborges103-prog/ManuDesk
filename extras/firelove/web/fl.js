@@ -20,9 +20,33 @@ var FL = (function () {
     return new Date(base + dias * 86400000);
   };
   D.idadeOk = function (n) { n = parseInt(n, 10); return n >= 18 && n <= 110; };
+  /* 1.5: CPF (dígitos verificadores; recusa 000.000.000-00 e repetidos) — espelho de fl_cpf_valido no banco */
+  D.cpfValido = function (v) {
+    var d = String(v || '').replace(/\D/g, '');
+    if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+    for (var t = 9; t < 11; t++) {
+      var s = 0; for (var i = 0; i < t; i++) s += +d[i] * (t + 1 - i);
+      var r = (s * 10) % 11; if (r === 10) r = 0;
+      if (r !== +d[t]) return false;
+    }
+    return true;
+  };
+  D.mascararCPF = function (v) { var d = String(v || '').replace(/\D/g, ''); return d.length === 11 ? '***.' + d.slice(3, 6) + '.' + d.slice(6, 9) + '-**' : '—'; };
+  D.formatarCPF = function (v) { var d = String(v || '').replace(/\D/g, ''); return d.length === 11 ? d.slice(0, 3) + '.' + d.slice(3, 6) + '.' + d.slice(6, 9) + '-' + d.slice(9) : d; };
+  /* idade completa hoje (data de hoje em Brasília) */
+  D.idadeEm = function (aa, mm, dd) {
+    var h;
+    try { h = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()).split('-').map(Number); }
+    catch (e) { var x = new Date(); h = [x.getFullYear(), x.getMonth() + 1, x.getDate()]; }
+    var i = h[0] - aa; if (h[1] < mm || (h[1] === mm && h[2] < dd)) i--;
+    return i;
+  };
   D.estrela = function (c) { return D.isPremium(c) ? ' <span class="estrela" title="Premium">★</span>' : ''; };
   D.erro = function (e) {
     var m = String((e && (e.message || e.error_description || e.msg)) || e || '');
+    var cp = m.match(/FL_CPF_[A-Z]+: ?([^\n]*)/); if (cp) return cp[1];
+    if (/fl_cpf_cpf_key|duplicate key.*cpf/i.test(m)) return 'Este CPF já está cadastrado.';
+    if (/FL_AUDIO/.test(m)) return 'Não consegui enviar o áudio. Tente de novo.';
     if (/FL_NUMERO_PROIBIDO/.test(m)) return Filtro.MSG;
     if (/FL_EMAIL_BANIDO|Database error saving new user/i.test(m)) return 'Este e-mail foi banido do FireLove e não pode ser usado.';
     if (/banned/i.test(m)) return 'Esta conta foi banida do FireLove.';
@@ -50,9 +74,13 @@ var FL = (function () {
     return D.sb;
   };
 
-  /* ---------- Filtro de texto (cliente; o banco confere de novo) ---------- */
+  /* ---------- 1.5: filtros automáticos liga/desliga (ADM › Ajustes; fl_settings). Os dois começam DESLIGADOS. ----------
+     numeros: texto (chat, posts, comentários, bio, lives). fotos: borrar números por OCR + estimar idade (fotos, vídeos, live). */
+  D.filtros = { numeros: false, fotos: false };
+  D.setFiltros = function (cfg) { cfg = cfg || {}; D.filtros = { numeros: !!cfg.filtro_numeros, fotos: !!cfg.filtro_fotos }; };
+  /* ---------- Filtro de texto (cliente; o banco confere de novo quando ligado) ---------- */
   D.textoOk = function (t, onde) {
-    if (!Filtro.temNumero(t)) return true;
+    if (!D.filtros.numeros || !Filtro.temNumero(t)) return true;
     try { D.sb.rpc('fl_log_hit', { p_onde: onde || 'texto', p_trecho: String(t).slice(0, 300) }).then(function () {}); } catch (e) {}
     aviso(Filtro.MSG, '🚫 Números proibidos');
     return false;
@@ -96,6 +124,13 @@ var FL = (function () {
     }).concat([D.sb.storage.from('fl-revisao').list(dono, { limit: 1000 }).then(function (r) {   /* 1.4: originais em revisão de idade */
       var l = (r.data || []).map(function (f) { return dono + '/' + f.name; });
       return l.length ? D.sb.storage.from('fl-revisao').remove(l) : null;
+    }).catch(function () {}), D.sb.storage.from('fl-audio').list(dono, { limit: 1000 }).then(function (r) {   /* 1.5: áudios do chat (<dono>/<outro>/arq) */
+      return Promise.all((r.data || []).map(function (pa) {
+        return D.sb.storage.from('fl-audio').list(dono + '/' + pa.name, { limit: 1000 }).then(function (r2) {
+          var l = (r2.data || []).map(function (f) { return dono + '/' + pa.name + '/' + f.name; });
+          if (l.length) return D.sb.storage.from('fl-audio').remove(l);
+        });
+      }));
     }).catch(function () {}), D.sb.storage.from('fl-comprovantes').list(dono, { limit: 1000 }).then(function (r) {   /* 1.2: comprovantes de PIX */
       var l = (r.data || []).map(function (f) { return dono + '/' + f.name; });
       return l.length ? D.sb.storage.from('fl-comprovantes').remove(l) : null;
@@ -447,92 +482,8 @@ var FL = (function () {
     return quadro(info.v, Math.min(1, info.dur / 2)).then(function (c) { return new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.8); }); });
   };
 
-  /* ---------- 1.4.1: fala com números nos vídeos (transcrição NO APARELHO, grátis) ----------
-     vosk-browser 0.0.8 (Kaldi em WebAssembly, ~5,8 MB) + modelo vosk-model-small-pt-0.3 (~31 MB, pt-BR).
-     Só carrega quando um vídeo é escolhido. O modelo fica guardado no aparelho (IndexedDB do vosk) depois da 1ª vez.
-     Transcreve até D.VIDEO_MAX_S segundos (o vídeo inteiro, já que vídeos têm no máximo 60 s).
-     Resultado: ok | bloqueio (falou números) | revisao (não deu para carregar/ouvir direito -> ADM revisa). */
+  /* 1.5: a checagem de fala nos vídeos (vosk) foi REMOVIDA. Vídeos: até 60 s e 50 MB. */
   D.VIDEO_MAX_S = 60;
-  var VOSK_RAW = 'https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/firelove/web/vendor/vosk/';
-  var VOSK_BASES = NATIVE ? [VOSK_RAW] : [abs('vendor/vosk/'), VOSK_RAW];
-  var VOSK_MODELO = 'vosk-model-small-pt-0.3.tar.gz';
-  var voskP = null;
-  function voskScript(i) {
-    if (window.Vosk) return Promise.resolve(VOSK_BASES[0]);
-    if (i >= VOSK_BASES.length) return Promise.reject(new Error('vosk indisponível'));
-    /* fetch + blob: funciona mesmo quando o servidor manda text/plain (raw.githubusercontent) e no APK */
-    return fetch(VOSK_BASES[i] + 'vosk.js').then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(function (b) {
-      var u = URL.createObjectURL(new Blob([b], { type: 'application/javascript' }));
-      return script(u).then(function () { return VOSK_BASES[i]; });
-    }).catch(function () { return voskScript(i + 1); });
-  }
-  D.voskCarregar = function () {
-    if (voskP) return voskP;
-    var limite = new Promise(function (_, rej) { setTimeout(function () { rej(new Error('tempo esgotado carregando o transcritor')); }, 180000); });
-    voskP = Promise.race([limite, voskScript(0).then(function (base) {
-      var tenta = function (bases) {
-        if (!bases.length) throw new Error('modelo de voz indisponível');
-        return Vosk.createModel(bases[0] + VOSK_MODELO, -1).catch(function () { return tenta(bases.slice(1)); });
-      };
-      return tenta([base].concat(VOSK_BASES.filter(function (b) { return b !== base; })));
-    })]).catch(function (e) { voskP = null; throw e; });
-    return voskP;
-  };
-  /* áudio do vídeo -> mono 16 kHz (até D.VIDEO_MAX_S s) */
-  function audio16k(file) {
-    return file.arrayBuffer().then(function (ab) {
-      var C = window.AudioContext || window.webkitAudioContext, ctx = new C();
-      return new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, rej); }).then(function (buf) {
-        try { ctx.close(); } catch (e) {}
-        var dur = Math.min(buf.duration, D.VIDEO_MAX_S), n = Math.ceil(dur * 16000);
-        var O = window.OfflineAudioContext || window.webkitOfflineAudioContext, off = new O(1, n, 16000);
-        var src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start(0, 0, dur);
-        return off.startRendering();
-      });
-    }).then(function (b) { return b.getChannelData(0); });
-  }
-  /* fração de trechos de 50 ms com som (para separar vídeo mudo de fala que não deu para entender) */
-  function comSom(x) {
-    var w = 800, tot = 0, alto = 0;
-    for (var i = 0; i + w <= x.length; i += w) { var s = 0; for (var j = i; j < i + w; j++) s += x[j] * x[j]; tot++; if (Math.sqrt(s / w) > 0.02) alto++; }
-    return tot ? alto / tot : 0;
-  }
-  D.transcrever = function (file) {
-    var t0 = Date.now();
-    return Promise.all([audio16k(file), D.voskCarregar()]).then(function (rs) {
-      var x = rs[0], model = rs[1], som = comSom(x);
-      return new Promise(function (res, rej) {
-        /* o worker responde 1 mensagem (result ou partialresult) por pedaço de áudio + 1 no final */
-        var rec = new model.KaldiRecognizer(16000), partes = [], palavras = [], chegou = 0, total = Math.ceil(x.length / 16000) + 1, feito = false;
-        rec.setWords(true);
-        var conta = function () { if (++chegou >= total) acabou(); };
-        rec.on('result', function (m) { var r = m.result || {}; if (r.text) partes.push(r.text); (r.result || []).forEach(function (w) { palavras.push(w); }); conta(); });
-        rec.on('partialresult', conta);
-        rec.on('error', function (m) { if (feito) return; feito = true; clearTimeout(to); try { rec.remove(); } catch (e) {} rej(new Error(m.error || 'erro no transcritor')); });
-        var to = setTimeout(function () { if (feito) return; feito = true; try { rec.remove(); } catch (e) {} rej(new Error('transcrição demorou demais')); }, 60000 + x.length / 8);
-        function acabou() {
-          if (feito) return; feito = true;
-          clearTimeout(to); try { rec.remove(); } catch (e) {}
-          var conf = palavras.length ? palavras.reduce(function (a, w) { return a + (w.conf || 0); }, 0) / palavras.length : 0;
-          res({ texto: partes.join(' ').trim(), palavras: palavras.length, conf: conf, som: som, ms: Date.now() - t0 });
-        }
-        for (var i = 0; i < x.length; i += 16000) rec.acceptWaveformFloat(x.slice(i, Math.min(x.length, i + 16000)), 16000);
-        rec.retrieveFinalResult();
-      });
-    });
-  };
-  D.MSG_FALA = 'Não é permitido falar números nos vídeos.';
-  /* status: ok | bloqueio | revisao */
-  D.videoFala = function (file) {
-    return D.transcrever(file).then(function (r) {
-      if (r.texto && Filtro.temNumero(r.texto)) { r.status = 'bloqueio'; return r; }
-      if (r.som < 0.05) { r.status = 'ok'; r.motivo = 'sem fala'; return r; }               /* vídeo mudo / só ruído baixo */
-      if (r.som > 0.15 && (r.palavras === 0 || r.conf < 0.5)) { r.status = 'revisao'; r.motivo = 'áudio pouco claro'; return r; }
-      r.status = 'ok'; return r;
-    }, function (e) {
-      return { status: 'revisao', motivo: 'transcrição indisponível (' + (e && e.message || e) + ')', texto: '' };
-    });
-  };
 
   /* ---------- Verificação facial (nada é guardado: só passou/não passou + data) ---------- */
   var faceOk = null;
@@ -542,7 +493,7 @@ var FL = (function () {
       var base = abs('vendor/face/model');
       var n = faceapi.nets;
       return Promise.all([n.tinyFaceDetector.isLoaded || n.tinyFaceDetector.loadFromUri(base), n.faceLandmark68TinyNet.isLoaded || n.faceLandmark68TinyNet.loadFromUri(base),
-        n.faceRecognitionNet.isLoaded || n.faceRecognitionNet.loadFromUri(base), n.ageGenderNet.isLoaded || n.ageGenderNet.loadFromUri(base).catch(function () {})]);
+        n.faceRecognitionNet.isLoaded || n.faceRecognitionNet.loadFromUri(base)]);   /* 1.5: sem estimativa de idade na selfie */
     }).catch(function (e) { faceOk = null; throw e; });
     return faceOk;
   };
@@ -563,22 +514,15 @@ var FL = (function () {
       }));
     }).then(function (l) { return [].concat.apply([], l); });
   };
-  /* Selfie ao vivo: rosto em vários quadros + pequeno movimento (vire o rosto) e compara com as fotos.
-     1.4 (ECA Digital): também estima a idade em cada quadro -> idade {status ok|revisao|menor, idade (mediana), n}.
-     Sem descritores (conta antiga só conferindo a idade) não compara rosto. selfie = JPEG de um quadro, só quando idade = revisao.
-     Resolve {ok, distancia, motivo, idade, selfie} */
-  D.idadeDaSelfie = function (idades) {
-    if (!idades.length) return { status: 'revisao', idade: null, n: 0 };
-    var l = idades.slice().sort(function (a, b) { return a - b; }), med = l[Math.floor(l.length / 2)], min = l[0];
-    var st = med < D.IDADE.bloqueia ? 'menor' : (med < D.IDADE.revisa || min < D.IDADE.bloqueia) ? 'revisao' : 'ok';
-    return { status: st, idade: Math.round(med * 10) / 10, n: l.length };
-  };
+  /* Selfie ao vivo: rosto em vários quadros + pequeno movimento (vire o rosto) e compara com as fotos do perfil.
+     1.5: NÃO estima mais a idade (a maioridade é pelo CPF + data de nascimento). Nada é guardado: só confere/não confere.
+     Resolve {ok, distancia, motivo} */
   D.faceSelfie = function (descritores, opts) {
     opts = opts || {};
     return new Promise(function (res) {
       var stream = null, rodando = true, resultado = null;
       var m = modal('<p class="mu sm" id="fsmsg">Abrindo a câmera frontal…</p><div class="cam selfie"><video playsinline autoplay muted class="espelho"></video><div class="oval"></div></div>' +
-        '<button class="b" id="fsgo" disabled>Começar verificação</button><p class="mu sm" style="text-align:center">🔒 A selfie é analisada só no seu aparelho. Guardamos só o resultado (rosto confere, maior de idade) e a data. Só se houver dúvida sobre a idade, 1 foto fica guardada de forma privada para a administração conferir e é apagada após a decisão.</p>',
+        '<button class="b" id="fsgo" disabled>Começar verificação</button><p class="mu sm" style="text-align:center">🔒 A selfie é analisada só no seu aparelho e não é enviada nem guardada. Guardamos só o resultado (rosto confere: sim/não) e a data.</p>',
         { titulo: opts.titulo || 'Verificação facial', fixo: true, aoFechar: function () { rodando = false; D.pararStream(stream); res(resultado || { ok: false, motivo: 'cancelado' }); } });
       var vid = U.$('video', m.el), msg = U.$('#fsmsg', m.el), bt = U.$('#fsgo', m.el);
       D.abrirCamera(true).then(function (s) {
@@ -593,10 +537,10 @@ var FL = (function () {
           if (!rodando) return;
           if (Date.now() - inicio > 25000) { resultado = { ok: false, motivo: 'tempo' }; msg.textContent = 'Não consegui ver seu rosto direito. Tente com mais luz.'; bt.disabled = false; bt.textContent = 'Tentar de novo'; return; }
           var q = faceapi.detectSingleFace(vid, OPC(320)).withFaceLandmarks(true);
-          (faceapi.nets.ageGenderNet.isLoaded ? q.withAgeAndGender().withFaceDescriptor() : q.withFaceDescriptor()).then(function (d) {
+          q.withFaceDescriptor().then(function (d) {
             if (d) {
               var box = d.detection.box, nariz = d.landmarks.getNose()[3];
-              amostras.push({ desc: d.descriptor, rel: (nariz.x - box.x) / box.width, idade: typeof d.age === 'number' ? d.age : null });
+              amostras.push({ desc: d.descriptor, rel: (nariz.x - box.x) / box.width });
               if (amostras.length === 3 && passo === 0) { passo = 1; msg.innerHTML = '<b>Agora vire o rosto devagar para o lado ↔</b>'; }
             }
             var rels = amostras.map(function (a) { return a.rel; });
@@ -608,17 +552,10 @@ var FL = (function () {
         function concluir() {
           var melhor = 9, comparar = descritores && descritores.length;
           amostras.forEach(function (a) { (descritores || []).forEach(function (d) { melhor = Math.min(melhor, faceapi.euclideanDistance(a.desc, d)); }); });
-          var idade = D.idadeDaSelfie(amostras.filter(function (a) { return a.idade !== null; }).map(function (a) { return a.idade; }));
           amostras = null;
           var bom = comparar ? melhor < 0.55 : true;
-          resultado = { ok: bom, distancia: comparar ? Math.round(melhor * 100) / 100 : null, motivo: bom ? 'ok' : 'diferente', idade: idade, selfie: null };
-          rodando = false;
-          var fim = function () { D.pararStream(stream); m.fechar(); };
-          if (idade.status !== 'revisao') return fim();
-          try {   /* só quando há dúvida: 1 quadro para a administração conferir (bucket privado, apagado após a decisão) */
-            var c = canvasDe(vid, vid.videoWidth, vid.videoHeight, false);
-            c.toBlob(function (b) { resultado.selfie = b || null; fim(); }, 'image/jpeg', 0.8);
-          } catch (e) { fim(); }
+          resultado = { ok: bom, distancia: comparar ? Math.round(melhor * 100) / 100 : null, motivo: bom ? 'ok' : 'diferente' };
+          rodando = false; D.pararStream(stream); m.fechar();
         }
       };
     });
