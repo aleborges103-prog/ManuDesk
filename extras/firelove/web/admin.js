@@ -74,7 +74,7 @@
       mn.innerHTML = (!c.pix_chave ? '<div class="banner e">⚠️ Cadastre sua chave PIX em Ajustes para os casais poderem pagar.</div>' : '') +
         (s.revisao ? '<div class="banner e" data-go="conteudo:revisao" style="cursor:pointer">🧒 ' + s.revisao + ' item(ns) antigos aguardando revisão — toque para revisar.</div>' : '') +
         '<div class="stat">' + box(s.casais, 'casais', 'casais:todos') + box(s.pendentes, 'aguardando aprovação', 'casais:pendente') + box(s.premium, 'Premium ativos', 'casais:premium') + box(s.bloqueados, 'bloqueados', 'casais:bloqueado') +
-        box(s.face_ok, 'rosto verificado', 'casais:semface') + box(s.banidos, 'e-mails banidos', 'seguranca:banidos') + box(s.sem_cpf || 0, 'sem CPF (pedido no próximo acesso)', 'casais:semcpf') + box(s.cpfs_banidos || 0, 'CPFs banidos', 'seguranca:cpfs') +
+        box(s.banidos, 'e-mails banidos', 'seguranca:banidos') + box(s.sem_cpf || 0, 'sem CPF (pedido no próximo acesso)', 'casais:semcpf') + box(s.cpfs_banidos || 0, 'CPFs banidos', 'seguranca:cpfs') +
         box(s.pag_aguardando, 'pagamentos em aberto', 'pagamentos') + box(s.revisao || 0, 'em revisão', 'conteudo:revisao') + box(s.denuncias_abertas, 'denúncias abertas', 'denuncias') + box(U.money(s.receita_mes), 'recebido no mês', '') + box(U.money(s.receita_total), 'recebido no total', '') +
         box(s.posts, 'postagens', 'conteudo:posts') + box(s.comentarios, 'comentários', 'conteudo:comentarios') + box(s.lives_agora, 'lives agora', 'conteudo:lives') + box(s.curtidas, 'curtidas', '') + box(s.seguidores, 'seguidas', '') + box(s.mensagens, 'mensagens', '') +
         box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + '<div class="card" data-go="seguranca:prints" style="cursor:pointer" id="prsplit"><span class="mu sm">prints 7 dias por plataforma…</span></div>' + box(s.filtro_7d, 'registros do filtro (7 dias)', 'seguranca:filtro') + '</div>' + cardComercial() + cardLinks();
@@ -190,7 +190,7 @@
   }
 
   /* ================= CASAIS ================= */
-  var FILT = [['todos', 'Todos'], ['pendente', 'Pendentes'], ['aprovado', 'Aprovados'], ['bloqueado', 'Bloqueados'], ['premium', 'Premium'], ['semface', 'Sem verificação facial'], ['semcpf', 'Sem CPF']];
+  var FILT = [['todos', 'Todos'], ['pendente', 'Pendentes'], ['aprovado', 'Aprovados'], ['bloqueado', 'Bloqueados'], ['premium', 'Premium'], ['semcpf', 'Sem CPF']];
   function abaCasais() {
     var mn = casca('Casais', '<div class="card"><div class="row"><input id="bq" placeholder="Buscar nome, e-mail, cidade ou CPF" value="' + U.esc(S.busca) + '"><button class="s p" id="bn" style="flex:0 0 auto">➕ Adicionar</button></div><div style="margin-top:10px">' +
       chips(FILT, S.filtroCasais, 'f') + '</div></div><div id="lst">' + carreg + '</div>');
@@ -202,7 +202,6 @@
   function listar() {
     var q = sb.from('fl_profiles').select('*').order('created_at', { ascending: false }).limit(300);
     if (S.filtroCasais === 'premium') q = q.gt('premium_until', new Date().toISOString());
-    else if (S.filtroCasais === 'semface') q = q.eq('face_ok', false);
     else if (S.filtroCasais !== 'todos') q = q.eq('status', S.filtroCasais);
     var b = S.busca.replace(/[%_,()]/g, '');
     var dig = b.replace(/\D/g, ''), soCpf = dig.length === 11 && /^[\d.\-\s]+$/.test(b);
@@ -231,16 +230,15 @@
     }).catch(falha(U.$('#lst')));
   }
   function tagStatus(c) { return { pendente: '<span class="tag w">Pendente</span>', aprovado: '<span class="tag ok">Aprovado</span>', bloqueado: '<span class="tag e">Bloqueado</span>' }[c.status] || ''; }
-  function tagFace(c) { return c.face_ok ? '<span class="tag ok">🙂 Rosto ok ' + U.data(c.face_checked_at) + '</span>' : (c.face_checked_at ? '<span class="tag e">🙂 Rosto falhou ' + U.data(c.face_checked_at) + '</span>' : '<span class="tag w">🙂 Sem verificação</span>'); }
   function cardCasal(c) {
     var b = function (ac, txt, cl) { return '<button class="s ' + (cl || '') + '" data-ac="' + ac + '" data-id="' + c.id + '">' + txt + '</button>'; };
     return '<div class="card"><div class="row" style="align-items:flex-start">' + (c.fotos[0] ? '<img class="av" data-foto="' + U.esc(c.fotos[0]) + '" style="flex:0 0 52px">' : '<div class="av semfoto" style="flex:0 0 52px"></div>') +
       '<div style="flex:1;min-width:0"><div class="between"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b>' + tagStatus(c) + '</div><div class="mu sm">' + U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2 + ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</div>' +
       '<div class="mu sm">' + U.esc(c.email || '') + ' · desde ' + U.data(c.created_at) + (c.criado_por_admin ? ' · adicionado pelo admin' : '') + '</div>' +
       '<div class="mu sm">🪪 CPF: ' + (c.cpf ? '<span class="cpf-m" id="cpf_' + c.id + '">' + FL.mascararCPF(c.cpf.cpf) + '</span> <button class="lnk" data-ac="cpfver" data-id="' + c.id + '" style="padding:0 4px">👁️ mostrar</button>' : '<b style="color:#b35c00">não informado</b> (pedido no próximo acesso)') + '</div>' +
-      (c.premium_until && new Date(c.premium_until) > new Date() ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + (c.status !== 'aprovado' ? ' (vale após aprovar)' : '') + '</span>' : '<span class="tag g">Free</span>') + ' ' + tagFace(c) + '</div></div>' +
+      (c.premium_until && new Date(c.premium_until) > new Date() ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + (c.status !== 'aprovado' ? ' (vale após aprovar)' : '') + '</span>' : '<span class="tag g">Free</span>') + '</div></div>' +
       '<div class="wrap" style="margin-top:10px">' + b('ver', '👁️ Ver') + (c.status !== 'aprovado' ? b('aprovar', '✓ Aprovar', 'g') : '') + (c.status !== 'bloqueado' ? b('bloquear', '🚫 Bloquear', 'r') : b('desbloquear', '↩️ Desbloquear')) +
-      b('msg', '✉️ Enviar mensagem') + b('banir', '⛔ Banir', 'r') + b('premium', '★ Premium') + b('face', '🙂 Rosto') + b('senha', '🔑 Senha') + b('excluir', '🗑️ Excluir', 'r') + '</div></div>';
+      b('msg', '✉️ Enviar mensagem') + b('banir', '⛔ Banir', 'r') + b('premium', '★ Premium') + b('senha', '🔑 Senha') + b('excluir', '🗑️ Excluir', 'r') + '</div></div>';
   }
   function upd(c, d, msg) {
     return sb.from('fl_profiles').update(d).eq('id', c.id).then(function (r) { if (r.error) throw r.error; toast(msg); listar(); }).catch(function (e) { aviso(FL.erro(e)); });
@@ -269,12 +267,6 @@
     if (ac === 'bloquear') return dlg('Bloquear ' + c.apelido + '? O casal não consegue mais usar o app (o e-mail NÃO é banido; para isso use Banir).', 'Bloquear', true).then(function (ok) { if (ok) upd(c, { status: 'bloqueado' }, 'Casal bloqueado.'); });
     if (ac === 'banir') return banir(c);
     if (ac === 'premium') return premium(c);
-    if (ac === 'face') {
-      var m = modal('<p>' + tagFace(c) + '</p><p class="mu sm">A verificação facial é feita no aparelho do casal (selfie ao vivo × fotos). Nada do rosto é guardado; aqui só aparece passou/não passou. Se vocês conferiram manualmente, podem marcar abaixo.</p><button class="b" id="fo">🙂 Marcar como verificado</button><button class="b b2" id="fn">Marcar como NÃO verificado</button>', { titulo: 'Verificação facial · ' + c.apelido });
-      var set = function (ok) { sb.rpc('fl_admin_set_face', { p_user: c.id, p_ok: ok }).then(function (r) { if (r.error) return aviso(FL.erro(r.error)); m.fechar(); toast('Salvo.'); listar(); }); };
-      U.$('#fo', m.el).onclick = function () { set(true); }; U.$('#fn', m.el).onclick = function () { set(false); };
-      return;
-    }
     if (ac === 'senha') return perguntar('Nova senha para ' + c.apelido, [{ id: 's', rotulo: 'Nova senha (mínimo 6)', tipo: 'text' }], 'Trocar senha').then(function (r) {
       if (!r) return;
       sb.rpc('fl_admin_set_password', { p_user: c.id, p_senha: r.s }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); aviso('Senha trocada. Passe a nova senha para o casal pessoalmente.'); });
@@ -303,7 +295,7 @@
     Promise.all([sb.from('fl_posts').select('*').eq('user_id', c.id).order('created_at', { ascending: false }).limit(50), sb.rpc('fl_follow_info', { p_user: c.id })]).then(function (rs) {
       var ps = rs[0].data || [], fi = rs[1].data || {};
       U.$('.mdl-b', m.el).innerHTML = (c.fotos.length ? '<div class="fotos" style="margin:0">' + c.fotos.map(function (f) { return '<img data-foto="' + U.esc(f) + '" data-ver="' + U.esc(f) + '" style="height:220px">'; }).join('') + '</div>' : '<p class="mu">Sem fotos.</p>') +
-        '<p>' + tagStatus(c) + ' ' + tagFace(c) + ' <span class="mu sm">' + U.esc(c.email || '') + '</span></p><p class="mu">' + U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2 + ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</p>' +
+        '<p>' + tagStatus(c) + ' <span class="mu sm">' + U.esc(c.email || '') + '</span></p><p class="mu">' + U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2 + ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</p>' +
         '<p class="mu sm">' + (fi.seguidores || 0) + ' seguidores · ' + (fi.seguindo || 0) + ' seguindo</p>' +
         (c.bio ? '<p style="white-space:pre-wrap">' + U.esc(c.bio) + '</p>' : '') + '<div class="wrap">' + c.desejos.map(function (d) { return '<span class="tag">' + U.esc(d) + '</span>'; }).join('') + c.procurando.map(function (d) { return '<span class="tag g">' + U.esc(d) + '</span>'; }).join('') + '</div>' +
         (c.desejos_txt ? '<p class="mu" style="white-space:pre-wrap">' + U.esc(c.desejos_txt) + '</p>' : '') +
@@ -329,7 +321,6 @@
       '<div class="row"><div><label>Cidade</label><input id="n_c"></div><div style="flex:0 0 90px"><label>UF</label><select id="n_uf"><option></option>' + UFS.map(function (u) { return '<option>' + u + '</option>'; }).join('') + '</select></div></div>' +
       '<label>Bio</label><textarea id="n_b"></textarea><label>Desejos</label>' + ch(FL.DESEJOS, 'desejos') + '<label>Procuram</label>' + ch(FL.PROCURA, 'procurando') +
       '<label>Fotos</label><div class="miniat" id="n_f"></div><div class="row" style="margin-top:8px"><button class="s" id="n_cam">📷 Câmera</button><button class="s" id="n_gal">🖼️ Galeria</button></div>' +
-      '<label style="display:flex;gap:4px;color:var(--tx)"><input type="checkbox" id="n_fc"><span>Conferi pessoalmente que as fotos são do casal (marca rosto verificado).</span></label>' +
       '<label style="display:flex;gap:4px;color:var(--tx)"><input type="checkbox" id="n_18"><span>Confirmei que os dois são maiores de 18 anos e aceitaram os termos.</span></label>' +
       '<button class="b" id="n_ok">Adicionar casal (já aprovado)</button>', { titulo: 'Adicionar casal', fixo: true });
     U.$$('.chip', m.el).forEach(function (b) { b.onclick = function () { b.classList.toggle('on'); }; });
@@ -342,7 +333,7 @@
       var email = g('n_e').toLowerCase(), senha = U.$('#n_s', m.el).value;
       var d = { apelido: g('n_ap'), nome1: g('n_n1'), idade1: parseInt(g('n_i1'), 10), nome2: g('n_n2'), idade2: parseInt(g('n_i2'), 10), cidade: g('n_c'), uf: g('n_uf'), bio: g('n_b'),
         desejos: U.$$('[data-grupo="desejos"] .chip.on', m.el).map(function (b) { return b.dataset.v; }), procurando: U.$$('[data-grupo="procurando"] .chip.on', m.el).map(function (b) { return b.dataset.v; }),
-        status: 'aprovado', criado_por_admin: true, face_ok: U.$('#n_fc', m.el).checked, face_checked_at: U.$('#n_fc', m.el).checked ? new Date().toISOString() : null };
+        status: 'aprovado', criado_por_admin: true };
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return aviso('E-mail inválido.');
       if (senha.length < 6) return aviso('Senha provisória com pelo menos 6 caracteres.');
       if (d.apelido.length < 2 || !d.nome1 || !d.nome2) return aviso('Preencha nome do perfil e os dois nomes.');
@@ -930,7 +921,7 @@
         '<div class="card"><h3>🧰 Filtros automáticos</h3><p class="mu sm">Desligados = tudo publica normalmente. Ligue só se quiser voltar a bloquear automaticamente. Vale para o app (iPhone, Android e PC) e para o servidor.</p>' +
         '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="fnum"' + (c.filtro_numeros ? ' checked' : '') + '>Filtro de números (texto: chat, postagens, comentários, bio e lives)</label>' +
         '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="ffot"' + (c.filtro_fotos ? ' checked' : '') + '>Filtro de fotos (números/crianças: borra números e estima idade em fotos, vídeos e lives; dúvida vai para Revisão)</label></div>' +
-        '<div class="card"><h3>✅ Aprovação de novos casais</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="aa"' + (c.auto_aprovar ? ' checked' : '') + '>Aprovar automaticamente quem passar na verificação facial</label><p class="mu sm">Desligado (ou se o rosto não passar): o casal fica "pendente" até você aprovar em Casais.</p></div>' +
+        '<div class="card"><h3>✅ Aprovação de novos casais</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="aa"' + (c.auto_aprovar ? ' checked' : '') + '>Aprovar automaticamente quem cadastrar CPF válido (18+)</label><p class="mu sm">Desligado: o casal fica "pendente" até você aprovar em Casais. Não há selfie nem reconhecimento facial.</p></div>' +
         '<div class="card"><h3>🔴 Lives</h3><label>Máximo de espectadores por live</label><div class="row"><input id="lm" type="number" min="1" max="20" value="' + (c.live_max || 6) + '"><button class="s p" id="lms" style="flex:0 0 auto">Salvar</button></div><p class="mu sm">Sem servidor pago, cada espectador recebe o vídeo direto do celular de quem transmite. Acima de 5–8 a live fica travando em celular/4G.</p></div>' +
         '<div class="card"><h3>🔐 Sua conta</h3><p class="mu">' + U.esc(S.user.email) + ' · FireLove ' + U.esc(FL_CFG.versao) + '</p><button class="b b2" id="ts">Trocar senha</button><button class="b b3" id="sa">Sair</button></div></div>';
       U.$('#psv').onclick = function () {

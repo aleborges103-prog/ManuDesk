@@ -1,5 +1,5 @@
 /* FireLove — núcleo: cliente Supabase, mídia (redução, envio, URLs assinadas), visualizador em tela cheia,
-   câmera na página, OCR anti-números (tesseract.js local), verificação facial (face-api.js local),
+   câmera na página, OCR anti-números (tesseract.js local), "cobrir rosto" do editor (face-api.js local, carregado só quando usado),
    aviso de print/gravação e mensagens de erro. */
 var FL = (function () {
   var D = {};
@@ -485,81 +485,7 @@ var FL = (function () {
   /* 1.5: a checagem de fala nos vídeos (vosk) foi REMOVIDA. Vídeos: até 60 s e 50 MB. */
   D.VIDEO_MAX_S = 60;
 
-  /* ---------- Verificação facial (nada é guardado: só passou/não passou + data) ---------- */
-  var faceOk = null;
-  D.faceCarregar = function () {
-    if (faceOk) return faceOk;
-    faceOk = (window.faceapi ? Promise.resolve() : script('vendor/face/face-api.js')).then(function () {
-      var base = abs('vendor/face/model');
-      var n = faceapi.nets;
-      return Promise.all([n.tinyFaceDetector.isLoaded || n.tinyFaceDetector.loadFromUri(base), n.faceLandmark68TinyNet.isLoaded || n.faceLandmark68TinyNet.loadFromUri(base),
-        n.faceRecognitionNet.isLoaded || n.faceRecognitionNet.loadFromUri(base)]);   /* 1.5: sem estimativa de idade na selfie */
-    }).catch(function (e) { faceOk = null; throw e; });
-    return faceOk;
-  };
-  var OPC = function (tam) { return new faceapi.TinyFaceDetectorOptions({ inputSize: tam || 416, scoreThreshold: 0.4 }); };
-  /* Descritores de todos os rostos das fotos do perfil */
-  D.faceDescritores = function (blobs) {
-    return D.faceCarregar().then(function () {
-      return Promise.all(blobs.map(function (b) {
-        var u = URL.createObjectURL(b);
-        return carregarImg(u).then(function (img) {
-          var tam = [416, 320, 608, 224], i = 0;
-          function tenta() {
-            if (i >= tam.length) return [];
-            return faceapi.detectAllFaces(img, OPC(tam[i++])).withFaceLandmarks(true).withFaceDescriptors().then(function (r) { return r.length ? r : tenta(); });
-          }
-          return tenta();
-        }).then(function (r) { URL.revokeObjectURL(u); return r.map(function (x) { return x.descriptor; }); }, function () { URL.revokeObjectURL(u); return []; });
-      }));
-    }).then(function (l) { return [].concat.apply([], l); });
-  };
-  /* Selfie ao vivo: rosto em vários quadros + pequeno movimento (vire o rosto) e compara com as fotos do perfil.
-     1.5: NÃO estima mais a idade (a maioridade é pelo CPF + data de nascimento). Nada é guardado: só confere/não confere.
-     Resolve {ok, distancia, motivo} */
-  D.faceSelfie = function (descritores, opts) {
-    opts = opts || {};
-    return new Promise(function (res) {
-      var stream = null, rodando = true, resultado = null;
-      var m = modal('<p class="mu sm" id="fsmsg">Abrindo a câmera frontal…</p><div class="cam selfie"><video playsinline autoplay muted class="espelho"></video><div class="oval"></div></div>' +
-        '<button class="b" id="fsgo" disabled>Começar verificação</button><p class="mu sm" style="text-align:center">🔒 A selfie é analisada só no seu aparelho e não é enviada nem guardada. Guardamos só o resultado (rosto confere: sim/não) e a data.</p>',
-        { titulo: opts.titulo || 'Verificação facial', fixo: true, aoFechar: function () { rodando = false; D.pararStream(stream); res(resultado || { ok: false, motivo: 'cancelado' }); } });
-      var vid = U.$('video', m.el), msg = U.$('#fsmsg', m.el), bt = U.$('#fsgo', m.el);
-      D.abrirCamera(true).then(function (s) {
-        stream = s; vid.srcObject = s; vid.play().catch(function () {});
-        msg.textContent = 'Encaixe o rosto no oval, com boa luz, e toque em Começar.'; bt.disabled = false;
-      }).catch(function (e) { msg.textContent = D.erroCamera(e); resultado = { ok: false, motivo: 'camera' }; });
-      bt.onclick = function () {
-        bt.disabled = true;
-        var amostras = [], inicio = Date.now(), passo = 0;
-        msg.innerHTML = '<b>Olhe para a câmera…</b>';
-        (function loop() {
-          if (!rodando) return;
-          if (Date.now() - inicio > 25000) { resultado = { ok: false, motivo: 'tempo' }; msg.textContent = 'Não consegui ver seu rosto direito. Tente com mais luz.'; bt.disabled = false; bt.textContent = 'Tentar de novo'; return; }
-          var q = faceapi.detectSingleFace(vid, OPC(320)).withFaceLandmarks(true);
-          q.withFaceDescriptor().then(function (d) {
-            if (d) {
-              var box = d.detection.box, nariz = d.landmarks.getNose()[3];
-              amostras.push({ desc: d.descriptor, rel: (nariz.x - box.x) / box.width });
-              if (amostras.length === 3 && passo === 0) { passo = 1; msg.innerHTML = '<b>Agora vire o rosto devagar para o lado ↔</b>'; }
-            }
-            var rels = amostras.map(function (a) { return a.rel; });
-            var mov = rels.length ? Math.max.apply(null, rels) - Math.min.apply(null, rels) : 0;
-            if (amostras.length >= 5 && mov > 0.1) return concluir();
-            setTimeout(loop, 120);
-          }).catch(function () { setTimeout(loop, 300); });
-        })();
-        function concluir() {
-          var melhor = 9, comparar = descritores && descritores.length;
-          amostras.forEach(function (a) { (descritores || []).forEach(function (d) { melhor = Math.min(melhor, faceapi.euclideanDistance(a.desc, d)); }); });
-          amostras = null;
-          var bom = comparar ? melhor < 0.55 : true;
-          resultado = { ok: bom, distancia: comparar ? Math.round(melhor * 100) / 100 : null, motivo: bom ? 'ok' : 'diferente' };
-          rodando = false; D.pararStream(stream); m.fechar();
-        }
-      };
-    });
-  };
+  /* 1.5.1: verificação facial (selfie × fotos do perfil) REMOVIDA do cadastro e do login. face-api só para o "Cobrir rosto" do editor. */
 
   /* ---------- Print / gravação de tela ---------- */
   D.avisoCapturaTxt = '⚠️ Prints e gravações de tela são proibidos no FireLove. Tentativas são registradas e a conta pode ser banida.';

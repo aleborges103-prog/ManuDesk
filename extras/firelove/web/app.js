@@ -15,8 +15,8 @@
       (FL.filtros.numeros ? '<h4>4. Proibido números e contatos</h4><p>Não é permitido escrever números (telefone, WhatsApp, valores, códigos) em textos, comentários, bio e conversas — nem por extenso, separados por símbolos ou em emoji. O FireLove bloqueia automaticamente e registra as tentativas.</p>'
         : '<h4>4. Contatos e segurança</h4><p>Cuidado ao passar telefone, endereço e dados pessoais: compartilhem só com casais em quem confiam. Nunca enviem dinheiro, códigos ou senhas. Golpes e pedidos de dinheiro podem ser denunciados e levam a banimento.</p>') +
       '<h4>5. Prints e gravações de tela</h4><p>É proibido tirar print ou gravar a tela. No app Android a tela fica preta e a tentativa é registrada; repetir pode levar ao banimento. No iPhone/navegador não é possível bloquear, mas a regra vale igual e vazamentos levam ao banimento.</p>' +
-      '<h4>6. CPF, verificação facial e privacidade (LGPD)</h4><p><b>CPF e data de nascimento:</b> pedimos para confirmar a maioridade e para a segurança da comunidade (evitar contas falsas, contas repetidas e a volta de quem foi banido). O CPF fica guardado de forma protegida: só vocês e a administração do FireLove têm acesso, ele não aparece no perfil e não é compartilhado com ninguém. Base legal: LGPD art. 7º, II e IX (proteção de menores e prevenção a fraudes). Ao excluir a conta, o CPF é apagado — exceto de contas banidas, em que o CPF fica na lista de bloqueio.</p>' +
-      '<p><b>Verificação facial:</b> no cadastro fazemos uma selfie ao vivo comparada com as fotos do perfil, tudo no seu aparelho. A selfie e os dados do rosto NÃO são enviados nem guardados: guardamos só "verificado sim/não" e a data. Suas fotos ficam privadas e só são vistas por casais aprovados e logados. Conversas (textos, fotos, vídeos e áudios) só são lidas pelos dois casais da conversa; a administração só olha uma conversa quando ela é denunciada.</p>' +
+      '<h4>6. CPF e privacidade (LGPD)</h4><p><b>CPF e data de nascimento:</b> pedimos para confirmar a maioridade e para a segurança da comunidade (evitar contas falsas, contas repetidas e a volta de quem foi banido). O CPF fica guardado de forma protegida: só vocês e a administração do FireLove têm acesso, ele não aparece no perfil e não é compartilhado com ninguém. Base legal: LGPD art. 7º, II e IX (proteção de menores e prevenção a fraudes). Ao excluir a conta, o CPF é apagado — exceto de contas banidas, em que o CPF fica na lista de bloqueio.</p>' +
+      '<p><b>Sem reconhecimento facial:</b> o FireLove não faz selfie nem reconhecimento do rosto no cadastro ou no login. Suas fotos ficam privadas e só são vistas por casais aprovados e logados. Conversas (textos, fotos, vídeos e áudios) só são lidas pelos dois casais da conversa; a administração só olha uma conversa quando ela é denunciada.</p>' +
       '<h4>7. Planos</h4><p>Free: postar fotos, comentar, curtir todo mundo e seguir. Premium: tudo do Free + postar vídeos, conversar no privado com qualquer casal, ver quem curtiu e quem segue vocês, transmitir e assistir lives, estrela dourada ★. Pagamento por PIX; o Premium vale pelo período do plano, a contar da confirmação.</p>' +
       '<h4>8. Banimento</h4><p>Contas banidas não podem entrar de novo, e o e-mail banido não pode criar nova conta.</p>' +
       '<h4>9. Excluir a conta</h4><p>A qualquer momento em Perfil → "Excluir minha conta". Perfil, fotos, vídeos, postagens, curtidas e conversas são apagados.</p></div>';
@@ -57,7 +57,7 @@
       '<label>Desejos (toque para escolher)</label>' + ch(FL.DESEJOS, c.desejos, 'desejos') +
       '<label>Outros desejos (texto livre)</label><textarea id="f_dtxt" maxlength="800">' + U.esc(c.desejos_txt) + '</textarea>' +
       '<label>O que vocês procuram</label>' + ch(FL.PROCURA, c.procurando, 'procurando') +
-      '<label>Fotos do casal (1 a 6, rosto visível, sem nudez)</label><div class="miniat" id="f_fotos"></div>' +
+      '<label>Fotos do casal (1 a 6, sem nudez)</label><div class="miniat" id="f_fotos"></div>' +
       '<div class="row" style="margin-top:8px"><button type="button" class="s" id="f_cam">📷 Tirar foto</button><button type="button" class="s" id="f_gal">🖼️ Galeria</button></div>';
   }
   /* 1.3 — Confere foto: OCR anti-números. Se achar números, BORRA as áreas (tesseract, no aparelho), mostra o
@@ -192,25 +192,6 @@
       return FL.apagarArquivos(st.removidas).then(function () { return st.atuais.concat(novos); });
     });
   }
-  /* Verificação facial: blobs das fotos do perfil -> selfie ao vivo. Resolve {ok, manual} */
-  function verificarRosto(blobs) {
-    carregando(true, 'Preparando a verificação facial...');
-    return FL.faceDescritores(blobs).then(function (descs) {
-      carregando(false);
-      if (!descs.length) { aviso('Não encontramos rosto nas fotos do perfil. Use pelo menos uma foto com o rosto bem visível.', 'Verificação facial'); return { ok: false, semRosto: true }; }
-      var tentativa = function (n) {
-        return FL.faceSelfie(descs).then(function (r) {
-          if (r.ok) { toast('Rosto verificado ✓'); return { ok: true }; }
-          if (r.motivo === 'cancelado' || r.motivo === 'camera') return dlg('Verificação não concluída. Vocês podem tentar de novo ou enviar o perfil para análise manual da administração (pode demorar).', 'Tentar de novo', false, 'Análise manual').then(function (de) { return de ? tentativa(n + 1) : { ok: false, manual: true }; });
-          var txt = r.motivo === 'diferente' ? 'O rosto da selfie não parece com as fotos do perfil.' : 'Não consegui concluir a verificação.';
-          if (n >= 3) return aviso(txt + ' O perfil vai para análise manual.').then(function () { return { ok: false, manual: true }; });
-          return dlg(txt + ' Tente de novo com boa luz, sem óculos escuros, olhando para a câmera.', 'Tentar de novo', false, 'Análise manual').then(function (de) { return de ? tentativa(n + 1) : { ok: false, manual: true }; });
-        });
-      };
-      return tentativa(1);
-    }).catch(function (e) { carregando(false); aviso('A verificação facial não carregou neste aparelho (' + FL.erro(e) + '). O perfil vai para análise manual.'); return { ok: false, manual: true }; });
-  }
-
   /* ================= 1.5: CPF + data de nascimento (substitui a selfie de idade) =================
      CPF do titular da conta (um dos dois), único por conta (constraint no banco), 18+ pela data de nascimento.
      Gravado só pela RPC fl_set_cpf (tabela fl_cpf: só o dono e o ADM leem). CPF banido não cadastra.
@@ -270,8 +251,7 @@
     document.body.classList.remove('comtabs'); window.FL_TELA = 'cadastro';
     app('<header><button id="cv">‹ Voltar</button><h1>Criar conta do casal</h1></header><main><div class="card" id="cf">' + formCasal({}, true) +
       '<label style="display:flex;align-items:flex-start;gap:4px;color:var(--tx);margin-top:16px"><input type="checkbox" id="f_18"><span>Somos maiores de 18 anos e concordamos com os <a href="#" id="f_ter">termos</a>.</span></label>' +
-      '<p class="mu sm">Ao continuar, faremos uma <b>selfie ao vivo</b> para conferir que vocês são as pessoas das fotos (nada da selfie é enviado ou guardado).</p>' +
-      '<button class="b" id="f_ok">Continuar para a verificação facial</button></div></main>');
+      '<button class="b" id="f_ok">Criar conta</button></div></main>');
     var el = U.$('#cf'), st = ligarForm(el, []); ligarCPF(el);
     U.$('#f_ter').onclick = function (e) { e.preventDefault(); verTermos(); };
     U.$('#cv').onclick = telaLogin;
@@ -281,15 +261,13 @@
       try { cpf = lerCPF(el); d = lerForm(el); } catch (e) { return aviso(e.message); }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return aviso('Digite um e-mail válido.');
       if (senha.length < 6) return aviso('A senha precisa ter pelo menos 6 caracteres.');
-      if (!st.novas.length) return aviso('Adicionem pelo menos uma foto do casal com o rosto visível.');
+      if (!st.novas.length) return aviso('Adicionem pelo menos uma foto do casal.');
       if (!U.$('#f_18').checked) return aviso('Para continuar, confirmem que são maiores de 18 anos e concordam com os termos.');
       carregando(true, 'Conferindo...');
       sb.rpc('fl_email_banido', { p_email: email }).then(function (r) {
         carregando(false);
         if (r.data === true) throw new Error('FL_EMAIL_BANIDO');
-        return verificarRosto(st.novas.map(function (n) { return n.blob; }));
-      }).then(function (fc) {
-        if (!fc || (!fc.ok && !fc.manual)) return;
+        /* 1.5.1: sem selfie/reconhecimento facial. A aprovação vem do servidor: CPF válido + 18+ (fl_set_cpf / fl_profiles_guard). */
         carregando(true, 'Criando a conta...');
         return sb.auth.signUp({ email: email, password: senha }).then(function (r) {
           if (r.error) throw r.error;
@@ -300,8 +278,7 @@
             return sb.rpc('fl_delete_my_account').then(function () { return sb.auth.signOut(); }, function () {}).then(function () { S.user = null; throw e; });
           }).then(function () {
             return sb.from('fl_profiles').insert(d).then(function (x) { if (x.error) throw x.error; return salvarFotos(uid, st); })
-              .then(function (fotos) { return sb.from('fl_profiles').update({ fotos: fotos }).eq('id', uid); })
-              .then(function () { return sb.rpc('fl_set_face_check', { p_ok: !!fc.ok }); });
+              .then(function (fotos) { return sb.from('fl_profiles').update({ fotos: fotos }).eq('id', uid); });
           });
         }).then(function () { carregando(false); toast('Conta criada!'); iniciar(); });
       }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
@@ -339,39 +316,19 @@
   }
   function telaCompletar() {
     app('<header><h1>Complete o perfil</h1><button id="sa">Sair</button></header><main><div class="card" id="cf"><p class="mu">Falta o perfil do casal para esta conta.</p>' + formCasal({}, false) +
-      '<label style="display:flex;gap:4px;color:var(--tx);margin-top:16px"><input type="checkbox" id="f_18"><span>Somos maiores de 18 anos e concordamos com os <a href="#" id="f_ter">termos</a>.</span></label><button class="b" id="f_ok">Continuar para a verificação facial</button></div></main>');
+      '<label style="display:flex;gap:4px;color:var(--tx);margin-top:16px"><input type="checkbox" id="f_18"><span>Somos maiores de 18 anos e concordamos com os <a href="#" id="f_ter">termos</a>.</span></label><button class="b" id="f_ok">Salvar perfil</button></div></main>');
     var el = U.$('#cf'), st = ligarForm(el, []);
     U.$('#sa').onclick = sair; U.$('#f_ter').onclick = function (e) { e.preventDefault(); verTermos(); };
     U.$('#f_ok').onclick = function () {
       var d; try { d = lerForm(el); } catch (e) { return aviso(e.message); }
-      if (!st.novas.length) return aviso('Adicionem pelo menos uma foto do casal com o rosto visível.');
+      if (!st.novas.length) return aviso('Adicionem pelo menos uma foto do casal.');
       if (!U.$('#f_18').checked) return aviso('Confirmem que são maiores de 18 anos e concordam com os termos.');
-      verificarRosto(st.novas.map(function (n) { return n.blob; })).then(function (fc) {
-        if (!fc || (!fc.ok && !fc.manual)) return;
-        d.id = S.user.id; carregando(true, 'Salvando...');
-        return sb.from('fl_profiles').insert(d).then(function (x) { if (x.error) throw x.error; return salvarFotos(d.id, st); })
-          .then(function (f) { return sb.from('fl_profiles').update({ fotos: f }).eq('id', d.id); })
-          .then(function () { return sb.rpc('fl_set_face_check', { p_ok: !!fc.ok }); })
-          .then(function () { carregando(false); iniciar(); });
-      }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+      d.id = S.user.id; carregando(true, 'Salvando...');
+      sb.from('fl_profiles').insert(d).then(function (x) { if (x.error) throw x.error; return salvarFotos(d.id, st); })
+        .then(function (f) { return sb.from('fl_profiles').update({ fotos: f }).eq('id', d.id); })
+        .then(function () { carregando(false); iniciar(); })
+        .catch(function (e) { carregando(false); aviso(FL.erro(e)); });
     };
-  }
-  /* Refazer verificação facial com as fotos já salvas */
-  function refazerFace() {
-    if (!S.me.fotos.length) return aviso('Adicionem uma foto com o rosto visível em Editar perfil.');
-    carregando(true, 'Baixando suas fotos...');
-    FL.urls(S.me.fotos).then(function (m) {
-      return Promise.all(S.me.fotos.map(function (p) { return m[p] ? fetch(m[p]).then(function (r) { return r.blob(); }).catch(function () { return null; }) : null; }));
-    }).then(function (bs) {
-      carregando(false);
-      return verificarRosto(bs.filter(Boolean));
-    }).then(function (fc) {
-      if (!fc || (!fc.ok && !fc.manual)) return;
-      return sb.rpc('fl_set_face_check', { p_ok: !!fc.ok }).then(function () { return carregarMe(); }).then(function () {
-        aviso(fc.ok ? 'Rosto verificado! ' + (S.me.status === 'aprovado' ? 'Perfil aprovado. 🔥' : 'Aguardem a aprovação.') : 'Seu perfil foi para análise manual da administração.');
-        S.pilha = []; abrirAba(S.tab);
-      });
-    }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
   }
   function telaBloqueado() {
     app('<div class="hero"><div class="logo"><div class="ic">🔒</div><h1>Conta bloqueada</h1><p>Esta conta foi bloqueada/banida pela administração do FireLove.</p></div><div class="card"><button class="b" id="sa">Sair</button></div></div>');
@@ -397,13 +354,11 @@
     if (U.$('#hp')) U.$('#hp').onclick = function () { telaPremium(); };
     if (U.$('#hl')) U.$('#hl').onclick = function () { irPara(telaLives); };
     if (U.$('#hv')) U.$('#hv').onclick = function () { window.voltar(); };
-    if (U.$('#bfc')) U.$('#bfc').onclick = refazerFace;
     window.FL_TELA = titulo;
     return U.$('#mn');
   }
   function bannerPendente() {
-    return S.me.face_ok ? '<div class="banner">⏳ Seu perfil está em análise. Enquanto isso, completem o perfil e postem; os outros casais aparecem depois da aprovação.</div>'
-      : '<div class="banner">⏳ Perfil em análise. ' + (S.me.face_checked_at ? 'A verificação facial não passou — ' : '') + 'Façam a verificação facial para aprovar na hora. <button class="s p" id="bfc">🙂 Verificar rosto</button></div>';
+    return '<div class="banner">⏳ Seu perfil está em análise pela administração. Enquanto isso, completem o perfil e postem; os outros casais aparecem depois da aprovação.</div>';
   }
   function irPara(fn) { S.pilha.push(S.atual); S.atual = fn; fn(); }
   window.voltarTela = function () {
@@ -697,7 +652,6 @@
         h += '<div class="card"><h3>Vocês curtiram</h3>' + (ec.length ? ec.map(item).join('') : '<p class="mu">Toque em ❤️ Curtir no perfil de um casal.</p>') + '</div>';
         mn.innerHTML = (S.me.status === 'pendente' ? bannerPendente() : '') + h;
         FL.preencher(mn);
-        if (U.$('#bfc')) U.$('#bfc').onclick = refazerFace;
         if (U.$('#vp')) U.$('#vp').onclick = function () { travado('ver_curtidas'); };
         U.$$('.conv', mn).forEach(function (d) { d.onclick = function () { irPara(function () { verCasal(d.dataset.id); }); }; });
       });
@@ -945,7 +899,7 @@
     var st = { pendente: '<span class="tag w">⏳ Em análise</span>', aprovado: '<span class="tag ok">✓ Aprovado</span>', bloqueado: '<span class="tag e">Bloqueado</span>' }[c.status];
     var mn = casca('Meu perfil', (c.fotos.length ? '<div class="fotos">' + c.fotos.map(function (f) { return '<img data-foto="' + U.esc(f) + '" data-ver="' + U.esc(f) + '">'; }).join('') + '</div>' : '<div class="banner i">Adicionem fotos do casal (sem nudez).</div>') +
       '<div class="card"><div class="between"><h3>' + U.esc(c.apelido) + FL.estrela(c) + '</h3>' + st + '</div><div class="mu">' + nomes(c) + ' · 📍 ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</div>' +
-      '<p>' + (prem ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + '</span>' : '<span class="tag g">Conta Free</span>') + ' ' + (c.face_ok ? '<span class="tag ok">🙂 Rosto verificado</span>' : '<span class="tag w">Rosto não verificado</span>') + '</p>' +
+      '<p>' + (prem ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + '</span>' : '<span class="tag g">Conta Free</span>') + '</p>' +
       '<p class="mu sm" id="fi">…</p>' +
       (c.bio ? '<p style="white-space:pre-wrap">' + U.esc(c.bio) + '</p>' : '') +
       '<div class="row" style="margin-top:12px"><button class="s" id="pe">✏️ Editar perfil</button><button class="s p" id="pn">➕ Postar</button></div>' +
@@ -953,7 +907,6 @@
       '<h3 class="sec">Minhas postagens</h3><div id="mp"><span class="spin"></span></div>' +
       '<div class="card"><h3>Ajustes</h3>' +
       '<button class="b bo" id="a1">👑 ' + (prem ? 'Renovar Premium' : 'Planos Premium') + '</button>' +
-      (c.face_ok ? '' : '<button class="b b2" id="a7">🙂 Fazer verificação facial</button>') +
       '<button class="b b2" id="a2">🧾 Meus pagamentos</button><button class="b b2" id="a3">🚫 Casais bloqueados</button><button class="b b2" id="a4">📄 Termos de uso e privacidade</button><button class="b b2" id="a8">🔥 FireLove Suporte' + (S.supNaoLidas ? ' <span class="nlida">' + S.supNaoLidas + '</span>' : '') + '</button>' +
       '<button class="b b2" id="a5">Sair</button><button class="b b3" id="a6">Excluir minha conta</button><p class="mu sm" style="text-align:center">' + U.esc(S.user.email) + '</p>' +
       '<p class="mu sm" style="text-align:center">' + FL.avisoCapturaTxt + '</p><p class="mu sm" style="text-align:center;opacity:.7">FireLove ' + U.esc(FL_CFG.versao) + '</p></div>');
@@ -965,7 +918,6 @@
     U.$('#psg').onclick = function () { if (!prem) return travado('seguidores'); irPara(function () { listaSeguir('seguidores'); }); };
     U.$('#psq').onclick = function () { irPara(function () { listaSeguir('seguindo'); }); };
     U.$('#a1').onclick = function () { telaPremium(); };
-    if (U.$('#a7')) U.$('#a7').onclick = refazerFace;
     U.$('#a2').onclick = function () { irPara(meusPagamentos); };
     U.$('#a3').onclick = function () { irPara(bloqueados); };
     U.$('#a4').onclick = verTermos;
