@@ -527,6 +527,42 @@ var FL = (function () {
 
   D.DESEJOS = ['Amizade', 'Conversa', 'Jantar a quatro', 'Viagens', 'Festas', 'Encontro casual', 'Troca de casais', 'Ménage', 'Exibicionismo', 'Voyeurismo', 'Massagem', 'Praia/Naturismo', 'Clube/Casa de swing', 'Só observar', 'Sem pressa'];
   D.PROCURA = ['Casal', 'Mulher', 'Homem', 'Amizade com casais', 'Grupo'];
+  /* 1.6: casais E solteiros. [id, nome completo, nome curto (feed), ícone] */
+  D.TIPOS = [['casal_mf', 'Casal (Ele e Ela)', 'Casal', '⚤'], ['casal_mm', 'Casal (Ele e Ele)', 'Casal', '⚣'], ['casal_ff', 'Casal (Ela e Ela)', 'Casal', '⚢'],
+    ['homem', 'Homem', 'Homem', '♂'], ['mulher', 'Mulher', 'Mulher', '♀'], ['homem_trans', 'Homem Trans', 'Homem Trans', '⚧'], ['mulher_trans', 'Mulher Trans', 'Mulher Trans', '⚧'], ['nao_binario', 'Não-binário', 'Não-binário', '⚲']];
+  D.ORIENTACOES = ['Hétero', 'Bissexual', 'Gay', 'Lésbica', 'Pansexual', 'Outra'];
+  D.BUSCA = ['Casais', 'Homens', 'Mulheres', 'Homens Trans', 'Mulheres Trans', 'Não-binários'];
+  /* filtros por tipo (Explorar / ADM): 'casal' = os 3 tipos de casal */
+  D.GRUPOS = [['', 'Todos'], ['casal', 'Casais'], ['homem', 'Homens'], ['mulher', 'Mulheres'], ['homem_trans', 'Homens Trans'], ['mulher_trans', 'Mulheres Trans'], ['nao_binario', 'Não-binários']];
+  D.filtrarTipo = function (q, g) { return !g ? q : g === 'casal' ? q.like('tipo', 'casal%') : q.eq('tipo', g); };
+  D.tipoInfo = function (t) { var x = D.TIPOS.filter(function (a) { return a[0] === (t || 'casal_mf'); })[0] || D.TIPOS[0]; return { id: x[0], nome: x[1], curto: x[2], ic: x[3] }; };
+  D.ehCasal = function (c) { return !c || !c.tipo || /^casal/.test(c.tipo); };
+  D.idades = function (c) { return D.ehCasal(c) && c.idade2 ? c.idade1 + '/' + c.idade2 + ' anos' : c.idade1 + ' anos'; };
+  D.pessoas = function (c) { return D.ehCasal(c) && c.nome2 ? U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2 : U.esc(c.nome1) + ' ' + c.idade1; };
+  var MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  D.desde = function (d) { d = new Date(d); return 'Desde ' + MESES[d.getMonth()] + '/' + d.getFullYear(); };
+  D.online = function (c) {
+    if (!c || !c.visto_em) return '';
+    var s = (Date.now() - new Date(c.visto_em).getTime()) / 1000;
+    return s < 300 ? 'Online agora' : 'Visto ' + (s < 86400 * 7 ? 'há ' + U.quando(c.visto_em) : 'em ' + U.data(c.visto_em));
+  };
+  /* "Tipo · Cidade/UF" (cabeçalho das postagens) */
+  D.linhaTipo = function (c) { return U.esc(D.tipoInfo(c.tipo).curto) + (c.cidade ? ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) : ''); };
+  /* miniatura quadrada (grade "Fotos"): corta o centro, ~360 px, JPEG leve */
+  D.miniatura = function (blob, lado) {
+    lado = lado || 360;
+    return new Promise(function (res) {
+      var u = URL.createObjectURL(blob), im = new Image();
+      im.onload = function () {
+        var w = im.naturalWidth, h = im.naturalHeight, k = Math.min(w, h), c = document.createElement('canvas');
+        c.width = c.height = Math.min(lado, k);
+        c.getContext('2d').drawImage(im, (w - k) / 2, (h - k) / 2, k, k, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(u); c.toBlob(function (b) { res(b); }, 'image/jpeg', 0.72);
+      };
+      im.onerror = function () { URL.revokeObjectURL(u); res(null); };
+      im.src = u;
+    });
+  };
   D.MOTIVO_MENOR = 'Menor de idade (criança ou adolescente na foto ou no perfil)';
   D.MOTIVOS = ['Perfil falso', 'Foto imprópria ou nudez pública', 'Número de telefone / contato escondido', 'Assédio ou ofensa', D.MOTIVO_MENOR, 'Golpe / pede dinheiro', 'Print ou vazamento de conversa', 'Spam', 'Outro'];
   return D;

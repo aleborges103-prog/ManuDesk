@@ -4,7 +4,7 @@
   var S = { tab: /^#(inicio|casais|conteudo|denuncias|seguranca|pagamentos|planos|ajustes)$/.test(location.hash) ? location.hash.slice(1) : 'inicio', filtroCasais: 'todos', busca: '', filtroPag: 'abertos', filtroDen: 'aberta', conteudo: 'posts', seg: 'prints', emails: {} };
   var root = document.createElement('div'); root.id = 'root'; document.body.appendChild(root);
   var app = function (h) { root.innerHTML = h; };
-  var ABAS = [['inicio', '📊', 'Início'], ['casais', '💞', 'Casais'], ['conteudo', '📰', 'Conteúdo'], ['denuncias', '⚠️', 'Denúncias'], ['seguranca', '🛡️', 'Segurança'], ['pagamentos', '💰', 'Pagam.'], ['planos', '👑', 'Planos'], ['ajustes', '⚙️', 'Ajustes']];
+  var ABAS = [['inicio', '📊', 'Início'], ['casais', '💞', 'Perfis'], ['conteudo', '📰', 'Conteúdo'], ['denuncias', '⚠️', 'Denúncias'], ['seguranca', '🛡️', 'Segurança'], ['pagamentos', '💰', 'Pagam.'], ['planos', '👑', 'Planos'], ['ajustes', '⚙️', 'Ajustes']];
   window.voltarTela = function () { if (S.tab !== 'inicio' && S.logado) { abrir('inicio'); return true; } return false; };
   var carreg = '<div class="vazio"><span class="spin"></span></div>';
   var falha = function (mn) { return function (e) { if (mn) mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; }; };
@@ -71,9 +71,9 @@
       if (rs[0].error) throw rs[0].error;
       var s = rs[0].data, c = rs[1].data || {};
       var box = function (n, t, go) { return '<div class="card"' + (go ? ' data-go="' + go + '" style="cursor:pointer"' : '') + '><b>' + n + '</b><span class="mu sm">' + t + '</span></div>'; };
-      mn.innerHTML = (!c.pix_chave ? '<div class="banner e">⚠️ Cadastre sua chave PIX em Ajustes para os casais poderem pagar.</div>' : '') +
+      mn.innerHTML = (!c.pix_chave ? '<div class="banner e">⚠️ Cadastre sua chave PIX em Ajustes para os perfis poderem pagar.</div>' : '') +
         (s.revisao ? '<div class="banner e" data-go="conteudo:revisao" style="cursor:pointer">🧒 ' + s.revisao + ' item(ns) antigos aguardando revisão — toque para revisar.</div>' : '') +
-        '<div class="stat">' + box(s.casais, 'casais', 'casais:todos') + box(s.pendentes, 'aguardando aprovação', 'casais:pendente') + box(s.premium, 'Premium ativos', 'casais:premium') + box(s.bloqueados, 'bloqueados', 'casais:bloqueado') +
+        '<div class="stat">' + box(s.casais, 'perfis', 'casais:todos') + box(s.pendentes, 'aguardando aprovação', 'casais:pendente') + box(s.premium, 'Premium ativos', 'casais:premium') + box(s.bloqueados, 'bloqueados', 'casais:bloqueado') +
         box(s.banidos, 'e-mails banidos', 'seguranca:banidos') + box(s.sem_cpf || 0, 'sem CPF (pedido no próximo acesso)', 'casais:semcpf') + box(s.cpfs_banidos || 0, 'CPFs banidos', 'seguranca:cpfs') +
         box(s.pag_aguardando, 'pagamentos em aberto', 'pagamentos') + box(s.revisao || 0, 'em revisão', 'conteudo:revisao') + box(s.denuncias_abertas, 'denúncias abertas', 'denuncias') + box(U.money(s.receita_mes), 'recebido no mês', '') + box(U.money(s.receita_total), 'recebido no total', '') +
         box(s.posts, 'postagens', 'conteudo:posts') + box(s.comentarios, 'comentários', 'conteudo:comentarios') + box(s.lives_agora, 'lives agora', 'conteudo:lives') + box(s.curtidas, 'curtidas', '') + box(s.seguidores, 'seguidas', '') + box(s.mensagens, 'mensagens', '') +
@@ -166,7 +166,7 @@
     ['aand', '🛠️ Painel ADM Android (APK)', 'https://is.gd/fireloveadmapk'],
     ['aios', '🛠️ Painel ADM iPhone e PC', 'https://is.gd/fireloveadm']
   ];
-  var MSG_DIV = 'Conheça o FireLove 🔥😈 a rede social só para casais (18+).\n\n🤖 Android: https://is.gd/fireloveapk\n🍎 iPhone e PC: https://is.gd/firelove\n\nNo iPhone, abra no Safari e toque em Compartilhar → Adicionar à Tela de Início.';
+  var MSG_DIV = 'Conheça o FireLove 🔥😈 a rede social liberal para casais e solteiros +18.\n\n🤖 Android: https://is.gd/fireloveapk\n🍎 iPhone e PC: https://is.gd/firelove\n\nNo iPhone, abra no Safari e toque em Compartilhar → Adicionar à Tela de Início.';
   function abrirUrl(u) { if (NATIVE && FLNative.abrir) FLNative.abrir(u); else window.open(u, '_blank'); }
   function cardLinks() {
     var h = '<div class="card" style="margin-top:12px"><b>📲 Links do app para enviar e baixar</b>';
@@ -189,12 +189,13 @@
     };
   }
 
-  /* ================= CASAIS ================= */
+  /* ================= PERFIS (casais e solteiros; a aba continua com id 'casais') ================= */
   var FILT = [['todos', 'Todos'], ['pendente', 'Pendentes'], ['aprovado', 'Aprovados'], ['bloqueado', 'Bloqueados'], ['premium', 'Premium'], ['semcpf', 'Sem CPF']];
   function abaCasais() {
-    var mn = casca('Casais', '<div class="card"><div class="row"><input id="bq" placeholder="Buscar nome, e-mail, cidade ou CPF" value="' + U.esc(S.busca) + '"><button class="s p" id="bn" style="flex:0 0 auto">➕ Adicionar</button></div><div style="margin-top:10px">' +
-      chips(FILT, S.filtroCasais, 'f') + '</div></div><div id="lst">' + carreg + '</div>');
+    var mn = casca('Perfis', '<div class="card"><div class="row"><input id="bq" placeholder="Buscar nome, e-mail, cidade ou CPF" value="' + U.esc(S.busca) + '"><button class="s p" id="bn" style="flex:0 0 auto">➕ Adicionar</button></div><div style="margin-top:10px">' +
+      chips(FILT, S.filtroCasais, 'f') + '</div><div style="margin-top:8px" id="ftp">' + chips(FL.GRUPOS.map(function (g) { return [g[0] || 'todos', g[0] ? g[1] : 'Todos os tipos']; }), S.filtroTipo || 'todos', 'tp') + '</div></div><div id="lst">' + carreg + '</div>');
     U.$$('[data-f]', mn).forEach(function (b) { b.onclick = function () { S.filtroCasais = b.dataset.f; abaCasais(); }; });
+    U.$$('[data-tp]', mn).forEach(function (b) { b.onclick = function () { S.filtroTipo = b.dataset.tp === 'todos' ? '' : b.dataset.tp; abaCasais(); }; });
     var t; U.$('#bq').oninput = function () { clearTimeout(t); t = setTimeout(function () { S.busca = U.$('#bq').value.trim(); listar(); }, 350); };
     U.$('#bn').onclick = adicionarCasal;
     listar();
@@ -210,6 +211,7 @@
     var semCpf = S.filtroCasais === 'semcpf' ? sb.from('fl_cpf').select('user_id').limit(5000).then(function (r) { S.comCpf = (r.data || []).map(function (x) { return x.user_id; }); }) : Promise.resolve();
     semCpf.then(function () {
       if (S.filtroCasais === 'semcpf') q = sb.from('fl_profiles').select('*').order('created_at', { ascending: false }).limit(300).not('id', 'in', '(' + (S.comCpf || []).concat(['00000000-0000-0000-0000-000000000000']).join(',') + ')');
+      q = FL.filtrarTipo(q, S.filtroTipo);   /* 1.6: filtro por tipo de perfil */
       return Promise.all([porEmail, porCpf]);
     }).then(function (rr) {
       var re = rr[0], ids = (re.data || []).map(function (x) { return x.id; }).concat((rr[1].data || []).map(function (x) { return x.user_id; }));
@@ -223,7 +225,7 @@
         var cp = {}; ((rs2[1] || {}).data || []).forEach(function (x) { cp[x.user_id] = x; });
         l.forEach(function (c) { c.email = S.emails[c.id]; c.cpf = cp[c.id] || null; });
         var el = U.$('#lst'); if (!el) return;
-        el.innerHTML = l.length ? '<div class="lista2">' + l.map(cardCasal).join('') + '</div>' : '<div class="vazio">Nenhum casal.</div>';
+        el.innerHTML = l.length ? '<div class="lista2">' + l.map(cardCasal).join('') + '</div>' : '<div class="vazio">Nenhum perfil.</div>';
         FL.preencher(el);
         U.$$('[data-ac]', el).forEach(function (bt) { bt.onclick = function () { acao(bt.dataset.ac, l.filter(function (c) { return c.id === bt.dataset.id; })[0]); }; });
       });
@@ -233,7 +235,7 @@
   function cardCasal(c) {
     var b = function (ac, txt, cl) { return '<button class="s ' + (cl || '') + '" data-ac="' + ac + '" data-id="' + c.id + '">' + txt + '</button>'; };
     return '<div class="card"><div class="row" style="align-items:flex-start">' + (c.fotos[0] ? '<img class="av" data-foto="' + U.esc(c.fotos[0]) + '" style="flex:0 0 52px">' : '<div class="av semfoto" style="flex:0 0 52px"></div>') +
-      '<div style="flex:1;min-width:0"><div class="between"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b>' + tagStatus(c) + '</div><div class="mu sm">' + U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2 + ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</div>' +
+      '<div style="flex:1;min-width:0"><div class="between"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b>' + tagStatus(c) + '</div><div class="sm tipo-adm" data-tipo="' + U.esc(c.tipo || 'casal_mf') + '">' + FL.tipoInfo(c.tipo).ic + ' ' + U.esc(FL.tipoInfo(c.tipo).nome) + (c.tipo_ok ? '' : ' <span class="mu">(não confirmado)</span>') + '</div><div class="mu sm">' + FL.pessoas(c) + ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</div>' +
       '<div class="mu sm">' + U.esc(c.email || '') + ' · desde ' + U.data(c.created_at) + (c.criado_por_admin ? ' · adicionado pelo admin' : '') + '</div>' +
       '<div class="mu sm">🪪 CPF: ' + (c.cpf ? '<span class="cpf-m" id="cpf_' + c.id + '">' + FL.mascararCPF(c.cpf.cpf) + '</span> <button class="lnk" data-ac="cpfver" data-id="' + c.id + '" style="padding:0 4px">👁️ mostrar</button>' : '<b style="color:#b35c00">não informado</b> (pedido no próximo acesso)') + '</div>' +
       (c.premium_until && new Date(c.premium_until) > new Date() ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + (c.status !== 'aprovado' ? ' (vale após aprovar)' : '') + '</span>' : '<span class="tag g">Free</span>') + '</div></div>' +
@@ -256,26 +258,26 @@
     if (ac === 'msg') return enviarMensagem(c);
     if (!c) return;
     if (ac === 'ver') return verCasal(c);
-    if (ac === 'aprovar') return upd(c, { status: 'aprovado' }, 'Casal aprovado.');
-    if (ac === 'desbloquear') return upd(c, { status: 'aprovado' }, 'Casal desbloqueado.');
+    if (ac === 'aprovar') return upd(c, { status: 'aprovado' }, 'Perfil aprovado.');
+    if (ac === 'desbloquear') return upd(c, { status: 'aprovado' }, 'Perfil desbloqueado.');
     if (ac === 'cpfver') {
       var sp = U.$('#cpf_' + c.id); if (!sp || !c.cpf) return;
       var bv = U.$('[data-ac="cpfver"][data-id="' + c.id + '"]');
       if (sp.dataset.aberto === '1') { sp.textContent = FL.mascararCPF(c.cpf.cpf); sp.dataset.aberto = ''; if (bv) bv.textContent = '👁️ mostrar'; return; }
       sp.textContent = FL.formatarCPF(c.cpf.cpf) + ' · nasc. ' + c.cpf.nascimento.split('-').reverse().join('/'); sp.dataset.aberto = '1'; if (bv) bv.textContent = '🙈 ocultar'; return;
     }
-    if (ac === 'bloquear') return dlg('Bloquear ' + c.apelido + '? O casal não consegue mais usar o app (o e-mail NÃO é banido; para isso use Banir).', 'Bloquear', true).then(function (ok) { if (ok) upd(c, { status: 'bloqueado' }, 'Casal bloqueado.'); });
+    if (ac === 'bloquear') return dlg('Bloquear ' + c.apelido + '? O perfil não consegue mais usar o app (o e-mail NÃO é banido; para isso use Banir).', 'Bloquear', true).then(function (ok) { if (ok) upd(c, { status: 'bloqueado' }, 'Perfil bloqueado.'); });
     if (ac === 'banir') return banir(c);
     if (ac === 'premium') return premium(c);
     if (ac === 'senha') return perguntar('Nova senha para ' + c.apelido, [{ id: 's', rotulo: 'Nova senha (mínimo 6)', tipo: 'text' }], 'Trocar senha').then(function (r) {
       if (!r) return;
-      sb.rpc('fl_admin_set_password', { p_user: c.id, p_senha: r.s }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); aviso('Senha trocada. Passe a nova senha para o casal pessoalmente.'); });
+      sb.rpc('fl_admin_set_password', { p_user: c.id, p_senha: r.s }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); aviso('Senha trocada. Passe a nova senha para a pessoa/casal pessoalmente.'); });
     });
     if (ac === 'excluir') return dlg('Excluir ' + c.apelido + ' (' + (c.email || '') + ')?\n\nApaga perfil, fotos, vídeos, postagens, curtidas e conversas. Não dá para desfazer. (Excluir NÃO bane o e-mail.)', 'Excluir', true).then(function (ok) {
       if (!ok) return;
       carregando(true, 'Excluindo...');
       FL.apagarPastas(c.id).then(function () { return sb.rpc('fl_admin_delete_user', { p_id: c.id }); }).then(function (r) {
-        carregando(false); if (r.error) throw r.error; toast('Casal excluído.'); listar();
+        carregando(false); if (r.error) throw r.error; toast('Perfil excluído.'); listar();
       }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
     });
   }
@@ -295,7 +297,7 @@
     Promise.all([sb.from('fl_posts').select('*').eq('user_id', c.id).order('created_at', { ascending: false }).limit(50), sb.rpc('fl_follow_info', { p_user: c.id })]).then(function (rs) {
       var ps = rs[0].data || [], fi = rs[1].data || {};
       U.$('.mdl-b', m.el).innerHTML = (c.fotos.length ? '<div class="fotos" style="margin:0">' + c.fotos.map(function (f) { return '<img data-foto="' + U.esc(f) + '" data-ver="' + U.esc(f) + '" style="height:220px">'; }).join('') + '</div>' : '<p class="mu">Sem fotos.</p>') +
-        '<p>' + tagStatus(c) + ' <span class="mu sm">' + U.esc(c.email || '') + '</span></p><p class="mu">' + U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2 + ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</p>' +
+        '<p>' + tagStatus(c) + ' <span class="mu sm">' + U.esc(c.email || '') + '</span></p><p class="mu">' + FL.tipoInfo(c.tipo).ic + ' ' + U.esc(FL.tipoInfo(c.tipo).nome) + (c.orientacao ? ' · ' + U.esc(c.orientacao) : '') + '<br>' + FL.pessoas(c) + ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + (c.busca && c.busca.length ? '<br>🔍 Busca ' + c.busca.map(U.esc).join(', ') : '') + '</p>' +
         '<p class="mu sm">' + (fi.seguidores || 0) + ' seguidores · ' + (fi.seguindo || 0) + ' seguindo</p>' +
         (c.bio ? '<p style="white-space:pre-wrap">' + U.esc(c.bio) + '</p>' : '') + '<div class="wrap">' + c.desejos.map(function (d) { return '<span class="tag">' + U.esc(d) + '</span>'; }).join('') + c.procurando.map(function (d) { return '<span class="tag g">' + U.esc(d) + '</span>'; }).join('') + '</div>' +
         (c.desejos_txt ? '<p class="mu" style="white-space:pre-wrap">' + U.esc(c.desejos_txt) + '</p>' : '') +
@@ -308,21 +310,24 @@
   function apagarPost(p, depois) {
     dlg('Apagar esta postagem (e seus comentários)?', 'Apagar', true).then(function (ok) {
       if (!ok) return;
-      sb.from('fl_posts').delete().eq('id', p.id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); FL.apagarArquivos([p.midia]); toast('Postagem apagada.'); depois(); });
+      sb.from('fl_posts').delete().eq('id', p.id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); FL.apagarArquivos([p.midia, p.thumb]); toast('Postagem apagada.'); depois(); });
     });
   }
-  /* Adicionar casal: cria o login com um cliente separado (não mexe na sessão do admin) e o perfil já aprovado */
+  /* Adicionar perfil (casal ou solteiro): cria o login com um cliente separado (não mexe na sessão do admin) e o perfil já aprovado */
   function adicionarCasal() {
     var ch = function (lista, nome) { return '<div class="wrap" data-grupo="' + nome + '">' + lista.map(function (d) { return '<button type="button" class="chip" data-v="' + U.esc(d) + '">' + U.esc(d) + '</button>'; }).join('') + '</div>'; };
     var fotos = [];
-    var m = modal('<label>E-mail do casal</label><input id="n_e" type="email"><label>Senha provisória (mínimo 6)</label><input id="n_s" type="text">' +
+    var m = modal('<label>E-mail</label><input id="n_e" type="email"><label>Senha provisória (mínimo 6)</label><input id="n_s" type="text">' +
+      '<label>Tipo de perfil</label><select id="n_tp">' + FL.TIPOS.map(function (t) { return '<option value="' + t[0] + '">' + t[3] + ' ' + t[1] + '</option>'; }).join('') + '</select>' +
+      '<label>Orientação</label><select id="n_or"><option value=""></option>' + FL.ORIENTACOES.map(function (o) { return '<option>' + o + '</option>'; }).join('') + '</select>' +
       '<label>Nome do perfil</label><input id="n_ap" maxlength="40"><div class="row"><div><label>Nome 1</label><input id="n_n1"></div><div style="flex:0 0 80px"><label>Idade</label><input id="n_i1" type="number"></div></div>' +
-      '<div class="row"><div><label>Nome 2</label><input id="n_n2"></div><div style="flex:0 0 80px"><label>Idade</label><input id="n_i2" type="number"></div></div>' +
+      '<div class="row" id="n_p2"><div><label>Nome 2</label><input id="n_n2"></div><div style="flex:0 0 80px"><label>Idade</label><input id="n_i2" type="number"></div></div>' +
       '<div class="row"><div><label>Cidade</label><input id="n_c"></div><div style="flex:0 0 90px"><label>UF</label><select id="n_uf"><option></option>' + UFS.map(function (u) { return '<option>' + u + '</option>'; }).join('') + '</select></div></div>' +
-      '<label>Bio</label><textarea id="n_b"></textarea><label>Desejos</label>' + ch(FL.DESEJOS, 'desejos') + '<label>Procuram</label>' + ch(FL.PROCURA, 'procurando') +
+      '<label>Bio</label><textarea id="n_b"></textarea><label>Desejos</label>' + ch(FL.DESEJOS, 'desejos') + '<label>Busca</label>' + ch(FL.BUSCA, 'busca') +
       '<label>Fotos</label><div class="miniat" id="n_f"></div><div class="row" style="margin-top:8px"><button class="s" id="n_cam">📷 Câmera</button><button class="s" id="n_gal">🖼️ Galeria</button></div>' +
-      '<label style="display:flex;gap:4px;color:var(--tx)"><input type="checkbox" id="n_18"><span>Confirmei que os dois são maiores de 18 anos e aceitaram os termos.</span></label>' +
-      '<button class="b" id="n_ok">Adicionar casal (já aprovado)</button>', { titulo: 'Adicionar casal', fixo: true });
+      '<label style="display:flex;gap:4px;color:var(--tx)"><input type="checkbox" id="n_18"><span>Confirmei que a pessoa (ou as duas do casal) tem 18 anos ou mais e aceitou os termos.</span></label>' +
+      '<button class="b" id="n_ok">Adicionar perfil (já aprovado)</button>', { titulo: 'Adicionar perfil', fixo: true });
+    U.$('#n_tp', m.el).onchange = function () { U.$('#n_p2', m.el).hidden = !/^casal/.test(U.$('#n_tp', m.el).value); };
     U.$$('.chip', m.el).forEach(function (b) { b.onclick = function () { b.classList.toggle('on'); }; });
     var des = function () { U.$('#n_f', m.el).innerHTML = fotos.map(function (f, i) { return '<div class="m"><img src="' + f.url + '"><button data-r="' + i + '">✕</button></div>'; }).join(''); U.$$('[data-r]', m.el).forEach(function (b) { b.onclick = function () { fotos.splice(+b.dataset.r, 1); des(); }; }); };
     var add = function (bs) { bs.slice(0, 6 - fotos.length).forEach(function (b) { if (b) fotos.push({ blob: b, url: URL.createObjectURL(b) }); }); des(); };
@@ -332,14 +337,15 @@
       var g = function (i) { return U.$('#' + i, m.el).value.trim(); };
       var email = g('n_e').toLowerCase(), senha = U.$('#n_s', m.el).value;
       var d = { apelido: g('n_ap'), nome1: g('n_n1'), idade1: parseInt(g('n_i1'), 10), nome2: g('n_n2'), idade2: parseInt(g('n_i2'), 10), cidade: g('n_c'), uf: g('n_uf'), bio: g('n_b'),
-        desejos: U.$$('[data-grupo="desejos"] .chip.on', m.el).map(function (b) { return b.dataset.v; }), procurando: U.$$('[data-grupo="procurando"] .chip.on', m.el).map(function (b) { return b.dataset.v; }),
-        status: 'aprovado', criado_por_admin: true };
+        desejos: U.$$('[data-grupo="desejos"] .chip.on', m.el).map(function (b) { return b.dataset.v; }), busca: U.$$('[data-grupo="busca"] .chip.on', m.el).map(function (b) { return b.dataset.v; }),
+        tipo: U.$('#n_tp', m.el).value, orientacao: U.$('#n_or', m.el).value || null, tipo_ok: true, status: 'aprovado', criado_por_admin: true };
+      var casal = /^casal/.test(d.tipo); if (!casal) { d.nome2 = null; d.idade2 = null; }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return aviso('E-mail inválido.');
       if (senha.length < 6) return aviso('Senha provisória com pelo menos 6 caracteres.');
-      if (d.apelido.length < 2 || !d.nome1 || !d.nome2) return aviso('Preencha nome do perfil e os dois nomes.');
-      if (!FL.idadeOk(d.idade1) || !FL.idadeOk(d.idade2)) return aviso('Os dois precisam ter 18 anos ou mais.');
+      if (d.apelido.length < 2 || !d.nome1 || (casal && !d.nome2)) return aviso(casal ? 'Preencha nome do perfil e os dois nomes.' : 'Preencha nome do perfil e o nome.');
+      if (!FL.idadeOk(d.idade1) || (casal && !FL.idadeOk(d.idade2))) return aviso(casal ? 'Os dois precisam ter 18 anos ou mais.' : 'Precisa ter 18 anos ou mais.');
       if (!d.cidade || !d.uf) return aviso('Informe cidade e UF.');
-      if (FL.filtros.numeros && Filtro.temNumero([d.apelido, d.nome1, d.nome2, d.cidade, d.bio].join(' \n '))) return aviso(Filtro.MSG);
+      if (FL.filtros.numeros && Filtro.temNumero([d.apelido, d.nome1, d.nome2 || '', d.cidade, d.bio].join(' \n '))) return aviso(Filtro.MSG);
       if (!U.$('#n_18', m.el).checked) return aviso('Confirme a maioridade e o aceite dos termos.');
       carregando(true, 'Criando a conta...');
       var tmp = window.supabase.createClient(FL_CFG.url, FL_CFG.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'fl-tmp-' + Date.now() } });
@@ -352,7 +358,7 @@
           if (y.error) throw y.error;
           return Promise.all(fotos.map(function (f) { return FL.enviarFoto('perfil', d.id, f.blob); }));
         }).then(function (ps) { return ps.length ? sb.from('fl_profiles').update({ fotos: ps }).eq('id', d.id) : null; });
-      }).then(function () { carregando(false); m.fechar(); aviso('Casal adicionado e aprovado. Passe o e-mail e a senha provisória para eles pessoalmente.'); S.filtroCasais = 'todos'; abrir('casais'); })
+      }).then(function () { carregando(false); m.fechar(); aviso('Perfil adicionado e aprovado. Passe o e-mail e a senha provisória pessoalmente.'); S.filtroCasais = 'todos'; abrir('casais'); })
         .catch(function (e) { carregando(false); aviso(FL.erro(e)); });
     };
   }
@@ -423,7 +429,7 @@
         var orig = function (x) { return x.revisao_orig ? '<div class="mu sm" style="margin-top:8px">🔍 <b>Original (antes da edição)</b> — só o ADM vê; apagada ao decidir:</div><img class="pmid" data-orig="' + U.esc(x.revisao_orig) + '">' + '<div class="mu sm" style="margin-top:8px">Como foi publicada:</div>' : ''; };
         var motivo = function (x) { return x.revisao_motivo ? ' · <b style="color:#b35c00">' + U.esc(x.revisao_motivo) + '</b>' : ''; };
         var bts = function (t, id, autor, rot) { return '<div class="acoes"><button class="s g" data-ok="' + t + ':' + id + '">✓ ' + (rot || 'Aprovar') + '</button><button class="s r" data-no="' + t + ':' + id + '">✕ Recusar</button><button class="s r" data-bn="' + autor + '">⛔ Banir</button></div>'; };
-        var h = '<div class="banner i">Imagens e vídeos que a verificação automática (no aparelho do casal) não conseguiu confirmar: idade (só adultos) ou, nos vídeos, áudio pouco claro para conferir números falados (ou app antigo sem essa checagem). Até a aprovação, só o autor vê. Recusar apaga a imagem. Fotos com criança/menor clara já são recusadas no aparelho.</div>';
+        var h = '<div class="banner i">Imagens e vídeos que a verificação automática (no aparelho de quem postou) não conseguiu confirmar: idade (só adultos) ou, nos vídeos, áudio pouco claro para conferir números falados (ou app antigo sem essa checagem). Até a aprovação, só o autor vê. Recusar apaga a imagem. Fotos com criança/menor clara já são recusadas no aparelho.</div>';
         h += cs.map(function (c) {
           return '<div class="card post rev-card"><div class="between"><b>🪪 ' + U.esc(c.apelido) + '</b><span class="mu sm">' + U.dataHora(c.idade_checked_at) + '</span></div><div class="mu sm">Conta pausada pela <b>selfie de idade</b> (ECA Digital)' + idade(c.idade_est) + (c.idade_status === 'menor' ? ' · <b style="color:#c0281e">aparelho apontou MENOR</b>' : '') + ' · declararam ' + U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2 + '</div>' +
             (c.idade_selfie ? '<div class="mu sm" style="margin-top:8px">🔍 Selfie (privada, apagada ao decidir):</div><img class="pmid" data-orig="' + U.esc(c.idade_selfie) + '">' : '<p class="mu sm">Sem selfie guardada.</p>') +
@@ -632,7 +638,7 @@
   function bloquearConta(c, bloquear) {
     if (!c) return;
     var nome = c.apelido || c.email || 'esta conta';
-    dlg(bloquear ? 'Bloquear ' + nome + '? Suspensão temporária: o casal não consegue usar o app até vocês desbloquearem. O e-mail NÃO é banido.' : 'Desbloquear ' + nome + '? O casal volta a usar o app.', bloquear ? 'Bloquear' : 'Desbloquear', bloquear).then(function (ok) {
+    dlg(bloquear ? 'Bloquear ' + nome + '? Suspensão temporária: o perfil não consegue usar o app até vocês desbloquearem. O e-mail NÃO é banido.' : 'Desbloquear ' + nome + '? O perfil volta a usar o app.', bloquear ? 'Bloquear' : 'Desbloquear', bloquear).then(function (ok) {
       if (!ok) return;
       sb.rpc('fl_admin_bloquear', { p_user: c.id, p_bloquear: bloquear }).then(function (r) {
         if (r.error) return aviso(FL.erro(r.error));
@@ -641,26 +647,26 @@
     });
   }
 
-  /* ================= FIRELOVE SUPORTE (1.4): mensagens oficiais para o casal ================= */
+  /* ================= FIRELOVE SUPORTE (1.4): mensagens oficiais para o perfil ================= */
   var MODELOS = {
-    print_iphone: 'Aviso: identificamos uma possível tentativa de print ou gravação de tela no seu iPhone. Lembramos que é proibido registrar o conteúdo de outros casais. Se repetir, sua conta pode ser bloqueada.',
-    print: '⚠️ Aviso: detectamos tentativa de print/gravação de tela na conta de vocês. Isso é proibido no FireLove (Termos, item 5) para proteger a privacidade dos outros casais. A tentativa ficou registrada. Se acontecer de novo, a conta pode ser banida.',
+    print_iphone: 'Aviso: identificamos uma possível tentativa de print ou gravação de tela no seu iPhone. Lembramos que é proibido registrar o conteúdo de outros perfis. Se repetir, sua conta pode ser bloqueada.',
+    print: '⚠️ Aviso: detectamos tentativa de print/gravação de tela na conta de vocês. Isso é proibido no FireLove (Termos, item 5) para proteger a privacidade dos outros perfis. A tentativa ficou registrada. Se acontecer de novo, a conta pode ser banida.',
     ultimo: '⛔ Último aviso antes do banimento: registramos novas violações das regras do FireLove na conta de vocês. Na próxima violação, a conta será banida e o e-mail bloqueado para sempre.',
     livre: ''
   };
   function enviarMensagem(c, modelo) {
-    if (!c || !c.id) return aviso('Casal não encontrado.');
+    if (!c || !c.id) return aviso('Perfil não encontrado.');
     modelo = MODELOS.hasOwnProperty(modelo) ? modelo : 'print';
     var m = modal('<div id="shist" class="sup-hist"><span class="spin"></span></div>' +
       '<label>Modelo</label><div class="wrap" id="smod">' + [['print', '📵 Aviso de print/gravação'], ['print_iphone', '📱 Suspeita no iPhone'], ['ultimo', '⛔ Último aviso'], ['livre', '✍️ Texto livre']].map(function (x) { return '<button class="chip' + (x[0] === modelo ? ' on' : '') + '" data-md="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-      '<label>Mensagem (o casal vê como <b>FireLove Suporte ✔ OFICIAL</b>, com aviso na próxima abertura do app até tocar "Li e entendi")</label><textarea id="stx" maxlength="2000" style="min-height:130px">' + U.esc(MODELOS[modelo]) + '</textarea>' +
-      '<button class="b" id="senv">✉️ Enviar</button>', { titulo: 'Mensagem para ' + (c.apelido || 'casal') });
+      '<label>Mensagem (o perfil vê como <b>FireLove Suporte ✔ OFICIAL</b>, com aviso na próxima abertura do app até tocar "Li e entendi")</label><textarea id="stx" maxlength="2000" style="min-height:130px">' + U.esc(MODELOS[modelo]) + '</textarea>' +
+      '<button class="b" id="senv">✉️ Enviar</button>', { titulo: 'Mensagem para ' + (c.apelido || 'perfil') });
     var hist = function () {
       sb.from('fl_support_msgs').select('*').eq('user_id', c.id).order('created_at', { ascending: false }).limit(20).then(function (r) {
         var l = (r.data || []).reverse(), box = U.$('#shist', m.el); if (!box) return;
         box.innerHTML = l.length ? l.map(function (x) {
-          return '<div class="sup-msg' + (x.de_adm ? '' : ' resp') + '"><b class="sm">' + (x.de_adm ? '🔥 Suporte' : '💬 ' + U.esc(c.apelido || 'Casal')) + '</b><p>' + U.esc(x.texto) + '</p><span class="mu sm">' + U.dataHora(x.created_at) + (x.de_adm ? (x.lida_em ? ' · ✓ Li e entendi em ' + U.dataHora(x.lida_em) : ' · ainda não confirmou') : '') + '</span></div>';
-        }).join('') : '<p class="mu sm">Nenhuma mensagem com este casal ainda.</p>';
+          return '<div class="sup-msg' + (x.de_adm ? '' : ' resp') + '"><b class="sm">' + (x.de_adm ? '🔥 Suporte' : '💬 ' + U.esc(c.apelido || 'Perfil')) + '</b><p>' + U.esc(x.texto) + '</p><span class="mu sm">' + U.dataHora(x.created_at) + (x.de_adm ? (x.lida_em ? ' · ✓ Li e entendi em ' + U.dataHora(x.lida_em) : ' · ainda não confirmou') : '') + '</span></div>';
+        }).join('') : '<p class="mu sm">Nenhuma mensagem com este perfil ainda.</p>';
         var resp = l.filter(function (x) { return !x.de_adm && !x.lida_em; }).map(function (x) { return x.id; });
         if (resp.length) sb.from('fl_support_msgs').update({ lida_em: new Date().toISOString() }).in('id', resp).then(function () {});
       });
@@ -674,7 +680,7 @@
       sb.from('fl_support_msgs').insert({ user_id: c.id, de_adm: true, modelo: m.modelo, texto: t }).then(function (r) {
         U.$('#senv', m.el).disabled = false;
         if (r.error) return aviso(FL.erro(r.error));
-        toast('Mensagem enviada ao casal.'); U.$('#stx', m.el).value = ''; hist();
+        toast('Mensagem enviada ao perfil.'); U.$('#stx', m.el).value = ''; hist();
       });
     };
   }
@@ -685,11 +691,11 @@
       var por = {}, ordem = [];
       (r.data || []).forEach(function (x) { if (!por[x.user_id]) { por[x.user_id] = { ult: x, resp: 0, pend: 0 }; ordem.push(x.user_id); } if (!x.de_adm && !x.lida_em) por[x.user_id].resp++; if (x.de_adm && !x.lida_em) por[x.user_id].pend++; });
       return perfis(ordem).then(function (mp) {
-        el.innerHTML = '<div class="banner i">Mensagens oficiais "FireLove Suporte". Para mandar uma nova, use ✉️ em Casais, Prints/gravações ou Filtro. Os casais podem responder.</div>' +
+        el.innerHTML = '<div class="banner i">Mensagens oficiais "FireLove Suporte". Para mandar uma nova, use ✉️ em Perfis, Prints/gravações ou Filtro. Os perfis podem responder.</div>' +
           (ordem.length ? '<div class="card">' + ordem.map(function (id) {
             var o = por[id];
             return '<div class="between" style="padding:8px 0;border-top:1px solid var(--bd);cursor:pointer" data-sup="' + id + '"><div style="min-width:0"><b>' + nm(mp, id) + '</b>' + (o.resp ? ' <span class="tag e">' + o.resp + ' resposta(s) nova(s)</span>' : '') + (o.pend ? ' <span class="tag w">não confirmou</span>' : '') +
-              '<div class="mu sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (o.ult.de_adm ? 'Suporte: ' : 'Casal: ') + U.esc(o.ult.texto) + '</div></div><span class="mu sm">' + U.quando(o.ult.created_at) + '</span></div>';
+              '<div class="mu sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (o.ult.de_adm ? 'Suporte: ' : 'Perfil: ') + U.esc(o.ult.texto) + '</div></div><span class="mu sm">' + U.quando(o.ult.created_at) + '</span></div>';
           }).join('') + '</div>' : '<div class="vazio">Nenhuma mensagem enviada ainda.</div>');
         U.$$('[data-sup]', el).forEach(function (d) { d.onclick = function () { enviarMensagem(mp[d.dataset.sup] || { id: d.dataset.sup }, 'livre'); }; });
       });
@@ -726,10 +732,10 @@
   }
 
   /* ================= PAGAMENTOS ================= */
-  var NOMEPG = { pendente: 'Gerado (não pago)', aguardando: 'Casal disse que pagou', pago: 'Pago', cancelado: 'Cancelado', estornado: 'Estornado' };
+  var NOMEPG = { pendente: 'Gerado (não pago)', aguardando: 'Cliente disse que pagou', pago: 'Pago', cancelado: 'Cancelado', estornado: 'Estornado' };
   function abaPagamentos() {
     var mn = casca('Pagamentos', '<div class="card">' + chips([['abertos', 'Em aberto'], ['aguardando', 'Disseram que pagaram'], ['pago', 'Pagos'], ['cancelado', 'Cancelados/estornados'], ['todos', 'Todos']], S.filtroPag, 'f') +
-      '<input id="bq" placeholder="Buscar casal ou código do pedido"></div><div id="lst">' + carreg + '</div>');
+      '<input id="bq" placeholder="Buscar perfil ou código do pedido"></div><div id="lst">' + carreg + '</div>');
     U.$$('[data-f]', mn).forEach(function (b) { b.onclick = function () { S.filtroPag = b.dataset.f; abaPagamentos(); }; });
     var q = sb.from('fl_payments').select('*').order('created_at', { ascending: false }).limit(300);
     if (S.filtroPag === 'abertos') q = q.in('status', ['pendente', 'aguardando']);
@@ -743,7 +749,7 @@
         var l = todos.filter(function (p) { return !b || (p.apelido || '').toLowerCase().indexOf(b) >= 0 || (p.txid || '').toLowerCase().indexOf(b) >= 0; });
         U.$('#lst').innerHTML = l.length ? '<div class="lista2">' + l.map(function (p) {
           var tg = { pendente: 'g', aguardando: 'w', pago: 'ok', cancelado: 'g', estornado: 'e' }[p.status];
-          return '<div class="card"><div class="between"><b>' + U.esc(p.apelido || 'casal excluído') + '</b><span class="tag ' + tg + '">' + NOMEPG[p.status] + '</span></div>' +
+          return '<div class="card"><div class="between"><b>' + U.esc(p.apelido || 'perfil excluído') + '</b><span class="tag ' + tg + '">' + NOMEPG[p.status] + '</span></div>' +
             '<div>' + U.esc(p.plano_nome) + ' · <b>' + U.money(p.valor) + '</b> · ' + p.dias + ' dias</div><div class="mu sm">Pedido ' + U.esc(p.txid) + ' · PIX manual</div>' +
             '<div class="mu sm">Criado ' + U.dataHora(p.created_at) + (p.informado_em ? ' · avisou pagamento ' + U.dataHora(p.informado_em) : '') + (p.comprovante_em ? ' · 📎 comprovante ' + U.dataHora(p.comprovante_em) : '') + (p.pago_em ? ' · pago ' + U.dataHora(p.pago_em) : '') + '</div>' + (p.obs ? '<div class="mu sm">' + U.esc(p.obs) + '</div>' : '') +
             '<div class="wrap" style="margin-top:8px">' + (p.status === 'pendente' || p.status === 'aguardando' ? '<button class="s p" data-ok="' + p.id + '">✓ Confirmar pagamento</button><button class="s" data-cn="' + p.id + '">Cancelar</button>' : '') +
@@ -797,7 +803,7 @@
       });
     } catch (e) {}
   }
-  function textoPagamento(p) { return '💰 Novo pagamento: ' + (p.apelido || 'casal') + ' – ' + U.money(p.valor) + ' (' + (p.plano_nome || '') + ')'; }
+  function textoPagamento(p) { return '💰 Novo pagamento: ' + (p.apelido || 'perfil') + ' – ' + U.money(p.valor) + ' (' + (p.plano_nome || '') + ')'; }
   function novoPagamento(p, silencioso) {
     if (!p || !p.id || p.status !== 'aguardando' || VISTOS[p.id]) return;
     marcarVisto(p.id);
@@ -856,7 +862,7 @@
         (i.ativo && !i.permitido ? '<button class="b" id="avp">Permitir notificações</button>' : '') +
         (i.ativo ? '<button class="b b2" id="avt">Testar aviso</button><button class="b b3" id="avd">Desligar avisos</button>' : '<button class="b" id="ava">Ligar avisos</button>') + '</div>';
     }
-    return '<div class="card"><h3>🔔 Avisos de pagamento</h3><p class="mu sm">Com este painel aberto, quando um casal tocar em "Já paguei" aparece um alerta na tela com som. Com o painel fechado não há aviso no iPhone/navegador — para isso use o APK do painel no Android.</p><button class="b b2" id="avs">🔊 Testar som</button>' +
+    return '<div class="card"><h3>🔔 Avisos de pagamento</h3><p class="mu sm">Com este painel aberto, quando um perfil tocar em "Já paguei" aparece um alerta na tela com som. Com o painel fechado não há aviso no iPhone/navegador — para isso use o APK do painel no Android.</p><button class="b b2" id="avs">🔊 Testar som</button>' +
       (window.Notification && Notification.permission === 'default' ? '<button class="b" id="avn">Permitir notificações deste navegador</button>' : '') + '</div>';
   }
   function ligarCardAvisos() {
@@ -881,7 +887,7 @@
     sb.from('fl_plans').select('*').order('ordem').then(function (r) {
       if (r.error) throw r.error;
       var l = r.data || [];
-      mn.innerHTML = '<div class="banner i">Os casais veem só os planos ativos. Alterar preço não muda pedidos já gerados.</div>' + l.map(function (p) {
+      mn.innerHTML = '<div class="banner i">Os perfis veem só os planos ativos. Alterar preço não muda pedidos já gerados.</div>' + l.map(function (p) {
         return '<div class="card" data-p="' + U.esc(p.id) + '"><div class="row"><div><label>Nome</label><input class="pn" value="' + U.esc(p.nome) + '"></div><div style="flex:0 0 90px"><label>Dias</label><input class="pd" type="number" value="' + p.dias + '"></div><div style="flex:0 0 110px"><label>Preço R$</label><input class="pp" inputmode="decimal" value="' + Number(p.preco).toFixed(2).replace('.', ',') + '"></div></div>' +
           '<div class="between" style="margin-top:10px"><label style="display:flex;margin:0;color:var(--tx)"><input type="checkbox" class="pa"' + (p.ativo ? ' checked' : '') + '>Ativo</label><div class="row" style="flex:0 0 auto"><button class="s r" data-del>Excluir</button><button class="s p" data-sv>Salvar</button></div></div></div>';
       }).join('') + '<button class="b b2" id="pnv">➕ Novo plano</button>';
@@ -914,14 +920,14 @@
         '<label>Tipo da chave</label><select id="pt">' + Object.keys(Pix.TIPOS).map(function (k) { return '<option value="' + k + '"' + (c.pix_tipo === k ? ' selected' : '') + '>' + Pix.TIPOS[k] + '</option>'; }).join('') + '</select>' +
         '<label>Chave PIX</label><input id="pk" value="' + U.esc(c.pix_chave || '') + '"><label>Nome do recebedor (como no banco)</label><input id="pn" maxlength="25" value="' + U.esc(c.pix_nome || '') + '"><label>Cidade</label><input id="pc" maxlength="15" value="' + U.esc(c.pix_cidade || '') + '">' +
         '<button class="b" id="psv">Salvar PIX</button><button class="b b2" id="pts">Gerar PIX de teste (R$ 1,00)</button></div>' +
-        '<div class="card"><h3>📲 WhatsApp para comprovantes</h3><p class="mu sm">Depois do "Já paguei", o casal vê o botão "Enviar comprovante no WhatsApp" que abre a conversa com este número. Use DDD + número (DDI 55 é colocado sozinho). Deixe vazio para esconder o botão.</p>' +
+        '<div class="card"><h3>📲 WhatsApp para comprovantes</h3><p class="mu sm">Depois do "Já paguei", o perfil vê o botão "Enviar comprovante no WhatsApp" que abre a conversa com este número. Use DDD + número (DDI 55 é colocado sozinho). Deixe vazio para esconder o botão.</p>' +
         '<label>WhatsApp (com DDD)</label><input id="wz" inputmode="tel" placeholder="(92) 99999-9999" value="' + U.esc(c.whatsapp ? '+' + c.whatsapp : '') + '">' +
         '<div class="row"><button class="b" id="wzs">Salvar WhatsApp</button>' + (c.whatsapp ? '<button class="b b2" id="wzt">Testar link</button>' : '') + '</div></div>' +
         cardAvisos() +
         '<div class="card"><h3>🧰 Filtros automáticos</h3><p class="mu sm">Desligados = tudo publica normalmente. Ligue só se quiser voltar a bloquear automaticamente. Vale para o app (iPhone, Android e PC) e para o servidor.</p>' +
         '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="fnum"' + (c.filtro_numeros ? ' checked' : '') + '>Filtro de números (texto: chat, postagens, comentários, bio e lives)</label>' +
         '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="ffot"' + (c.filtro_fotos ? ' checked' : '') + '>Filtro de fotos (números/crianças: borra números e estima idade em fotos, vídeos e lives; dúvida vai para Revisão)</label></div>' +
-        '<div class="card"><h3>✅ Aprovação de novos casais</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="aa"' + (c.auto_aprovar ? ' checked' : '') + '>Aprovar automaticamente quem cadastrar CPF válido (18+)</label><p class="mu sm">Desligado: o casal fica "pendente" até você aprovar em Casais. Não há selfie nem reconhecimento facial.</p></div>' +
+        '<div class="card"><h3>✅ Aprovação de novos perfis</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="aa"' + (c.auto_aprovar ? ' checked' : '') + '>Aprovar automaticamente quem cadastrar CPF válido (18+)</label><p class="mu sm">Desligado: o casal fica "pendente" até você aprovar em Casais. Não há selfie nem reconhecimento facial.</p></div>' +
         '<div class="card"><h3>🔴 Lives</h3><label>Máximo de espectadores por live</label><div class="row"><input id="lm" type="number" min="1" max="20" value="' + (c.live_max || 6) + '"><button class="s p" id="lms" style="flex:0 0 auto">Salvar</button></div><p class="mu sm">Sem servidor pago, cada espectador recebe o vídeo direto do celular de quem transmite. Acima de 5–8 a live fica travando em celular/4G.</p></div>' +
         '<div class="card"><h3>🔐 Sua conta</h3><p class="mu">' + U.esc(S.user.email) + ' · FireLove ' + U.esc(FL_CFG.versao) + '</p><button class="b b2" id="ts">Trocar senha</button><button class="b b3" id="sa">Sair</button></div></div>';
       U.$('#psv').onclick = function () {
