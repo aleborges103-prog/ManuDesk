@@ -128,7 +128,8 @@
     return sb.storage.from('fl-revisao').upload(p, ri.orig, { contentType: ri.orig.type || 'image/jpeg', upsert: false })
       .then(function (r) { return r.error ? null : p; }, function () { return null; });
   }
-  function avisoRevisao(oque) {
+  function avisoRevisao(oque, motivo) {
+    if (motivo && motivo !== 'idade incerta') return aviso('Não deu para ouvir o áudio do vídeo com clareza (para conferir se há números falados), então ' + oque + ' foi para a revisão da administração.\n\nAté ser aprovado, só vocês veem (aparece como "Aguardando revisão"). ' + FL.MSG_FALA, '⏳ Aguardando revisão');
     aviso('Não deu para confirmar com certeza que todos na imagem são adultos, então ' + oque + ' foi para a revisão da administração.\n\nAté ser aprovada, só vocês veem (aparece como "Aguardando revisão"). ' + FL.MSG_MENOR, '⏳ Aguardando revisão');
   }
   function ligarForm(el, fotosAtuais) {
@@ -528,39 +529,49 @@
       escolherFoto(false, false, true).then(function (fs) {
         var f = fs[0]; if (!f) return;
         if (!/^video\//.test(f.type) && !/\.(mp4|mov|m4v|webm)$/i.test(f.name)) return FL.reduzir(f).then(setFoto);
-        if (f.size > 50 * 1024 * 1024) return aviso('Vídeo grande demais (máximo 50 MB). Grave um vídeo mais curto.');
-        carregando(true, 'Lendo o vídeo...');
-        return FL.infoVideo(f).then(function (info) {
-          if (info.dur > 120) { carregando(false); return aviso('O vídeo pode ter no máximo 2 minutos.'); }
-          carregando(true, 'Verificando o vídeo (números escritos são proibidos)...');
-          return FL.videoTemNumero(info).then(function (tem) {
-            carregando(false);
-            if (tem) { sb.rpc('fl_log_hit', { p_onde: 'video-post', p_trecho: '[vídeo com números]' }).then(function () {}); return aviso('Encontramos números escritos neste vídeo. Vídeos com números/contatos não são permitidos.', '🚫 Vídeo recusado'); }
-            carregando(true, 'Verificando o vídeo (crianças/menores são proibidos)...');
-            return FL.videoIdade(info).then(function (ri) {
-              carregando(false);
-              if (ri.status === 'bloqueio') { bloquearMenor('video-post', ri); return; }
-              var ext = (f.name.match(/\.(mp4|mov|m4v|webm)$/i) || [0, 'mp4'])[1].toLowerCase(); if (ext === 'm4v') ext = 'mp4';
-              var tipo = ext === 'mov' ? 'video/quicktime' : ext === 'webm' ? 'video/webm' : 'video/mp4';
-              midia = { tipo: 'video', blob: f, url: info.url, ext: ext, ctype: tipo, idade: ri }; mostra();
-            });
-          });
-        });
+        return validarVideo(f, 'post').then(function (v) { if (v) { midia = v; mostra(); } });
       }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
     };
     U.$('#np', m.el).onclick = function () {
       var t = U.$('#nt', m.el).value.trim(); if (!t && !midia) return toast('Escreva algo ou escolha uma foto.');
       if (t && !FL.textoOk(t, 'post')) return;
-      var ri = midia ? (midia.idade || midia.blob.flIdade || { status: 'revisao', idade: null }) : null, pend = !!ri && ri.status !== 'ok';
+      var ri = midia ? (midia.idade || midia.blob.flIdade || { status: 'revisao', idade: null }) : null, pend = !!ri && (ri.status !== 'ok' || !!midia.motivoRev);
       carregando(true, midia && midia.tipo === 'video' ? 'Enviando o vídeo...' : 'Publicando...');
       var orig = null;
       (pend && midia.tipo === 'foto' ? subirOriginal(ri, midia.blob) : Promise.resolve(null)).then(function (o) {
         orig = o;
         return midia ? FL.enviar('posts', S.me.id, midia.blob, midia.ext || 'jpg', midia.ctype || 'image/jpeg') : null;
       }).then(function (p) {
-        return sb.from('fl_posts').insert({ user_id: S.me.id, texto: t || null, midia: p, tipo: midia ? midia.tipo : null, visibilidade: vis, revisao: pend ? 'pendente' : 'ok', idade_est: ri && ri.idade != null ? ri.idade : null, revisao_orig: orig }).then(function (r) { if (r.error) { if (p) FL.apagarArquivos([p]); throw r.error; } });
-      }).then(function () { carregando(false); m.fechar(); if (pend) avisoRevisao('a postagem'); else toast('Publicado! 🔥'); S.pilha = []; abrirAba('feed'); }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+        return sb.from('fl_posts').insert({ user_id: S.me.id, texto: t || null, midia: p, tipo: midia ? midia.tipo : null, visibilidade: vis, revisao: pend ? 'pendente' : 'ok', verif: midia && midia.tipo === 'video' ? 2 : null, revisao_motivo: midia && midia.motivoRev || null, idade_est: ri && ri.idade != null ? ri.idade : null, revisao_orig: orig }).then(function (r) { if (r.error) { if (p) FL.apagarArquivos([p]); throw r.error; } });
+      }).then(function () { carregando(false); m.fechar(); if (pend) avisoRevisao('a postagem', midia && midia.motivoRev); else toast('Publicado! 🔥'); S.pilha = []; abrirAba('feed'); }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
     };
+  }
+
+  /* Vídeo (feed e chat, mesmas regras): até 50 MB e 60 s; números escritos (OCR em 4 quadros) -> recusa;
+     criança/menor nos quadros -> recusa (dúvida -> revisão); 1.4.1: fala transcrita no aparelho com números -> recusa;
+     transcritor indisponível ou áudio pouco claro -> vai para a Revisão do ADM. Resolve {tipo:'video',...} ou null. */
+  function validarVideo(f, onde) {
+    if (f.size > 50 * 1024 * 1024) { aviso('Vídeo grande demais (máximo 50 MB). Grave um vídeo mais curto.'); return Promise.resolve(null); }
+    carregando(true, 'Lendo o vídeo...');
+    return FL.infoVideo(f).then(function (info) {
+      if (info.dur > FL.VIDEO_MAX_S + 0.5) { carregando(false); aviso('O vídeo pode ter no máximo ' + FL.VIDEO_MAX_S + ' segundos.'); return null; }
+      carregando(true, 'Verificando o vídeo (números escritos são proibidos)...');
+      return FL.videoTemNumero(info).then(function (tem) {
+        if (tem) { carregando(false); sb.rpc('fl_log_hit', { p_onde: 'video-' + onde, p_trecho: '[vídeo com números escritos]' }).then(function () {}); aviso('Encontramos números escritos neste vídeo. Vídeos com números/contatos não são permitidos.', '🚫 Vídeo recusado'); return null; }
+        carregando(true, 'Verificando o vídeo (crianças/menores são proibidos)...');
+        return FL.videoIdade(info).then(function (ri) {
+          if (ri.status === 'bloqueio') { carregando(false); bloquearMenor('video-' + onde, ri); return null; }
+          carregando(true, 'Ouvindo o vídeo (falar números é proibido)...\nNa 1ª vez baixa o reconhecedor de voz (~37 MB); depois fica no aparelho.');
+          return FL.videoFala(f).then(function (fa) {
+            carregando(false);
+            if (fa.status === 'bloqueio') { sb.rpc('fl_log_hit', { p_onde: 'video-fala-' + onde, p_trecho: ('[fala] ' + fa.texto).slice(0, 300) }).then(function () {}); aviso(FL.MSG_FALA + '\n\nO vídeo não foi enviado.', '🚫 Vídeo recusado'); return null; }
+            var ext = (f.name.match(/\.(mp4|mov|m4v|webm)$/i) || [0, 'mp4'])[1].toLowerCase(); if (ext === 'm4v') ext = 'mp4';
+            var tipo = ext === 'mov' ? 'video/quicktime' : ext === 'webm' ? 'video/webm' : 'video/mp4';
+            return { tipo: 'video', blob: f, url: info.url, ext: ext, ctype: tipo, idade: ri, motivoRev: fa.status === 'revisao' ? fa.motivo : (ri.status !== 'ok' ? 'idade incerta' : null) };
+          });
+        });
+      });
+    }).catch(function (e) { carregando(false); aviso(FL.erro(e)); return null; });
   }
 
   /* ================= EXPLORAR ================= */
@@ -814,9 +825,15 @@
       var bar = document.createElement('div'); bar.className = 'envio';
       bar.innerHTML = '<button class="cam" id="cf">📷</button><textarea id="ct" placeholder="Mensagem (sem números)" maxlength="2000"></textarea><button id="ce">➤</button>';
       document.body.appendChild(bar);
-      U.$('#ce').onclick = function () { var t = U.$('#ct').value.trim(); if (t && !FL.textoOk(t, 'chat')) return; enviar(t, null); };
+      U.$('#ce').onclick = function () {
+        var t = U.$('#ct').value.trim(); if (t && !FL.textoOk(t, 'chat')) return;
+        /* número picado em várias mensagens: as minhas nesta conversa nos últimos 2 min (o banco confere de novo) */
+        var rec = (S.chatMsgs || []).filter(function (m) { return m.from_id === S.me.id && m.texto && Date.now() - new Date(m.created_at).getTime() < Filtro.JANELA_MS; }).map(function (m) { return m.texto; });
+        if (t && Filtro.picado(rec, t)) { sb.rpc('fl_log_hit', { p_onde: 'chat-picado', p_trecho: rec.concat([t]).join(' | ').slice(0, 300) }).then(function () {}); return aviso(Filtro.MSG, '🚫 Números proibidos'); }
+        enviar(t, null);
+      };
       U.$('#cf').onclick = function () {
-        var m = modal('<button class="b b2" id="x1">📷 Câmera</button><button class="b b2" id="x2">🖼️ Galeria</button>', { titulo: 'Enviar foto' });
+        var m = modal('<button class="b b2" id="x1">📷 Câmera</button><button class="b b2" id="x2">🖼️ Galeria</button><button class="b b2" id="x3">🎬 Vídeo</button><p class="mu sm">Mesmas regras das postagens: sem crianças/menores, sem números escritos ou falados. Vídeo até ' + FL.VIDEO_MAX_S + ' s.</p>', { titulo: 'Enviar foto ou vídeo' });
         var go = function (b) {
           if (!b) return;
           prepararFoto(b, 'chat').then(function (f) {
@@ -829,17 +846,29 @@
         };
         U.$('#x1', m.el).onclick = function () { m.fechar(); FL.tirarFoto(false).then(go); };
         U.$('#x2', m.el).onclick = function () { m.fechar(); escolherFoto(false).then(function (fs) { if (fs[0]) return FL.reduzir(fs[0]).then(go); }); };
+        U.$('#x3', m.el).onclick = function () {
+          m.fechar();
+          escolherFoto(false, false, true).then(function (fs) {
+            var f = fs[0]; if (!f) return;
+            if (!/^video\//.test(f.type) && !/\.(mp4|mov|m4v|webm)$/i.test(f.name)) return FL.reduzir(f).then(go);
+            return validarVideo(f, 'chat').then(function (v) {
+              if (!v) return;
+              carregando(true, 'Enviando o vídeo...');
+              return FL.enviar('chat', S.me.id, v.blob, v.ext, v.ctype).then(function (p) { carregando(false); enviar('', p, v.idade, null, v); });
+            });
+          }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+        };
       };
       carregarChat();
       S.poll = setInterval(carregarChat, 8000);
     });
   }
-  function enviar(txt, foto, idade, orig) {
+  function enviar(txt, foto, idade, orig, vid) {
     if (!txt && !foto) return;
-    var id = S.chatCom, pend = !!foto && (!idade || idade.status !== 'ok');
-    sb.from('fl_messages').insert({ from_id: S.me.id, to_id: id, texto: txt || null, foto: foto || null, revisao: pend ? 'pendente' : 'ok', idade_est: idade && idade.idade != null ? idade.idade : null, revisao_orig: orig || null }).then(function (r) {
-      if (r.error) { if (foto) FL.apagarArquivos([foto]); throw r.error; }
-      if (pend) avisoRevisao('a foto');
+    var id = S.chatCom, pend = !!foto && (!idade || idade.status !== 'ok' || !!(vid && vid.motivoRev));
+    sb.from('fl_messages').insert({ from_id: S.me.id, to_id: id, texto: txt || null, foto: foto || null, midia_tipo: foto ? (vid ? 'video' : 'foto') : null, verif: vid ? 2 : null, revisao_motivo: vid && vid.motivoRev || null, revisao: pend ? 'pendente' : 'ok', idade_est: idade && idade.idade != null ? idade.idade : null, revisao_orig: orig || null }).then(function (r) {
+      if (r.error) { if (foto) FL.apagarArquivos([foto]); if (/FL_NUMERO_PROIBIDO/.test(r.error.message || '') && txt) sb.rpc('fl_log_hit', { p_onde: 'chat-servidor', p_trecho: txt.slice(0, 300) }).then(function () {}); throw r.error; }
+      if (pend) avisoRevisao(vid ? 'o vídeo' : 'a foto', vid && vid.motivoRev);
       if (U.$('#ct')) U.$('#ct').value = '';
       carregarChat();
     }).catch(function (e) { aviso(FL.erro(e)); });
@@ -849,12 +878,14 @@
     var id = S.chatCom; if (!id || !U.$('#ch')) return;
     sb.from('fl_messages').select('*').or('and(from_id.eq.' + S.me.id + ',to_id.eq.' + id + '),and(from_id.eq.' + id + ',to_id.eq.' + S.me.id + ')').order('created_at', { ascending: true }).limit(300).then(function (r) {
       if (r.error || !U.$('#ch') || S.chatCom !== id) return;
+      S.chatMsgs = r.data || [];
       var l = r.data || [], chave = id + ':' + l.length + ':' + (l.length ? l[l.length - 1].id : '') + ':' + l.map(function (m) { return m.revisao === 'ok' ? '' : m.revisao[0]; }).join('');
       if (chave !== ultimoChat) {
         ultimoChat = chave;
         U.$('#ch').innerHTML = l.length ? l.map(function (m) {
-          var fot = !m.foto ? '' : m.revisao === 'rejeitada' ? '<span class="rev-tag e">🚫 Foto recusada pela administração (menores de idade são proibidos)</span>'
-            : '<img data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '">' + (m.revisao === 'pendente' ? '<span class="rev-tag">⏳ Aguardando revisão — o outro casal só vê depois de aprovada</span>' : '');
+          var ehVid = m.midia_tipo === 'video';
+          var fot = !m.foto ? '' : m.revisao === 'rejeitada' ? '<span class="rev-tag e">🚫 ' + (ehVid ? 'Vídeo recusado' : 'Foto recusada') + ' pela administração</span>'
+            : (ehVid ? '<video data-video="' + U.esc(m.foto) + '" controls playsinline preload="metadata" style="max-width:100%;border-radius:10px"></video>' : '<img data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '">') + (m.revisao === 'pendente' ? '<span class="rev-tag">⏳ Aguardando revisão — o outro casal só vê depois de aprovado</span>' : '');
           return '<div class="bal' + (m.from_id === S.me.id ? ' eu' : '') + '">' + fot + (m.texto ? U.esc(m.texto) : '') + '<small>' + U.dataHora(m.created_at) + '</small></div>';
         }).join('') : '<div class="vazio">Digam oi! 👋<br><span class="sm">Sejam gentis e respeitem os limites do outro casal. Números e contatos são bloqueados.</span></div>';
         FL.preencher(U.$('#ch')).then(function () { window.scrollTo(0, document.body.scrollHeight); });

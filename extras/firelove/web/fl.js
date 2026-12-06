@@ -447,6 +447,93 @@ var FL = (function () {
     return quadro(info.v, Math.min(1, info.dur / 2)).then(function (c) { return new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.8); }); });
   };
 
+  /* ---------- 1.4.1: fala com números nos vídeos (transcrição NO APARELHO, grátis) ----------
+     vosk-browser 0.0.8 (Kaldi em WebAssembly, ~5,8 MB) + modelo vosk-model-small-pt-0.3 (~31 MB, pt-BR).
+     Só carrega quando um vídeo é escolhido. O modelo fica guardado no aparelho (IndexedDB do vosk) depois da 1ª vez.
+     Transcreve até D.VIDEO_MAX_S segundos (o vídeo inteiro, já que vídeos têm no máximo 60 s).
+     Resultado: ok | bloqueio (falou números) | revisao (não deu para carregar/ouvir direito -> ADM revisa). */
+  D.VIDEO_MAX_S = 60;
+  var VOSK_RAW = 'https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/firelove/web/vendor/vosk/';
+  var VOSK_BASES = NATIVE ? [VOSK_RAW] : [abs('vendor/vosk/'), VOSK_RAW];
+  var VOSK_MODELO = 'vosk-model-small-pt-0.3.tar.gz';
+  var voskP = null;
+  function voskScript(i) {
+    if (window.Vosk) return Promise.resolve(VOSK_BASES[0]);
+    if (i >= VOSK_BASES.length) return Promise.reject(new Error('vosk indisponível'));
+    /* fetch + blob: funciona mesmo quando o servidor manda text/plain (raw.githubusercontent) e no APK */
+    return fetch(VOSK_BASES[i] + 'vosk.js').then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(function (b) {
+      var u = URL.createObjectURL(new Blob([b], { type: 'application/javascript' }));
+      return script(u).then(function () { return VOSK_BASES[i]; });
+    }).catch(function () { return voskScript(i + 1); });
+  }
+  D.voskCarregar = function () {
+    if (voskP) return voskP;
+    var limite = new Promise(function (_, rej) { setTimeout(function () { rej(new Error('tempo esgotado carregando o transcritor')); }, 180000); });
+    voskP = Promise.race([limite, voskScript(0).then(function (base) {
+      var tenta = function (bases) {
+        if (!bases.length) throw new Error('modelo de voz indisponível');
+        return Vosk.createModel(bases[0] + VOSK_MODELO, -1).catch(function () { return tenta(bases.slice(1)); });
+      };
+      return tenta([base].concat(VOSK_BASES.filter(function (b) { return b !== base; })));
+    })]).catch(function (e) { voskP = null; throw e; });
+    return voskP;
+  };
+  /* áudio do vídeo -> mono 16 kHz (até D.VIDEO_MAX_S s) */
+  function audio16k(file) {
+    return file.arrayBuffer().then(function (ab) {
+      var C = window.AudioContext || window.webkitAudioContext, ctx = new C();
+      return new Promise(function (res, rej) { ctx.decodeAudioData(ab, res, rej); }).then(function (buf) {
+        try { ctx.close(); } catch (e) {}
+        var dur = Math.min(buf.duration, D.VIDEO_MAX_S), n = Math.ceil(dur * 16000);
+        var O = window.OfflineAudioContext || window.webkitOfflineAudioContext, off = new O(1, n, 16000);
+        var src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start(0, 0, dur);
+        return off.startRendering();
+      });
+    }).then(function (b) { return b.getChannelData(0); });
+  }
+  /* fração de trechos de 50 ms com som (para separar vídeo mudo de fala que não deu para entender) */
+  function comSom(x) {
+    var w = 800, tot = 0, alto = 0;
+    for (var i = 0; i + w <= x.length; i += w) { var s = 0; for (var j = i; j < i + w; j++) s += x[j] * x[j]; tot++; if (Math.sqrt(s / w) > 0.02) alto++; }
+    return tot ? alto / tot : 0;
+  }
+  D.transcrever = function (file) {
+    var t0 = Date.now();
+    return Promise.all([audio16k(file), D.voskCarregar()]).then(function (rs) {
+      var x = rs[0], model = rs[1], som = comSom(x);
+      return new Promise(function (res, rej) {
+        /* o worker responde 1 mensagem (result ou partialresult) por pedaço de áudio + 1 no final */
+        var rec = new model.KaldiRecognizer(16000), partes = [], palavras = [], chegou = 0, total = Math.ceil(x.length / 16000) + 1, feito = false;
+        rec.setWords(true);
+        var conta = function () { if (++chegou >= total) acabou(); };
+        rec.on('result', function (m) { var r = m.result || {}; if (r.text) partes.push(r.text); (r.result || []).forEach(function (w) { palavras.push(w); }); conta(); });
+        rec.on('partialresult', conta);
+        rec.on('error', function (m) { if (feito) return; feito = true; clearTimeout(to); try { rec.remove(); } catch (e) {} rej(new Error(m.error || 'erro no transcritor')); });
+        var to = setTimeout(function () { if (feito) return; feito = true; try { rec.remove(); } catch (e) {} rej(new Error('transcrição demorou demais')); }, 60000 + x.length / 8);
+        function acabou() {
+          if (feito) return; feito = true;
+          clearTimeout(to); try { rec.remove(); } catch (e) {}
+          var conf = palavras.length ? palavras.reduce(function (a, w) { return a + (w.conf || 0); }, 0) / palavras.length : 0;
+          res({ texto: partes.join(' ').trim(), palavras: palavras.length, conf: conf, som: som, ms: Date.now() - t0 });
+        }
+        for (var i = 0; i < x.length; i += 16000) rec.acceptWaveformFloat(x.slice(i, Math.min(x.length, i + 16000)), 16000);
+        rec.retrieveFinalResult();
+      });
+    });
+  };
+  D.MSG_FALA = 'Não é permitido falar números nos vídeos.';
+  /* status: ok | bloqueio | revisao */
+  D.videoFala = function (file) {
+    return D.transcrever(file).then(function (r) {
+      if (r.texto && Filtro.temNumero(r.texto)) { r.status = 'bloqueio'; return r; }
+      if (r.som < 0.05) { r.status = 'ok'; r.motivo = 'sem fala'; return r; }               /* vídeo mudo / só ruído baixo */
+      if (r.som > 0.15 && (r.palavras === 0 || r.conf < 0.5)) { r.status = 'revisao'; r.motivo = 'áudio pouco claro'; return r; }
+      r.status = 'ok'; return r;
+    }, function (e) {
+      return { status: 'revisao', motivo: 'transcrição indisponível (' + (e && e.message || e) + ')', texto: '' };
+    });
+  };
+
   /* ---------- Verificação facial (nada é guardado: só passou/não passou + data) ---------- */
   var faceOk = null;
   D.faceCarregar = function () {
@@ -539,17 +626,41 @@ var FL = (function () {
 
   /* ---------- Print / gravação de tela ---------- */
   D.avisoCapturaTxt = '⚠️ Prints e gravações de tela são proibidos no FireLove. Tentativas são registradas e a conta pode ser banida.';
-  var ultAviso = 0;
+  var ultAviso = 0, ultReg = 0;
+  /* plataforma gravada no log: só 'android' (APK, FLAG_SECURE) é bloqueio real; o resto é suspeita */
+  D.plataformaCaptura = function () {
+    if (NATIVE) return 'android';
+    if (IOS) return 'ios-web';
+    return /Android/i.test(navigator.userAgent) ? 'android-web' : 'web';
+  };
+  /* rótulo do ADM (texto em MAIÚSCULAS + classe de cor) */
+  D.rotuloPlataforma = function (p) {
+    if (p === 'android') return { txt: '🛡️ ANDROID — BLOQUEADO', cls: 'and' };
+    if (p === 'ios-web') return { txt: '⚠️ IPHONE — SUSPEITA (NÃO CONFIRMADO)', cls: 'sus' };
+    if (p === 'android-web') return { txt: '⚠️ ANDROID (NAVEGADOR) — SUSPEITA (NÃO CONFIRMADO)', cls: 'sus' };
+    if (p === 'web') return { txt: '⚠️ WEB/PC — SUSPEITA (NÃO CONFIRMADO)', cls: 'sus' };
+    return { txt: '❔ PLATAFORMA DESCONHECIDA', cls: 'unk' };
+  };
   window.flCaptura = function (tipo) {
     tipo = tipo === 'gravacao' ? 'gravacao' : 'screenshot';
+    var plat = D.plataformaCaptura();
     try {
       var u = D.sb && D.sb.auth && D.sb._uid;
-      if (u) D.sb.from('fl_screen_events').insert({ user_id: u, tipo: tipo, plataforma: NATIVE ? 'android' : (IOS ? 'ios-web' : 'web'), tela: (window.FL_TELA || '') }).then(function () {});
+      if (u && (NATIVE || Date.now() - ultReg > 10000)) { ultReg = Date.now(); D.sb.from('fl_screen_events').insert({ user_id: u, tipo: tipo, plataforma: plat, tela: (window.FL_TELA || '') }).then(function () {}); }
     } catch (e) {}
     if (Date.now() - ultAviso < 4000) return;
     ultAviso = Date.now();
-    aviso((tipo === 'gravacao' ? 'Detectamos uma gravação de tela.' : 'Detectamos uma tentativa de print.') + '\n\nIsso é proibido no FireLove. A tentativa foi registrada e sua conta pode ser BANIDA se repetir.', '🚫 Captura de tela bloqueada');
+    if (NATIVE) aviso((tipo === 'gravacao' ? 'Detectamos uma gravação de tela.' : 'Detectamos uma tentativa de print.') + '\n\nIsso é proibido no FireLove. A tentativa foi registrada e sua conta pode ser BANIDA se repetir.', '🚫 Captura de tela bloqueada');
+    else aviso('Parece que houve uma tentativa de print ou gravação de tela.\n\nIsso é proibido no FireLove. O registro foi enviado para a administração, que decide o que fazer.', '⚠️ Print/gravação de tela');
   };
+  /* iPhone/PC/navegador: não há bloqueio nem detecção real. Só atalhos de print do teclado (PC/Mac) viram SUSPEITA.
+     Só no app dos casais (não no painel ADM). Nada é bloqueado ou banido automaticamente. */
+  if (!NATIVE && !/admin\.html/.test(location.pathname)) {
+    document.addEventListener('keyup', function (e) {
+      var k = e.key || '';
+      if (k === 'PrintScreen' || (e.metaKey && e.shiftKey && /^[345]$/.test(k)) || (e.metaKey && e.shiftKey && /^s$/i.test(k))) window.flCaptura('screenshot');
+    }, true);
+  }
 
   D.DESEJOS = ['Amizade', 'Conversa', 'Jantar a quatro', 'Viagens', 'Festas', 'Encontro casual', 'Troca de casais', 'Ménage', 'Exibicionismo', 'Voyeurismo', 'Massagem', 'Praia/Naturismo', 'Clube/Casa de swing', 'Só observar', 'Sem pressa'];
   D.PROCURA = ['Casal', 'Mulher', 'Homem', 'Amizade com casais', 'Grupo'];

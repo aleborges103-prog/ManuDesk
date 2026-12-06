@@ -1,7 +1,8 @@
 /* FireLove — utilidades de tela (app, painel admin, web/iPhone).
    Sem alert/confirm/prompt: tudo em caixas dentro da página (funciona no WebView e em iframe). */
 var NATIVE = typeof FLNative !== 'undefined';
-var IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/* iPhone/iPad, inclusive iPadOS e Safari em "versão para computador" (UA de Mac, mas com tela de toque) */
+var IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || ((/Macintosh/.test(navigator.userAgent) || navigator.platform === 'MacIntel') && navigator.maxTouchPoints > 1);
 var U = {
   esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); },
   $: function (sel, el) { return (el || document).querySelector(sel); },

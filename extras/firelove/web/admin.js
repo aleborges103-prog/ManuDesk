@@ -77,13 +77,25 @@
         box(s.face_ok, 'rosto verificado', 'casais:semface') + box(s.banidos, 'e-mails banidos', 'seguranca:banidos') +
         box(s.pag_aguardando, 'pagamentos em aberto', 'pagamentos') + box(s.revisao || 0, 'revisão de idade', 'conteudo:revisao') + box(s.denuncias_abertas, 'denúncias abertas', 'denuncias') + box(U.money(s.receita_mes), 'recebido no mês', '') + box(U.money(s.receita_total), 'recebido no total', '') +
         box(s.posts, 'postagens', 'conteudo:posts') + box(s.comentarios, 'comentários', 'conteudo:comentarios') + box(s.lives_agora, 'lives agora', 'conteudo:lives') + box(s.curtidas, 'curtidas', '') + box(s.seguidores, 'seguidas', '') + box(s.mensagens, 'mensagens', '') +
-        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + box(s.filtro_7d, 'bloqueios de número (7 dias)', 'seguranca:filtro') + '</div>' + cardLinks();
+        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + '<div class="card" data-go="seguranca:prints" style="cursor:pointer" id="prsplit"><span class="mu sm">prints 7 dias por plataforma…</span></div>' + box(s.filtro_7d, 'bloqueios de número (7 dias)', 'seguranca:filtro') + '</div>' + cardLinks();
       ligarLinks(mn);
+      contarPrints7d().then(function (k) {
+        var d = U.$('#prsplit', mn); if (!d) return;
+        d.innerHTML = '<div class="plat and">🛡️ ANDROID — BLOQUEADO: ' + k.and + '</div><div class="plat sus">⚠️ IPHONE/WEB — SUSPEITA (NÃO CONFIRMADO): ' + k.sus + '</div>' + (k.unk ? '<div class="plat unk">❔ PLATAFORMA DESCONHECIDA: ' + k.unk + '</div>' : '') + '<span class="mu sm">tentativas de print (7 dias)</span>';
+      }).catch(function () {});
       U.$$('[data-go]', mn).forEach(function (d) {
         if (!d.dataset.go) return;
         d.onclick = function () { var p = d.dataset.go.split(':'); if (p[0] === 'casais' && p[1]) S.filtroCasais = p[1]; if (p[0] === 'conteudo' && p[1]) S.conteudo = p[1]; if (p[0] === 'seguranca' && p[1]) S.seg = p[1]; abrir(p[0]); };
       });
     }).catch(falha(mn));
+  }
+
+  function contarPrints7d() {
+    return sb.from('fl_screen_events').select('plataforma').gt('created_at', new Date(Date.now() - 7 * 864e5).toISOString()).limit(5000).then(function (r) {
+      if (r.error) throw r.error; var k = { and: 0, sus: 0, unk: 0 };
+      (r.data || []).forEach(function (x) { k[FL.rotuloPlataforma(x.plataforma).cls]++; });
+      return k;
+    });
   }
 
   /* ================= LINKS PARA DIVULGAR ================= */
@@ -332,7 +344,7 @@
   function abaRevisao(el) {
     Promise.all([
       sb.from('fl_posts').select('*').eq('revisao', 'pendente').order('created_at', { ascending: true }).limit(100),
-      sb.from('fl_messages').select('id,from_id,to_id,foto,texto,idade_est,revisao_orig,created_at').eq('revisao', 'pendente').order('created_at', { ascending: true }).limit(100),
+      sb.from('fl_messages').select('id,from_id,to_id,foto,texto,idade_est,revisao_orig,midia_tipo,revisao_motivo,created_at').eq('revisao', 'pendente').order('created_at', { ascending: true }).limit(100),
       sb.from('fl_reports').select('*').eq('contexto', 'idade-auto').eq('status', 'aberta').order('created_at', { ascending: true }).limit(100),
       sb.from('fl_profiles').select('*').in('idade_status', ['revisao', 'menor']).neq('status', 'bloqueado').order('idade_checked_at', { ascending: true }).limit(100)
     ]).then(function (rs) {
@@ -342,8 +354,9 @@
       return perfis(ids).then(function (mp) {
         var idade = function (x) { return x != null ? ' · idade estimada <b>' + Math.round(x) + '</b>' : ' · <b>idade não estimada</b>'; };
         var orig = function (x) { return x.revisao_orig ? '<div class="mu sm" style="margin-top:8px">🔍 <b>Original (antes da edição)</b> — só o ADM vê; apagada ao decidir:</div><img class="pmid" data-orig="' + U.esc(x.revisao_orig) + '">' + '<div class="mu sm" style="margin-top:8px">Como foi publicada:</div>' : ''; };
+        var motivo = function (x) { return x.revisao_motivo ? ' · <b style="color:#b35c00">' + U.esc(x.revisao_motivo) + '</b>' : ''; };
         var bts = function (t, id, autor, rot) { return '<div class="acoes"><button class="s g" data-ok="' + t + ':' + id + '">✓ ' + (rot || 'Aprovar') + '</button><button class="s r" data-no="' + t + ':' + id + '">✕ Recusar</button><button class="s r" data-bn="' + autor + '">⛔ Banir</button></div>'; };
-        var h = '<div class="banner i">Imagens que a verificação automática de idade (no aparelho do casal) não conseguiu confirmar como só de adultos. Até a aprovação, só o autor vê. Recusar apaga a imagem. Fotos com criança/menor clara já são recusadas no aparelho.</div>';
+        var h = '<div class="banner i">Imagens e vídeos que a verificação automática (no aparelho do casal) não conseguiu confirmar: idade (só adultos) ou, nos vídeos, áudio pouco claro para conferir números falados (ou app antigo sem essa checagem). Até a aprovação, só o autor vê. Recusar apaga a imagem. Fotos com criança/menor clara já são recusadas no aparelho.</div>';
         h += cs.map(function (c) {
           return '<div class="card post rev-card"><div class="between"><b>🪪 ' + U.esc(c.apelido) + '</b><span class="mu sm">' + U.dataHora(c.idade_checked_at) + '</span></div><div class="mu sm">Conta pausada pela <b>selfie de idade</b> (ECA Digital)' + idade(c.idade_est) + (c.idade_status === 'menor' ? ' · <b style="color:#c0281e">aparelho apontou MENOR</b>' : '') + ' · declararam ' + U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2 + '</div>' +
             (c.idade_selfie ? '<div class="mu sm" style="margin-top:8px">🔍 Selfie (privada, apagada ao decidir):</div><img class="pmid" data-orig="' + U.esc(c.idade_selfie) + '">' : '<p class="mu sm">Sem selfie guardada.</p>') +
@@ -351,10 +364,10 @@
             '<div class="acoes"><button class="s g" data-ok="conta:' + c.id + '">✓ São adultos</button><button class="s r" data-no="conta:' + c.id + '">✕ Menor — bloquear</button><button class="s r" data-bn="' + c.id + '">⛔ Banir</button></div></div>';
         }).join('');
         h += ps.map(function (p) {
-          return '<div class="card post rev-card"><div class="between"><b>📰 ' + nm(mp, p.user_id) + '</b><span class="mu sm">' + U.dataHora(p.created_at) + '</span></div><div class="mu sm">Postagem' + idade(p.idade_est) + '</div>' + (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') + orig(p) + midiaHTML(p) + bts('post', p.id, p.user_id) + '</div>';
+          return '<div class="card post rev-card"><div class="between"><b>📰 ' + nm(mp, p.user_id) + '</b><span class="mu sm">' + U.dataHora(p.created_at) + '</span></div><div class="mu sm">Postagem' + (p.tipo === 'video' ? ' (🎬 vídeo)' : '') + idade(p.idade_est) + motivo(p) + '</div>' + (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') + orig(p) + midiaHTML(p) + bts('post', p.id, p.user_id) + '</div>';
         }).join('');
         h += ms.map(function (m) {
-          return '<div class="card post rev-card"><div class="between"><b>💬 ' + nm(mp, m.from_id) + '</b><span class="mu sm">' + U.dataHora(m.created_at) + '</span></div><div class="mu sm">Foto no chat para ' + nm(mp, m.to_id) + idade(m.idade_est) + '</div>' + orig(m) + '<img class="pmid" data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '">' + bts('chat', m.id, m.from_id) + '</div>';
+          return '<div class="card post rev-card"><div class="between"><b>💬 ' + nm(mp, m.from_id) + '</b><span class="mu sm">' + U.dataHora(m.created_at) + '</span></div><div class="mu sm">' + (m.midia_tipo === 'video' ? '🎬 Vídeo' : 'Foto') + ' no chat para ' + nm(mp, m.to_id) + idade(m.idade_est) + motivo(m) + '</div>' + orig(m) + (m.midia_tipo === 'video' ? '<video class="pmid" data-video="' + U.esc(m.foto) + '" controls playsinline preload="metadata"></video>' : '<img class="pmid" data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '">') + bts('chat', m.id, m.from_id) + '</div>';
         }).join('');
         h += fs.map(function (f) {
           return '<div class="card post rev-card"><div class="between"><b>👤 ' + nm(mp, f.target) + '</b><span class="mu sm">' + U.dataHora(f.created_at) + '</span></div><div class="mu sm">Foto do perfil · ' + U.esc(f.detalhe || '') + '</div>' + (f.midia ? '<img class="pmid" data-foto="' + U.esc(f.midia) + '" data-ver="' + U.esc(f.midia) + '">' : '') + bts('perfil', f.id, f.target, 'Foto ok') + '</div>';
@@ -478,23 +491,55 @@
       }).catch(falha(el));
       return;
     }
-    var tabela = S.seg === 'prints' ? 'fl_screen_events' : 'fl_filter_hits';
+    var tabela = S.seg === 'prints' ? 'fl_screen_events' : 'fl_filter_hits', prints = S.seg === 'prints';
     sb.from(tabela).select('*').order('created_at', { ascending: false }).limit(300).then(function (r) {
       if (r.error) throw r.error; var l = r.data || [], cont = {};
-      l.forEach(function (x) { cont[x.user_id] = (cont[x.user_id] || 0) + 1; });
+      var ultPlat = {};
+      l.forEach(function (x) { cont[x.user_id] = (cont[x.user_id] || 0) + 1; if (!(x.user_id in ultPlat)) ultPlat[x.user_id] = x.plataforma; });
       return perfis(l.map(function (x) { return x.user_id; })).then(function (mp) {
+        var ems = Object.keys(mp).map(function (id) { return (mp[id].email || '').toLowerCase(); }).filter(Boolean);
+        return (prints && ems.length ? sb.from('fl_banned_emails').select('email').in('email', ems) : Promise.resolve({ data: [] })).then(function (rb) {
+        var ban = {}; (rb.data || []).forEach(function (b) { ban[b.email] = 1; });
+        var banido = function (id) { return !!(mp[id] && mp[id].email && ban[mp[id].email.toLowerCase()]); };
+        var temPerfil = function (id) { return mp[id] && mp[id].apelido !== '(sem perfil)'; };
+        /* Bloquear (temporário) / Desbloquear / Banir (permanente): iguais para IPHONE e ANDROID; só o ADM decide */
+        var botoesAdm = function (id) {
+          if (!prints || !mp[id]) return '';
+          if (banido(id)) return ' <span class="tag e">⛔ BANIDO</span>';
+          return (temPerfil(id) ? (mp[id].status === 'bloqueado' ? ' <span class="tag e">🚫 BLOQUEADO</span> <button class="s" data-dbq="' + id + '">↩️ Desbloquear</button>' : ' <button class="s r" data-bq="' + id + '">🚫 Bloquear</button>') : '') +
+            ' <button class="s r" data-bn="' + id + '">⛔ Banir</button>';
+        };
         var top = Object.keys(cont).sort(function (a, b) { return cont[b] - cont[a]; }).slice(0, 10);
-        el.innerHTML = (S.seg === 'prints' ? '<div class="banner i">No Android a tela fica preta (FLAG_SECURE) e o app registra o print (Android 14+) e a gravação (Android 15+). No iPhone/navegador não dá para detectar: só aparece o aviso.</div>' : '<div class="banner i">Tentativas de publicar números (texto, fotos ou vídeos) e imagens com crianças/menores (linhas "idade-…") barradas no aparelho. O banco também bloqueia números por conta própria.</div>') +
-          (top.length ? '<div class="card"><h3>Quem mais tentou</h3>' + top.map(function (id) { return '<div class="between" style="padding:6px 0;flex-wrap:wrap;gap:6px"><span>' + nm(mp, id) + ' <span class="mu sm">' + U.esc((mp[id] || {}).email || '') + '</span></span><span><b>' + cont[id] + '</b>× ' + (mp[id] && mp[id].apelido !== '(sem perfil)' ? '<button class="s" data-msg="' + id + '">✉️ Enviar mensagem</button> ' : '') + '<button class="s r" data-bn="' + id + '">⛔ Banir</button></span></div>'; }).join('') + '</div>' : '') +
-          (l.length ? '<div class="card">' + l.map(function (x) { return '<div style="padding:6px 0;border-top:1px solid var(--bd)"><b>' + nm(mp, x.user_id) + '</b> <span class="mu sm">' + U.dataHora(x.created_at) + '</span><br><span class="sm">' + (S.seg === 'prints' ? (x.tipo === 'gravacao' ? '🎥 Gravação de tela' : '📸 Print') + ' · ' + U.esc(x.plataforma || '') + (x.tela ? ' · tela: ' + U.esc(x.tela) : '') : U.esc(x.onde) + ': <code>' + U.esc(x.trecho || '') + '</code>') + '</span>' + (mp[x.user_id] && mp[x.user_id].apelido !== '(sem perfil)' ? ' <button class="s" data-msg="' + x.user_id + '" data-tp="' + (S.seg === 'prints' ? 'print' : 'livre') + '">✉️ Enviar mensagem</button>' : '') + '</div>'; }).join('') + '</div>' : '<div class="vazio">Nada registrado.</div>');
+        el.innerHTML = (prints ? '<div class="banner i">🛡️ <b>ANDROID — BLOQUEADO</b>: no app Android a tela fica preta (FLAG_SECURE) e o app registra o print (Android 14+) e a gravação (Android 15+).<br>⚠️ <b>IPHONE / NAVEGADOR — SUSPEITA (NÃO CONFIRMADO)</b>: lá não dá para bloquear nem detectar com certeza (no PC só atalhos de print do teclado); o print pode ter acontecido ou não.<br>Nada é bloqueado ou banido automaticamente: só o ADM decide.</div>' : '<div class="banner i">Tentativas de publicar números (texto, fotos ou vídeos) e imagens com crianças/menores (linhas "idade-…") barradas no aparelho. O banco também bloqueia números por conta própria.</div>') +
+          (top.length ? '<div class="card"><h3>Quem mais tentou</h3>' + top.map(function (id) { return '<div class="between" style="padding:6px 0;flex-wrap:wrap;gap:6px"><span>' + nm(mp, id) + ' <span class="mu sm">' + U.esc((mp[id] || {}).email || '') + '</span></span><span><b>' + cont[id] + '</b>× ' + (temPerfil(id) ? '<button class="s" data-msg="' + id + '" data-tp="' + (prints ? (ultPlat[id] === 'ios-web' ? 'print_iphone' : 'print') : 'livre') + '">✉️ Enviar mensagem</button> ' : '') + (prints ? botoesAdm(id) : '<button class="s r" data-bn="' + id + '">⛔ Banir</button>') + '</span></div>'; }).join('') + '</div>' : '') +
+          (l.length ? '<div class="card">' + l.map(function (x) {
+            var rot = prints ? FL.rotuloPlataforma(x.plataforma) : null;
+            return '<div class="seg-item" style="padding:8px 0;border-top:1px solid var(--bd)">' + (rot ? '<div class="plat ' + rot.cls + '">' + U.esc(rot.txt) + '</div>' : '') + '<b>' + nm(mp, x.user_id) + '</b> <span class="mu sm">' + U.dataHora(x.created_at) + '</span><br><span class="sm">' + (prints ? (x.tipo === 'gravacao' ? '🎥 Gravação de tela' : '📸 Print') + (x.tela ? ' · tela: ' + U.esc(x.tela) : '') : U.esc(x.onde) + ': <code>' + U.esc(x.trecho || '') + '</code>') + '</span><div class="wrap" style="margin-top:6px">' + (temPerfil(x.user_id) ? '<button class="s" data-msg="' + x.user_id + '" data-tp="' + (prints ? (x.plataforma === 'ios-web' ? 'print_iphone' : 'print') : 'livre') + '">✉️ Enviar mensagem</button>' : '') + botoesAdm(x.user_id) + '</div></div>';
+          }).join('') + '</div>' : '<div class="vazio">Nada registrado.</div>');
         U.$$('[data-bn]', el).forEach(function (b) { b.onclick = function () { banir(mp[b.dataset.bn] || { id: b.dataset.bn }, abaSeguranca); }; });
-        U.$$('[data-msg]', el).forEach(function (b) { b.onclick = function () { enviarMensagem(mp[b.dataset.msg], b.dataset.tp || (S.seg === 'prints' ? 'print' : 'livre')); }; });
+        U.$$('[data-bq]', el).forEach(function (b) { b.onclick = function () { bloquearConta(mp[b.dataset.bq], true); }; });
+        U.$$('[data-dbq]', el).forEach(function (b) { b.onclick = function () { bloquearConta(mp[b.dataset.dbq], false); }; });
+        U.$$('[data-msg]', el).forEach(function (b) { b.onclick = function () { enviarMensagem(mp[b.dataset.msg], b.dataset.tp || (prints ? 'print' : 'livre')); }; });
+        });
       });
     }).catch(falha(el));
+  }
+  /* bloqueio temporário (reversível) pelo servidor: fl_admin_bloquear só aceita ADM */
+  function bloquearConta(c, bloquear) {
+    if (!c) return;
+    var nome = c.apelido || c.email || 'esta conta';
+    dlg(bloquear ? 'Bloquear ' + nome + '? Suspensão temporária: o casal não consegue usar o app até vocês desbloquearem. O e-mail NÃO é banido.' : 'Desbloquear ' + nome + '? O casal volta a usar o app.', bloquear ? 'Bloquear' : 'Desbloquear', bloquear).then(function (ok) {
+      if (!ok) return;
+      sb.rpc('fl_admin_bloquear', { p_user: c.id, p_bloquear: bloquear }).then(function (r) {
+        if (r.error) return aviso(FL.erro(r.error));
+        toast(bloquear ? 'Conta bloqueada.' : 'Conta desbloqueada.'); abaSeguranca();
+      });
+    });
   }
 
   /* ================= FIRELOVE SUPORTE (1.4): mensagens oficiais para o casal ================= */
   var MODELOS = {
+    print_iphone: 'Aviso: identificamos uma possível tentativa de print ou gravação de tela no seu iPhone. Lembramos que é proibido registrar o conteúdo de outros casais. Se repetir, sua conta pode ser bloqueada.',
     print: '⚠️ Aviso: detectamos tentativa de print/gravação de tela na conta de vocês. Isso é proibido no FireLove (Termos, item 5) para proteger a privacidade dos outros casais. A tentativa ficou registrada. Se acontecer de novo, a conta pode ser banida.',
     ultimo: '⛔ Último aviso antes do banimento: registramos novas violações das regras do FireLove na conta de vocês. Na próxima violação, a conta será banida e o e-mail bloqueado para sempre.',
     livre: ''
@@ -503,7 +548,7 @@
     if (!c || !c.id) return aviso('Casal não encontrado.');
     modelo = MODELOS.hasOwnProperty(modelo) ? modelo : 'print';
     var m = modal('<div id="shist" class="sup-hist"><span class="spin"></span></div>' +
-      '<label>Modelo</label><div class="wrap" id="smod">' + [['print', '📵 Aviso de print/gravação'], ['ultimo', '⛔ Último aviso'], ['livre', '✍️ Texto livre']].map(function (x) { return '<button class="chip' + (x[0] === modelo ? ' on' : '') + '" data-md="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<label>Modelo</label><div class="wrap" id="smod">' + [['print', '📵 Aviso de print/gravação'], ['print_iphone', '📱 Suspeita no iPhone'], ['ultimo', '⛔ Último aviso'], ['livre', '✍️ Texto livre']].map(function (x) { return '<button class="chip' + (x[0] === modelo ? ' on' : '') + '" data-md="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<label>Mensagem (o casal vê como <b>FireLove Suporte ✔ OFICIAL</b>, com aviso na próxima abertura do app até tocar "Li e entendi")</label><textarea id="stx" maxlength="2000" style="min-height:130px">' + U.esc(MODELOS[modelo]) + '</textarea>' +
       '<button class="b" id="senv">✉️ Enviar</button>', { titulo: 'Mensagem para ' + (c.apelido || 'casal') });
     var hist = function () {
@@ -545,6 +590,23 @@
         U.$$('[data-sup]', el).forEach(function (d) { d.onclick = function () { enviarMensagem(mp[d.dataset.sup] || { id: d.dataset.sup }, 'livre'); }; });
       });
     }).catch(falha(el));
+  }
+  /* aviso no painel aberto: tentativa nova de print/gravação, com o rótulo da plataforma (só aviso; nada automático) */
+  var PR_VISTOS = null;
+  function conferirPrints() {
+    return sb.from('fl_screen_events').select('id,user_id,tipo,plataforma').gt('created_at', new Date(Date.now() - 864e5).toISOString()).order('created_at', { ascending: false }).limit(200).then(function (r) {
+      var l = r.data || [], primeira = PR_VISTOS === null; if (primeira) PR_VISTOS = {};
+      var novos = l.filter(function (x) { return !PR_VISTOS[x.id]; }); l.forEach(function (x) { PR_VISTOS[x.id] = 1; });
+      if (primeira || !novos.length) return;
+      var rot = FL.rotuloPlataforma(novos[0].plataforma);
+      var txt = (novos[0].tipo === 'gravacao' ? '🎥 Gravação de tela' : '📸 Print') + ' — ' + rot.txt + (novos.length > 1 ? ' (+' + (novos.length - 1) + ')' : '');
+      tocarSom(); if (NATIVE) { try { FLNative.alerta(); } catch (e) {} }
+      try { if (!NATIVE && window.Notification && Notification.permission === 'granted' && document.hidden) new Notification('FireLove Admin', { body: txt, icon: 'icon-admin-192.png' }); } catch (e) {}
+      var b = document.createElement('div'); b.className = 'alerta-pag pr-' + rot.cls; b.innerHTML = '<b>' + U.esc(txt) + '</b><span class="mu sm">Tentativa registrada — toque para ver em Segurança (o ADM decide)</span>';
+      b.onclick = function () { b.remove(); S.seg = 'prints'; abrir('seguranca'); };
+      document.body.appendChild(b); setTimeout(function () { if (b.parentNode) b.remove(); }, 20000);
+      if (S.tab === 'seguranca' && S.seg === 'prints' && !document.querySelector('.mdl')) abaSeguranca();
+    }).catch(function () {});
   }
   var SUP_VISTOS = null;
   function conferirSuporte() {
@@ -659,8 +721,8 @@
       SafeLS.setItem('fl-adm-vistos', JSON.stringify(VISTOS));
       sb.channel('fl-adm-pagamentos').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'fl_payments', filter: 'status=eq.aguardando' },
         function (ev) { novoPagamento(ev.new); }).subscribe();
-      setInterval(function () { if (S.logado) { conferirPagamentos(false); conferirRevisao(); conferirSuporte(); } }, 60000);
-      conferirRevisao(); conferirSuporte();
+      setInterval(function () { if (S.logado) { conferirPagamentos(false); conferirRevisao(); conferirSuporte(); conferirPrints(); } }, 60000);
+      conferirRevisao(); conferirSuporte(); conferirPrints();
       document.addEventListener('visibilitychange', function () { if (!document.hidden && S.logado) conferirPagamentos(false); });
     });
   }
