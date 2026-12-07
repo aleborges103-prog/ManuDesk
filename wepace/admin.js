@@ -26,6 +26,19 @@ function casca(corpo) {
   U.$('#sair').onclick = function () { dlgMarca({ titulo: 'Sair do painel', msg: 'Deseja realmente sair do painel do We Pace?', ok: 'Sair' }).then(function (s) { if (s) sb.auth.signOut().then(login); }); };
   return U.$('#mn');
 }
+/* APK "We Pace ADM" (br.wepace.admin): botão Voltar do celular. Fecha caixa aberta, volta ao Início; no Início/login mostra a caixa da marca "Sair do painel". */
+window.wpPerguntarSair = function () {
+  dlgMarca({ titulo: 'Sair do painel', msg: 'Você quer mesmo sair do painel do We Pace?', ok: 'Sair', cancelar: 'Cancelar', icone: 'icon-adm-192.png' }).then(function (s) {
+    if (s && window.WPNative && WPNative.sair) WPNative.sair();
+  });
+  return true;
+};
+window.wpVoltarNativo = function () {
+  if (document.getElementById('carreg')) return true;
+  if (MODAIS.length) { MODAIS[MODAIS.length - 1].fechar(); return true; }
+  if (WP.admin && A.aba !== 'inicio' && document.getElementById('mn')) { abrir('inicio'); return true; }
+  return window.wpPerguntarSair();
+};
 function abrir(a) { A.aba = a; casca('<div id="cx"><div class="vazio"><span class="spin"></span></div></div>'); (window['adm_' + a] || adm_inicio)(U.$('#cx')); }
 function perf(p) { return p ? '<b>' + U.esc(p.nome) + '</b> <span class="mu sm">@' + U.esc(p.apelido) + '</span>' : '<span class="mu">—</span>'; }
 var SELP = 'id,nome,apelido,foto,cidade,uf,status,vip_until,created_at,visto_em,ban_motivo';
@@ -42,9 +55,12 @@ function adm_inicio(el) {
       k(s.grupos, 'grupos', 'grupos') + k(s.encontros_futuros, 'encontros futuros', 'encontros') + k(s.duelos, 'desafios 1x1') + k(s.eventos, 'corridas do mês', 'eventos') + '</div></div>' +
       '<div class="card"><h3>Situação</h3><p class="sm">Cobrança: <b>' + (WP.set.cobranca_ativa ? '<span class="lar">ATIVA</span>' : '<span class="neon">desligada (tudo grátis)</span>') + '</b> · Anúncios: <b>' + (WP.set.anuncio_ativo ? 'ligados' : 'desligados') + '</b> · Destaque de eventos no feed: <b>' + (WP.set.evento_ativo ? 'ligado' : 'desligado') + '</b></p><p class="mu xs">App: <a href="' + WP_CFG.appUrl + '" target="_blank">' + WP_CFG.appUrl + '</a> · ' + WP_CFG.curto + '</p></div>' +
       '<div class="card" id="admapk"><h3>📲 App Android</h3><p class="sm">APK do We Pace (grava o GPS com a tela apagada). Link para divulgar: <b>' + U.esc(WP_CFG.apk) + '</b></p>' +
-      '<div class="row"><a class="b neo" id="aapk" href="' + U.esc(WP_CFG.apk) + '" style="margin:0;text-align:center;text-decoration:none">📲 Baixar app Android</a><button class="b b2" id="capk" style="margin:0">📋 Copiar link</button></div></div>';
+      '<div class="row"><a class="b neo" id="aapk" href="' + U.esc(WP_CFG.apk) + '" style="margin:0;text-align:center;text-decoration:none">📲 Baixar app Android</a><button class="b b2" id="capk" style="margin:0">📋 Copiar link</button></div></div>' +
+      '<div class="card" id="admapkadm"><h3>🛡️ App do Painel ADM (Android)</h3><p class="sm">APK "We Pace ADM" só para administradores (abre este painel com o login normal do ADM). Link: <b>' + U.esc(WP_CFG.apkAdm) + '</b></p>' +
+      '<div class="row"><a class="b neo" id="aapkadm" href="' + U.esc(WP_CFG.apkAdm) + '" style="margin:0;text-align:center;text-decoration:none">🛡️ Baixar APK do ADM</a><button class="b b2" id="capkadm" style="margin:0">📋 Copiar link</button></div></div>';
     U.$$('[data-ir]', el).forEach(function (x) { x.onclick = function () { abrir(x.dataset.ir); }; });
     if (U.$('#capk', el)) U.$('#capk', el).onclick = function () { copiar(WP_CFG.apk, 'Link do app Android copiado!'); };
+    if (U.$('#capkadm', el)) U.$('#capkadm', el).onclick = function () { copiar(WP_CFG.apkAdm, 'Link do APK do ADM copiado!'); };
   });
 }
 /* ---------- USUÁRIOS ---------- */
