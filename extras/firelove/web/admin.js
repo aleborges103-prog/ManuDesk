@@ -35,7 +35,7 @@
       S.user = s.user; sb._uid = s.user.id;
       return sb.rpc('fl_is_admin').then(function (x) {
         if (x.data !== true) { sb.auth.signOut(); aviso('Esta conta não é de administrador.'); return telaAcesso(); }
-        S.logado = true; vigiarPagamentos(); ativarAvisosAparelho();
+        S.logado = true; vigiarPagamentos(); ativarAvisosAparelho(); vigiarSite();
         return sb.from('fl_settings').select('filtro_numeros,filtro_fotos').eq('id', 1).maybeSingle().then(function (c) { FL.setFiltros(c.data); }, function () {}).then(function () { abrir(S.tab); });
       });
     }).catch(function (e) { aviso(FL.erro(e)); telaAcesso(); });
@@ -72,13 +72,19 @@
       var s = rs[0].data, c = rs[1].data || {};
       var box = function (n, t, go) { return '<div class="card"' + (go ? ' data-go="' + go + '" style="cursor:pointer"' : '') + '><b>' + n + '</b><span class="mu sm">' + t + '</span></div>'; };
       mn.innerHTML = (!c.pix_chave ? '<div class="banner e">⚠️ Cadastre sua chave PIX em Ajustes para os perfis poderem pagar.</div>' : '') +
+        '<div id="sitepend"></div>' +
         (s.revisao ? '<div class="banner e" data-go="conteudo:revisao" style="cursor:pointer">🧒 ' + s.revisao + ' item(ns) antigos aguardando revisão — toque para revisar.</div>' : '') +
         '<div class="stat">' + box(s.casais, 'perfis', 'casais:todos') + box(s.pendentes, 'aguardando aprovação', 'casais:pendente') + box(s.premium, 'Premium ativos', 'casais:premium') + box(s.bloqueados, 'bloqueados', 'casais:bloqueado') +
         box(s.banidos, 'e-mails banidos', 'seguranca:banidos') + box(s.sem_cpf || 0, 'sem CPF (pedido no próximo acesso)', 'casais:semcpf') + box(s.cpfs_banidos || 0, 'CPFs banidos', 'seguranca:cpfs') +
         box(s.pag_aguardando, 'pagamentos em aberto', 'pagamentos') + box(s.revisao || 0, 'em revisão', 'conteudo:revisao') + box(s.denuncias_abertas, 'denúncias abertas', 'denuncias') + box(U.money(s.receita_mes), 'recebido no mês', '') + box(U.money(s.receita_total), 'recebido no total', '') +
         box(s.posts, 'postagens', 'conteudo:posts') + box(s.comentarios, 'comentários', 'conteudo:comentarios') + box(s.lives_agora, 'lives agora', 'conteudo:lives') + box(s.curtidas, 'curtidas', '') + box(s.seguidores, 'seguidas', '') + box(s.mensagens, 'mensagens', '') +
-        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + '<div class="card" data-go="seguranca:prints" style="cursor:pointer" id="prsplit"><span class="mu sm">prints 7 dias por plataforma…</span></div>' + box(s.filtro_7d, 'registros do filtro (7 dias)', 'seguranca:filtro') + '</div>' + cardComercial() + cardLinks();
-      ligarLinks(mn); ligarComercial(mn);
+        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + '<div class="card" data-go="seguranca:prints" style="cursor:pointer" id="prsplit"><span class="mu sm">prints 7 dias por plataforma…</span></div>' + box(s.filtro_7d, 'registros do filtro (7 dias)', 'seguranca:filtro') + '</div>' + cardSite() + cardComercial() + cardLinks();
+      ligarLinks(mn); ligarComercial(mn); ligarSite(mn);
+      contarSitePend().then(function (n) {
+        var d = U.$('#sitepend', mn); if (!d || !n) return;
+        d.innerHTML = '<div class="banner e" style="cursor:pointer">🌐 ' + n + ' comentário(s) do site aguardando aprovação — toque para ver.</div>';
+        d.onclick = function () { S.conteudo = 'site'; S.siteF = 'pend'; abrir('conteudo'); };
+      }).catch(function () {});
       contarPrints7d().then(function (k) {
         var d = U.$('#prsplit', mn); if (!d) return;
         d.innerHTML = '<div class="plat and">🛡️ ANDROID — BLOQUEADO: ' + k.and + '</div><div class="plat sus">⚠️ IPHONE/WEB — SUSPEITA (NÃO CONFIRMADO): ' + k.sus + '</div>' + (k.unk ? '<div class="plat unk">❔ PLATAFORMA DESCONHECIDA: ' + k.unk + '</div>' : '') + '<span class="mu sm">tentativas de print (7 dias)</span>';
@@ -157,6 +163,66 @@
       if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: 'FireLove', text: MSG_DIV }).catch(function () {});
       baixar(); setTimeout(function () { aviso('O vídeo foi baixado. Agora vamos abrir o WhatsApp com a mensagem: anexe o vídeo baixado (📎 › Galeria/Arquivos).').then(function () { abrirUrl('https://wa.me/?text=' + encodeURIComponent(MSG_DIV)); }); }, 600);
     };
+  }
+
+  /* ================= SITE DO FIRELOVE (Página pública) ================= */
+  var SITE_URL = 'https://is.gd/firelovesite';   /* link do site: trocar só aqui */
+  var MSG_SITE = 'Conheça o FireLove 🔥 a rede social liberal para casais e solteiros +18. Veja como funciona e deixe seu comentário: ' + SITE_URL;
+  function cardSite() {
+    return '<div class="card" style="margin-top:12px"><b>🌐 Site do FireLove</b><div class="mu sm" style="word-break:break-all;margin-top:4px">' + U.esc(SITE_URL) + '</div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="s" id="stcp">📋 Copiar link</button><button class="s" id="stsh">↗️ Compartilhar</button>' +
+      '<button class="s p" id="stwa">💬 Enviar no WhatsApp</button><button class="s" id="stab">🔗 Abrir</button><button class="s" id="stcm">💬 Comentários do site</button></div></div>';
+  }
+  function ligarSite(mn) {
+    U.$('#stcp', mn).onclick = function () { copiar(SITE_URL, 'Link copiado!'); };
+    U.$('#stwa', mn).onclick = function () { abrirUrl('https://wa.me/?text=' + encodeURIComponent(MSG_SITE)); };
+    U.$('#stab', mn).onclick = function () { abrirUrl(SITE_URL); };
+    U.$('#stsh', mn).onclick = function () {
+      if (navigator.share) navigator.share({ title: 'FireLove', text: MSG_SITE }).catch(function () {});
+      else copiar(MSG_SITE, 'Seu navegador não compartilha direto: mensagem copiada.');
+    };
+    U.$('#stcm', mn).onclick = function () { S.conteudo = 'site'; abrir('conteudo'); };
+  }
+  function contarSitePend() {
+    return sb.from('fl_site_comentarios').select('id', { count: 'exact', head: true }).eq('aprovado', false).then(function (r) { if (r.error) throw r.error; return r.count || 0; });
+  }
+  /* comentários do site: lista com Aprovar / Ocultar / Apagar */
+  function abaSite(el) {
+    var f = S.siteF || 'pend';
+    el.innerHTML = chips([['pend', '⏳ Aguardando'], ['ok', '✅ Aprovados'], ['todos', 'Todos']], f, 'sf') + '<div id="slst">' + carreg + '</div>';
+    U.$$('[data-sf]', el).forEach(function (b) { b.onclick = function () { S.siteF = b.dataset.sf; abaSite(el); }; });
+    var box = U.$('#slst', el);
+    var q = sb.from('fl_site_comentarios').select('id,nome,texto,created_at,aprovado,aprovado_em').order('created_at', { ascending: false }).limit(200);
+    if (f === 'pend') q = q.eq('aprovado', false); else if (f === 'ok') q = q.eq('aprovado', true);
+    q.then(function (r) {
+      if (r.error) throw r.error; var l = r.data || [];
+      box.innerHTML = '<div class="banner i">Comentários enviados na página pública do FireLove (' + U.esc(SITE_URL) + '). Só aparecem no site depois de ✅ Aprovar. Links, e-mails e telefones já são recusados no envio.</div>' +
+        (l.length ? l.map(function (c) {
+          return '<div class="card"><div class="between"><b>' + U.esc(c.nome) + '</b><span class="mu sm">' + U.dataHora(c.created_at) + '</span></div>' +
+            '<p class="ptx" style="white-space:pre-wrap">' + U.esc(c.texto) + '</p>' +
+            '<div class="between"><span class="mu sm">' + (c.aprovado ? '✅ No site desde ' + U.dataHora(c.aprovado_em) : '⏳ Aguardando aprovação') + '</span><div class="row" style="flex:0 0 auto">' +
+            (c.aprovado ? '<button class="s" data-sa="0" data-id="' + c.id + '">🙈 Ocultar</button>' : '<button class="s p" data-sa="1" data-id="' + c.id + '">✅ Aprovar</button>') +
+            '<button class="s r" data-sd="' + c.id + '">🗑️ Apagar</button></div></div></div>';
+        }).join('') : '<div class="vazio">' + (f === 'pend' ? 'Nenhum comentário aguardando.' : 'Nenhum comentário.') + '</div>');
+      U.$$('[data-sa]', box).forEach(function (b) { b.onclick = function () {
+        b.disabled = true;
+        sb.from('fl_site_comentarios').update({ aprovado: b.dataset.sa === '1' }).eq('id', b.dataset.id).then(function (x) { if (x.error) { b.disabled = false; return aviso(FL.erro(x.error)); } toast(b.dataset.sa === '1' ? 'Aprovado: já aparece no site.' : 'Ocultado do site.'); abaConteudo(); });
+      }; });
+      U.$$('[data-sd]', box).forEach(function (b) { b.onclick = function () {
+        dlg('Apagar este comentário do site para sempre?', 'Apagar', true).then(function (ok) { if (!ok) return;
+          sb.from('fl_site_comentarios').delete().eq('id', b.dataset.sd).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Comentário apagado.'); abaConteudo(); }); });
+      }; });
+    }).catch(falha(box));
+  }
+  /* aviso com o painel aberto: confere a cada 60 s se chegou comentário novo no site */
+  var sitePendAnt = null, siteTimer = null;
+  function vigiarSite() {
+    if (siteTimer) return;
+    var f = function () { if (!S.logado) return; contarSitePend().then(function (n) {
+      if (sitePendAnt !== null && n > sitePendAnt) toast('🌐 Novo comentário no site aguardando aprovação (' + n + ').');
+      sitePendAnt = n; var c = U.$('[data-c="site"]'); if (c) c.innerHTML = '🌐 Site' + (n ? ' (' + n + ')' : '');
+    }).catch(function () {}); };
+    f(); siteTimer = setInterval(f, 60000);
   }
 
   /* ================= LINKS PARA DIVULGAR ================= */
@@ -366,10 +432,11 @@
 
   /* ================= CONTEÚDO (posts, comentários, lives) ================= */
   function abaConteudo() {
-    var mn = casca('Conteúdo', chips([['revisao', '🧒 Revisão'], ['posts', '📰 Postagens'], ['comentarios', '💬 Comentários'], ['lives', '🔴 Lives']], S.conteudo, 'c') + '<div id="lst">' + carreg + '</div>');
+    var mn = casca('Conteúdo', chips([['revisao', '🧒 Revisão'], ['posts', '📰 Postagens'], ['comentarios', '💬 Comentários'], ['lives', '🔴 Lives'], ['site', '🌐 Site' + (sitePendAnt ? ' (' + sitePendAnt + ')' : '')]], S.conteudo, 'c') + '<div id="lst">' + carreg + '</div>');
     U.$$('[data-c]', mn).forEach(function (b) { b.onclick = function () { S.conteudo = b.dataset.c; abaConteudo(); }; });
     var el = U.$('#lst');
     if (S.conteudo === 'revisao') return abaRevisao(el);
+    if (S.conteudo === 'site') return abaSite(el);
     if (S.conteudo === 'posts') {
       sb.from('fl_posts').select('*,fl_comments(count),fl_post_likes(count)').order('created_at', { ascending: false }).limit(100).then(function (r) {
         if (r.error) throw r.error; var l = r.data || [];
