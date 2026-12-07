@@ -150,7 +150,8 @@ var FL = (function () {
     el = el || document;
     var imgs = U.$$('img[data-foto]', el).filter(function (i) { return i.dataset.ok !== '1'; });
     var vids = U.$$('video[data-video]', el).filter(function (i) { return i.dataset.ok !== '1'; });
-    U.$$('[data-ver]', el).forEach(function (i) { if (!i.dataset.ligado) { i.dataset.ligado = '1'; i.onclick = function (ev) { ev.stopPropagation(); D.verFoto(i.dataset.ver); }; } });
+    U.$$('[data-ver]', el).forEach(function (i) { if (!i.dataset.ligado) { i.dataset.ligado = '1'; i.onclick = function (ev) { ev.stopPropagation(); D.verFoto(i.dataset.ver, i.dataset.esp); }; } });
+    D.espProteger(el);   /* 1.7.5: vídeos com a marca do espectador não entram na tela cheia nativa (que esconderia a marca) */
     if (!imgs.length && !vids.length) return Promise.resolve();
     return D.urls(imgs.map(function (i) { return i.dataset.foto; }).concat(vids.map(function (v) { return v.dataset.video; }))).then(function (m) {
       imgs.forEach(function (i) { if (m[i.dataset.foto]) { i.src = m[i.dataset.foto]; i.dataset.ok = '1'; } else i.classList.add('semfoto'); });
@@ -158,9 +159,9 @@ var FL = (function () {
     });
   };
   /* Visualizador de foto em tela cheia com X para fechar */
-  D.verFoto = function (path) {
+  D.verFoto = function (path, dono) {   /* 1.7.5: dono = id de quem postou; se não for eu, a marca do espectador cobre a tela */
     var v = document.createElement('div'); v.className = 'visor';
-    v.innerHTML = '<button class="visor-x" aria-label="Fechar">✕</button><div class="visor-c"><span class="spin"></span></div>';
+    v.innerHTML = '<button class="visor-x" aria-label="Fechar">✕</button><div class="visor-c"><span class="spin"></span></div>' + D.espHtml(dono, 'tela') + D.espAvisoHtml(dono);
     document.body.appendChild(v);
     var m = { el: v, fechar: function () { if (v.parentNode) v.parentNode.removeChild(v); var i = MODAIS.indexOf(m); if (i >= 0) MODAIS.splice(i, 1); } };
     MODAIS.push(m);
@@ -752,6 +753,107 @@ var FL = (function () {
     var nome = '@' + String(apelido || '').trim().replace(/\s+/g, '_');
     return '<span class="wm-txt">' + lg + '<span>' + nome.replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }) + '</span></span>' +
       '<span class="wm-site">' + (D.LOGO_MARCA ? '<img class="' + cl + '" alt="" src="' + D.LOGO_MARCA + '">' : '') + 'FireLove</span>';
+  };
+  /* ---------- 1.7.5: MARCA DO ESPECTADOR ----------
+     Ao VER foto/vídeo/live de OUTRO perfil, por cima da mídia (só na tela; nada é gravado no arquivo) aparece o @ de QUEM ESTÁ
+     VENDO + data/hora curta, repetido na diagonal e translúcido: qualquer print ou gravação de tela mostra quem printou.
+     A marca do autor (logo + @ do autor) continua igual. O dono vendo a própria mídia não recebe esta marca.
+     Liga/desliga: ADM › Ajustes (fl_settings.marca_espectador, padrão ligado). Desenho: um ladrilho PNG (canvas) gerado no
+     aparelho e posto numa variável CSS (--esp-img) atualizada a cada minuto (a hora no ladrilho anda sozinha em todas as mídias).
+     Overlay com pointer-events:none (não bloqueia toques). Não há detecção de print no iPhone: o aviso só diz que o @ aparece. */
+  D.ESP = null;   /* {id, apelido} de quem está vendo; null = desligado (o painel ADM nunca liga) */
+  D.ESP_AVISO = 'Seu @ aparece em qualquer print ou gravação. Vazou? A denúncia leva ao banimento.';
+  var espTimer = null, espChave = '';
+  D.espConfig = function (me, cfg) {
+    var on = !!(me && me.id) && !(cfg && cfg.marca_espectador === false);
+    D.ESP = on ? { id: me.id, apelido: me.apelido } : null;
+    var raiz = document.documentElement; raiz.classList.toggle('esp-on', on);
+    if (!on) { if (espTimer) clearInterval(espTimer); espTimer = null; return; }
+    espLadrilho(true);
+    if (!espTimer) espTimer = setInterval(function () { espLadrilho(false); }, 20000);
+  };
+  D.espAtivo = function (dono) { return !!(D.ESP && dono && String(dono) !== String(D.ESP.id)); };
+  D.espTexto = function () {
+    var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return '@' + String((D.ESP && D.ESP.apelido) || '').trim().replace(/\s+/g, '_') + ' · ' + z(d.getDate()) + '/' + z(d.getMonth() + 1) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
+  };
+  function espLadrilho(forca) {
+    if (!D.ESP) return;
+    var txt = D.espTexto(); if (!forca && txt === espChave) return; espChave = txt;
+    try {
+      var k = 2, fs = 15, fam = '"Helvetica Neue", Arial, "Segoe UI", sans-serif', c = document.createElement('canvas'), x = c.getContext('2d');
+      x.font = '700 ' + fs + 'px ' + fam; var tw = Math.ceil(x.measureText(txt).width);
+      var W = Math.max(200, Math.round(tw * 0.92 + 70)), H = Math.round(W * 0.62);   /* 2 linhas defasadas por ladrilho (tijolo) */
+      c.width = W * k; c.height = H * k; x = c.getContext('2d'); x.scale(k, k);
+      x.font = '700 ' + fs + 'px ' + fam; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+      [[W * 0.27, H * 0.27], [W * 0.77, H * 0.77]].forEach(function (p) {
+        x.save(); x.translate(p[0], p[1]); x.rotate(-30 * Math.PI / 180);
+        x.lineWidth = 2.2; x.strokeStyle = 'rgba(0,0,0,.20)'; x.strokeText(txt, 0, 0);
+        x.fillStyle = 'rgba(255,255,255,.36)'; x.fillText(txt, 0, 0); x.restore();
+      });
+      var raiz = document.documentElement.style;
+      raiz.setProperty('--esp-img', 'url("' + c.toDataURL('image/png') + '")');
+      raiz.setProperty('--esp-w', W + 'px'); raiz.setProperty('--esp-h', H + 'px');
+    } catch (e) {}
+    U.$$('.esp-wm .esp-t').forEach(function (t) { t.textContent = txt; });   /* fallback de texto (sem canvas) */
+  }
+  /* overlay: cls 'tela' = cobre a tela toda (visualizadores em tela cheia) */
+  D.espHtml = function (dono, cls) {
+    if (!D.espAtivo(dono)) return '';
+    return '<div class="esp-wm' + (cls ? ' ' + cls : '') + '" aria-hidden="true" data-esp-marca="1"><span class="esp-t">' + D.espTexto().replace(/[&<>"]/g, '') + '</span></div>';
+  };
+  D.espAvisoHtml = function (dono) { return D.espAtivo(dono) ? '<div class="esp-aviso" role="note">🔏 ' + D.ESP_AVISO + '</div>' : ''; };
+  /* vídeo com a marca: tela cheia nativa esconderia o overlay -> trocamos pela nossa (caixa inteira em tela cheia, marca junto) */
+  var IPHONE = /iPhone|iPod/.test(navigator.userAgent || '');
+  function espCheia(box, abrir) {
+    if (!box) return;
+    if (abrir === undefined) abrir = !box.classList.contains('esp-cheia');
+    var fe = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!abrir) {
+      box.classList.remove('esp-cheia'); box.dataset.fsReal = ''; document.documentElement.classList.remove('esp-travar');
+      if (fe === box) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} }
+      var av = U.$('.esp-aviso', box); if (av) av.parentNode.removeChild(av);
+      return;
+    }
+    box.classList.add('esp-cheia'); box.dataset.fsReal = ''; document.documentElement.classList.add('esp-travar');
+    if (!U.$('.esp-aviso', box)) box.insertAdjacentHTML('beforeend', '<div class="esp-aviso" role="note">🔏 ' + D.ESP_AVISO + '</div>');
+    if (!IPHONE && !NATIVE) {   /* PC/Android web: tela cheia de verdade da CAIXA (vídeo + marcas); iPhone e APK: só CSS */
+      var rf = box.requestFullscreen || box.webkitRequestFullscreen;
+      if (rf) try { var pr = rf.call(box); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {}
+    }
+  }
+  D.espCheia = espCheia;
+  var espDocOk = false;
+  function espDoc() {
+    if (espDocOk) return; espDocOk = true;
+    var mudou = function () {
+      var fe = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fe && fe.tagName === 'VIDEO' && fe.closest && fe.closest('.esp-box')) {   /* tela cheia nativa do vídeo: sai e usa a caixa */
+        var box = fe.closest('.esp-box');
+        try { var p = (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (p && p.then) p.then(function () { espCheia(box, true); }, function () {}); else setTimeout(function () { espCheia(box, true); }, 60); } catch (e) {}
+        return;
+      }
+      if (!fe) U.$$('.esp-box.esp-cheia').forEach(function (b) { if (b.dataset.fsReal === '1') { b.dataset.fsReal = ''; espCheia(b, false); } });
+      else if (fe.classList && fe.classList.contains('esp-box')) fe.dataset.fsReal = '1';
+    };
+    document.addEventListener('fullscreenchange', mudou); document.addEventListener('webkitfullscreenchange', mudou);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') U.$$('.esp-box.esp-cheia').forEach(function (b) { espCheia(b, false); }); });
+  }
+  D.espProteger = function (el) {
+    if (!D.ESP) return;
+    espDoc();
+    U.$$('.esp-box', el || document).forEach(function (box) {
+      if (box.dataset.espOk || !U.$('.esp-wm', box)) return; box.dataset.espOk = '1';
+      U.$$('video', box).forEach(function (v) {
+        try { v.setAttribute('controlslist', 'nodownload nofullscreen noremoteplayback'); v.disablePictureInPicture = true; v.setAttribute('disablepictureinpicture', ''); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); } catch (e) {}
+        v.addEventListener('webkitbeginfullscreen', function () {   /* iPhone: botão de tela cheia do player nativo */
+          setTimeout(function () { try { v.webkitExitFullscreen(); } catch (e) {} espCheia(box, true); }, 30);
+        });
+        v.addEventListener('dblclick', function (e) { e.preventDefault(); espCheia(box); });
+      });
+      var bt = U.$('.esp-full', box);
+      if (bt) bt.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); espCheia(box); });
+    });
   };
   /* tempo restante de um post temporário: "23 h", "45 min", "6 d" */
   D.resta = function (ate) {

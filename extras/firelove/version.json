@@ -5,7 +5,7 @@
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/firelove/FireLove.apk",
   "size": 12553001,
   "sha256": "c8efbafe57950c501bf64156a0f3316ac2a9a8124dbd7517b6193fd2643eb1f3",
-  "notes": "Comprovante do PIX direto no WhatsApp do FireLove e atualização automática do app."
+  "notes": "Nova caixa \"Sair do aplicativo\" com a logo do FireLove ao apertar Voltar."
  },
  "admin": {
   "versionCode": 3,
@@ -13,16 +13,16 @@
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/firelove/FireLoveAdmin.apk",
   "size": 546490,
   "sha256": "73427ba69e4f3d3e99541e183fd057fb3eff77ba71b3043d73884c473a559a8a",
-  "notes": "Aviso no celular quando um casal toca em \"Já paguei\", comprovante em Pagamentos e atualização automática."
+  "notes": "Nova caixa \"Sair do painel\" com a logo do FireLove ao apertar Voltar."
  },
  "web": {
   "app": {
-   "v": 29944099,
+   "v": 29944119,
    "minCode": 3,
    "index": "web-app.json"
   },
   "admin": {
-   "v": 29944099,
+   "v": 29944119,
    "minCode": 3,
    "index": "web-admin.json"
   }

@@ -385,3 +385,27 @@ header button{cursor:pointer;-webkit-tap-highlight-color:rgba(255,255,255,.2)}
 /* 1.7.3: logo COLORIDA na marca (D.MARCA_COLORIDA); sem a classe .cor vale o estilo branco da 1.7.1 */
 .wm-v .wm-txt .wm-logo.cor{height:1em;opacity:.8;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
 .wm-v .wm-site .wm-logo.cor{height:1.3em;opacity:.78;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
+/* 1.7.5: marca do ESPECTADOR (o @ de quem está vendo + data/hora, repetido na diagonal; só na tela; não bloqueia toques) */
+.esp-box{position:relative;display:block}
+.esp-wm{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:hidden;background-image:var(--esp-img);background-size:var(--esp-w,240px) var(--esp-h,150px);background-repeat:repeat;-webkit-user-select:none;user-select:none}
+.esp-wm.tela{position:fixed;z-index:2147483000}
+.esp-wm .esp-t{display:none}
+html:not([style*="--esp-img"]) .esp-wm .esp-t{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-30deg);color:rgba(255,255,255,.4);font:700 16px Arial,sans-serif;text-shadow:0 0 2px rgba(0,0,0,.5);white-space:nowrap}
+.esp-box.pm{margin:10px -12px 0}
+.esp-box.pm>.pmid{width:100%;margin:0}
+.bal .esp-box{border-radius:10px;overflow:hidden;margin-bottom:4px}
+.bal .esp-box>img{margin-bottom:0}
+.fotos .esp-box{flex:0 0 auto;max-width:85%;border-radius:14px;overflow:hidden;scroll-snap-align:center}
+.fotos .esp-box>img{max-width:100%;display:block}
+.esp-full{position:absolute;right:8px;top:8px;z-index:4;width:36px;height:36px;border:0;border-radius:18px;background:rgba(0,0,0,.5);color:#fff;font-size:18px;line-height:1;padding:0;touch-action:manipulation}
+.esp-box.esp-cheia{position:fixed!important;inset:0;z-index:2147482000;margin:0!important;background:#000;display:flex;align-items:center;justify-content:center;border-radius:0}
+.esp-box.esp-cheia>video{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;object-fit:contain;border-radius:0!important}
+.esp-box.esp-cheia .esp-full{top:calc(max(10px,env(safe-area-inset-top)) + 4px);right:10px}
+.esp-box.esp-cheia .wm-site{bottom:auto;top:calc(max(10px,env(safe-area-inset-top)) + 48px)}
+.esp-box:fullscreen{background:#000;display:flex;align-items:center;justify-content:center}
+.esp-box:-webkit-full-screen{background:#000;display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+html.esp-travar,html.esp-travar body{overflow:hidden}
+.esp-aviso{position:fixed;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 70px);transform:translateX(-50%);z-index:2147483001;max-width:calc(100% - 32px);width:max-content;background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;line-height:1.35;font-weight:600;border-radius:12px;padding:7px 11px;text-align:center;pointer-events:none;animation:espAv 7s ease forwards}
+@keyframes espAv{0%,80%{opacity:1}100%{opacity:0}}
+.live-tela .esp-wm{z-index:1}
+.live-tela .esp-aviso{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 120px)}

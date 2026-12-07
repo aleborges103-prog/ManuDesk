@@ -16,7 +16,7 @@
       '<p><b>🧒 Proibido imagens de crianças ou menores de 18 anos</b> — em fotos, vídeos, áudios, chat e lives, mesmo vestidos, de rosto coberto ou sendo filhos de vocês. Qualquer perfil pode denunciar (🧒 Menor de idade) e a administração analisa com prioridade. Quem publicar imagens de menores tem a conta e o CPF banidos.</p>' +
       (FL.filtros.numeros ? '<h4>4. Proibido números e contatos</h4><p>Não é permitido escrever números (telefone, WhatsApp, valores, códigos) em textos, comentários, bio e conversas — nem por extenso, separados por símbolos ou em emoji. O FireLove bloqueia automaticamente e registra as tentativas.</p>'
         : '<h4>4. Contatos e segurança</h4><p>Cuidado ao passar telefone, endereço e dados pessoais: compartilhem só com quem vocês confiam. Nunca enviem dinheiro, códigos ou senhas. Golpes e pedidos de dinheiro podem ser denunciados e levam a banimento.</p>') +
-      '<h4>5. Prints e gravações de tela</h4><p>É proibido tirar print ou gravar a tela. No app Android a tela fica preta e a tentativa é registrada; repetir pode levar ao banimento. No iPhone/navegador não é possível bloquear, mas a regra vale igual e vazamentos levam ao banimento.</p>' +
+      '<h4>5. Prints e gravações de tela</h4><p>É proibido tirar print ou gravar a tela. No app Android a tela fica preta e a tentativa é registrada; repetir pode levar ao banimento. No iPhone/navegador não é possível bloquear, mas a regra vale igual e vazamentos levam ao banimento. Ao ver fotos, vídeos e lives de outros perfis, o seu @ aparece por cima da tela (com data e hora): qualquer print ou gravação mostra quem fez.</p>' +
       '<h4>6. CPF e privacidade (LGPD)</h4><p><b>CPF e data de nascimento:</b> pedimos para confirmar a maioridade e para a segurança da comunidade (evitar contas falsas, contas repetidas e a volta de quem foi banido). O CPF fica guardado de forma protegida: só vocês e a administração do FireLove têm acesso, ele não aparece no perfil e não é compartilhado com ninguém. Base legal: LGPD art. 7º, II e IX (proteção de menores e prevenção a fraudes). Ao excluir a conta, o CPF é apagado — exceto de contas banidas, em que o CPF fica na lista de bloqueio.</p>' +
       '<p><b>Sem reconhecimento facial:</b> o FireLove não faz selfie nem reconhecimento do rosto no cadastro ou no login. Suas fotos ficam privadas e só são vistas por perfis aprovados e logados. Conversas (textos, fotos, vídeos e áudios) só são lidas pelos dois perfis da conversa; a administração só olha uma conversa quando ela é denunciada.</p>' +
       '<h4>7. Planos</h4><p>Free: postar fotos, comentar, curtir todo mundo e seguir. Premium: tudo do Free + postar vídeos, conversar no privado com qualquer perfil, ver quem curtiu e quem segue vocês, transmitir e assistir lives, estrela dourada ★. Pagamento por PIX; o Premium vale pelo período do plano, a contar da confirmação.</p>' +
@@ -327,7 +327,7 @@
       if (!ses) { carregando(false); return telaLogin(); }
       S.user = ses.user; sb._uid = ses.user.id;
       return Promise.all([carregarMe(), sb.from('fl_settings').select('*').eq('id', 1).maybeSingle(), sb.from('fl_cpf').select('user_id').eq('user_id', ses.user.id).maybeSingle()]).then(function (rs) {
-        S.cfg = rs[1].data || {}; FL.setFiltros(S.cfg);
+        S.cfg = rs[1].data || {}; FL.setFiltros(S.cfg); FL.espConfig(S.me, S.cfg);   /* 1.7.5: marca de quem está vendo */
         carregando(false);
         if (S.me && (S.me.status === 'bloqueado' || S.me.idade_status === 'menor')) return telaBloqueado();
         if (!rs[2].error && !rs[2].data) return telaCPF();                            /* 1.5: conta sem CPF -> pede antes de continuar */
@@ -378,7 +378,7 @@
   function avisoCapturaWeb() {
     if (NATIVE || SafeSS.getItem('fl-aviso-print')) return;
     SafeSS.setItem('fl-aviso-print', '1');
-    aviso('Prints e gravações de tela são proibidos no FireLove. Neste aparelho não conseguimos bloquear a captura, mas vazar fotos ou conversas leva ao BANIMENTO da conta e do e-mail.', '⚠️ Aviso importante');
+    aviso('Prints e gravações de tela são proibidos no FireLove. Neste aparelho não conseguimos bloquear a captura, mas vazar fotos ou conversas leva ao BANIMENTO da conta e do e-mail.' + (FL.ESP ? '\n\n🔏 ' + FL.ESP_AVISO : ''), '⚠️ Aviso importante');
   }
   function telaCompletar() {
     app('<header><h1>Complete o perfil</h1><button id="sa">Sair</button></header><main><div class="card" id="cf"><p class="mu">Falta o perfil desta conta.</p>' + formCasal({}, false) +
@@ -537,7 +537,7 @@
         if ((r.data || []).length < GRADE_LOTE) g.fim = true;
         var base = g.itens.length;
         g.itens = g.itens.concat(l);
-        var h = l.map(function (p, k) { return '<button class="gf" data-gi="' + (base + k) + '" aria-label="Foto de ' + U.esc(p.autor.apelido) + '"><img loading="lazy" decoding="async" alt="" data-foto="' + U.esc(p.thumb || p.midia) + '">' + (p.expira_em ? '<span class="gf-tmp">⏱ ' + FL.resta(p.expira_em) + '</span>' : '') + '</button>'; }).join('');
+        var h = l.map(function (p, k) { return '<button class="gf" data-gi="' + (base + k) + '" aria-label="Foto de ' + U.esc(p.autor.apelido) + '"><img loading="lazy" decoding="async" alt="" data-foto="' + U.esc(p.thumb || p.midia) + '">' + FL.espHtml(p.autor.id) + (p.expira_em ? '<span class="gf-tmp">⏱ ' + FL.resta(p.expira_em) + '</span>' : '') + '</button>'; }).join('');
         box.insertAdjacentHTML('beforeend', h);
         U.$$('.gf:not([data-l])', box).forEach(function (b) { b.dataset.l = '1'; b.onclick = function () { verFotoGrade(g, +b.dataset.gi); }; });
         FL.preencher(box);
@@ -571,10 +571,11 @@
     function desenhar() {
       var p = g.itens[i], a = p.autor, nl = (p.fl_post_likes[0] || {}).count || 0, nc = (p.fl_comments[0] || {}).count || 0;
       v.innerHTML = '<div class="fv-top"><button class="fv-x" aria-label="Fechar">✕</button><div class="fv-au" data-fa="' + a.id + '">' + avatar(a, 'av mini') + '<div><b>' + U.esc(a.apelido) + FL.estrela(a) + '</b><span>' + FL.linhaTipo(a) + ' · ' + U.quando(p.created_at) + '</span></div></div><span class="fv-n">' + (i + 1) + (g.fim ? '/' + g.itens.length : '') + '</span></div>' +
-        '<div class="fv-img"><img alt="" data-foto="' + U.esc(p.midia) + '">' + (i > 0 ? '<button class="fv-a fv-p" aria-label="Anterior">‹</button>' : '') + (i < g.itens.length - 1 || !g.fim ? '<button class="fv-a fv-s" aria-label="Próxima">›</button>' : '') + '</div>' +
+        '<div class="fv-img"><img alt="" data-foto="' + U.esc(p.midia) + '">' + FL.espHtml(a.id) + (i > 0 ? '<button class="fv-a fv-p" aria-label="Anterior">‹</button>' : '') + (i < g.itens.length - 1 || !g.fim ? '<button class="fv-a fv-s" aria-label="Próxima">›</button>' : '') + '</div>' +
         '<div class="fv-info">' + (p.expira_em ? '<div class="tmp-tag">⏱ Temporária · some em ' + FL.resta(p.expira_em) + '</div>' : '') + (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') +
         '<div class="pacoes"><button data-fl>🤍 <span>' + nl + '</span></button><button disabled>💬 <span id="fvnc">' + nc + '</span> comentário' + (nc === 1 ? '' : 's') + '</button></div>' +
-        '<div class="coms" id="fvc"></div></div>';
+        '<div class="coms" id="fvc"></div></div>' + (v.dataset.espAv ? '' : FL.espAvisoHtml(a.id));
+      if (FL.espAtivo(a.id)) v.dataset.espAv = '1';
       FL.preencher(v);
       U.$('.fv-x', v).onclick = m.fechar;
       if (U.$('.fv-p', v)) U.$('.fv-p', v).onclick = function () { ir(-1); };
@@ -621,15 +622,21 @@
     }).catch(function (e) { el.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
   }
   /* 1.7: vídeo não recebe marca queimada (recodificar no aparelho é pesado); mostra logo + "@perfil" por cima no visualizador */
-  function videoMarcado(html, apelido) {
-    if (!FL.marcaOn(S.cfg)) return html;
-    return '<div class="wm-v">' + html + FL.marcaVideoHtml(apelido) + '</div>';   /* 1.7.1: com a logo */
+  function videoMarcado(html, apelido, dono, cls) {
+    var esp = FL.espHtml(dono);   /* 1.7.5: + @ de quem está vendo (se não for o dono) */
+    if (!FL.marcaOn(S.cfg) && !esp) return html;
+    return '<div class="wm-v' + (esp ? ' esp-box' : '') + (cls ? ' ' + cls : '') + '">' + html + (FL.marcaOn(S.cfg) ? FL.marcaVideoHtml(apelido) : '') + esp + (esp ? '<button class="esp-full" aria-label="Tela cheia">⛶</button>' : '') + '</div>';   /* 1.7.1: com a logo */
+  }
+  /* 1.7.5: foto de outro perfil -> caixa com a marca do espectador por cima (o toque passa: pointer-events none) */
+  function fotoEsp(html, dono, cls) {
+    var esp = FL.espHtml(dono);
+    return esp ? '<div class="esp-box' + (cls ? ' ' + cls : '') + '">' + html + esp + '</div>' : html;
   }
   function postCard(p, euCurti) {
     var a = p.autor, nc = (p.fl_comments[0] || {}).count || 0, nl = (p.fl_post_likes[0] || {}).count || 0;
     var rev = p.revisao === 'pendente' ? '<div class="rev-tag">⏳ <b>Aguardando revisão</b> — só vocês veem esta postagem até a administração aprovar.</div>'
       : p.revisao === 'rejeitada' ? '<div class="rev-tag e">🚫 <b>Não aprovada</b> — a administração recusou esta imagem (fotos de crianças ou menores de idade são proibidas). Só vocês veem este aviso.</div>' : '';
-    var midia = !p.midia || p.revisao === 'rejeitada' ? '' : p.tipo === 'video' ? videoMarcado('<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>', a.apelido) : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">';
+    var midia = !p.midia || p.revisao === 'rejeitada' ? '' : p.tipo === 'video' ? videoMarcado('<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>', a.apelido, a.id, FL.espAtivo(a.id) ? 'pm' : '') : fotoEsp('<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '" data-esp="' + U.esc(a.id) + '">', a.id, 'pm');
     if (p.expira_em) rev = '<div class="tmp-tag" data-exp="' + U.esc(p.expira_em) + '">⏱ Temporária · some em ' + FL.resta(p.expira_em) + '</div>' + rev;
     return '<div class="card post" data-p="' + p.id + '"><div class="ph" data-autor="' + a.id + '">' + avatar(a) + '<div class="t"><b>' + U.esc(a.apelido) + FL.estrela(a) + '</b><span class="ptipo">' + FL.linhaTipo(a) + '</span><span class="mu sm">' + U.quando(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? (p.user_id === S.me.id ? '👥 Só quem eu sigo' : '👥 Restrito') : '🌎 Todos') + '</span></div>' +
       '<button class="s menu" data-menu="' + p.id + '">⋯</button></div>' + rev + (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') + midia +
@@ -827,7 +834,7 @@
       if (r.error) throw r.error;
       var l = r.data || [];
       U.$('#lst').innerHTML = l.length ? '<div class="grade">' + l.map(function (c) {
-        return '<div class="cc" data-id="' + c.id + '">' + (c.fotos && c.fotos[0] ? '<img class="ft" data-foto="' + U.esc(c.fotos[0]) + '">' : '<div class="ft semfoto"></div>') +
+        return '<div class="cc" data-id="' + c.id + '">' + (c.fotos && c.fotos[0] ? fotoEsp('<img class="ft" data-foto="' + U.esc(c.fotos[0]) + '">', c.id) : '<div class="ft semfoto"></div>') +
           (FL.isPremium(c) ? '<span class="tag ouro pr">★</span>' : '') + '<div class="inf"><b>' + U.esc(c.apelido) + '</b><span class="ctipo">' + FL.tipoInfo(c.tipo).ic + ' ' + U.esc(FL.tipoInfo(c.tipo).nome) + '</span><span class="mu sm">' + nomes(c) + '</span><br><span class="mu sm">📍 ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</span></div></div>';
       }).join('') + '</div>' : '<div class="vazio">Nenhum perfil encontrado' + (S.filtro.cidade || S.filtro.uf || S.filtro.tipo ? ' com esse filtro.' : ' ainda.') + '</div>';
       FL.preencher(U.$('#lst'));
@@ -875,7 +882,7 @@
       var c = rs[0].data; if (!c) { mn.innerHTML = '<div class="vazio">Este perfil não está disponível.</div>'; return; }
       var lk = rs[1].data || [], euCurti = lk.some(function (l) { return l.from_id === S.me.id; }), curtiu = lk.some(function (l) { return l.from_id === id; });
       var fi = rs[2].data || {}, prem = FL.isPremium(S.me);
-      mn.innerHTML = (c.fotos.length ? '<div class="fotos">' + c.fotos.map(function (f) { return '<img data-foto="' + U.esc(f) + '" data-ver="' + U.esc(f) + '">'; }).join('') + '</div>' : '') +
+      mn.innerHTML = (c.fotos.length ? '<div class="fotos">' + c.fotos.map(function (f) { return fotoEsp('<img data-foto="' + U.esc(f) + '" data-ver="' + U.esc(f) + '" data-esp="' + U.esc(c.id) + '">', c.id); }).join('') + '</div>' : '') +
         '<div class="card"><div class="between"><h3>' + U.esc(c.apelido) + FL.estrela(c) + '</h3>' + (FL.isPremium(c) ? '<span class="tag ouro">★ Premium</span>' : '') + '</div>' +
         '<div class="mu sm">' + nomes(c) + (fi.me_segue ? ' · <span class="tag g">segue vocês</span>' : '') + '</div>' + perfilTopo(c, fi, rs[3].data) +
         (euCurti && curtiu && prem ? '<p><span class="tag ok">🎉 Vocês deram match</span></p>' : '') +
@@ -1184,11 +1191,11 @@
         carregando(false);
         if (u.error || !u.data) throw u.error || new Error('Não consegui abrir.');
         var v = document.createElement('div'); v.className = 'visor tmp-visor';
-        var wm = FL.marcaOn(S.cfg) && info.tipo === 'video';
+        var wm = FL.marcaOn(S.cfg) && info.tipo === 'video', dono = S.chatCom, esp = FL.espAtivo(dono);   /* 1.7.5: quem abre a temporária é sempre quem recebe */
         v.innerHTML = '<button class="visor-x" aria-label="Fechar">✕</button><div class="tmp-aviso">⏱ Temporária — ao fechar, some</div><div class="visor-c">' +
-          (info.tipo === 'video' ? '<div class="wm-v">' + '<video src="' + u.data.signedUrl + '" autoplay playsinline controls controlslist="nodownload"></video>' + (wm ? FL.marcaVideoHtml(U.$('header h1') ? U.$('header h1').textContent : '') : '') + '</div>'
-            : '<img src="' + u.data.signedUrl + '" alt="">') + '</div>';
-        document.body.appendChild(v);
+          (info.tipo === 'video' ? '<div class="wm-v' + (esp ? ' esp-box' : '') + '">' + '<video src="' + u.data.signedUrl + '" autoplay playsinline controls controlslist="nodownload"></video>' + (wm ? FL.marcaVideoHtml(U.$('header h1') ? U.$('header h1').textContent : '') : '') + (esp ? FL.espHtml(dono) + '<button class="esp-full" aria-label="Tela cheia">⛶</button>' : '') + '</div>'
+            : '<img src="' + u.data.signedUrl + '" alt="">') + '</div>' + FL.espHtml(dono, 'tela') + FL.espAvisoHtml(dono);
+        document.body.appendChild(v); FL.espProteger(v);
         var fechado = false;
         var m = { el: v, fechar: function () {
           if (fechado) return; fechado = true;
@@ -1247,7 +1254,7 @@
     }
     var ehVid = m.midia_tipo === 'video', outro = U.$('header h1') ? U.$('header h1').textContent : '';
     var fot = !m.foto ? '' : m.revisao === 'rejeitada' ? '<span class="rev-tag e">🚫 ' + (ehVid ? 'Vídeo recusado' : 'Foto recusada') + ' pela administração</span>'
-      : (ehVid ? videoMarcado('<video data-video="' + U.esc(m.foto) + '" controls playsinline preload="metadata" style="max-width:100%;border-radius:10px"></video>', eu ? S.me.apelido : outro) : '<img data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '">') + (m.revisao === 'pendente' ? '<span class="rev-tag">⏳ Aguardando revisão — o outro casal só vê depois de aprovado</span>' : '');
+      : (ehVid ? videoMarcado('<video data-video="' + U.esc(m.foto) + '" controls playsinline preload="metadata" style="max-width:100%;border-radius:10px"></video>', eu ? S.me.apelido : outro, m.from_id) : fotoEsp('<img data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '" data-esp="' + U.esc(m.from_id) + '">', m.from_id)) + (m.revisao === 'pendente' ? '<span class="rev-tag">⏳ Aguardando revisão — o outro casal só vê depois de aprovado</span>' : '');
     var aud = m.audio && window.FLAudio ? FLAudio.bolha(m.audio, m.audio_ms) : '';
     return '<div class="bal' + (eu ? ' eu' : '') + (aud ? ' com-aud' : '') + '" data-mid="' + m.id + '">' + menu + fot + aud + (m.texto ? U.esc(m.texto) : '') + '<small>' + U.dataHora(m.created_at) + '</small></div>';
   }
@@ -1296,7 +1303,7 @@
           Live.transmitir(sb, S.me, t, S.cfg.live_max || 6, { marca: FL.marcaOn(S.cfg) });
         });
       };
-      U.$$('[data-live]', mn).forEach(function (d) { d.onclick = function () { var x = l.filter(function (y) { return y.id === d.dataset.live; })[0]; Live.assistir(sb, S.me, x, x.autor, { marca: FL.marcaOn(S.cfg) }); }; });
+      U.$$('[data-live]', mn).forEach(function (d) { d.onclick = function () { var x = l.filter(function (y) { return y.id === d.dataset.live; })[0]; Live.assistir(sb, S.me, x, x.autor, { marca: FL.marcaOn(S.cfg), esp: FL.espAtivo(x.user_id) ? x.user_id : null }); }; });
     });
   }
 
