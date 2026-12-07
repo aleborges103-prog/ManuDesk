@@ -1,6 +1,7 @@
 /* FireLove — rede social liberal para casais e solteiros +18 (APK Android e versão web/iPhone). */
 (function () {
   var sb = FL.init('app');
+  try { Filtro.protegerCampos(document); } catch (e) {}   /* 1.7.6: todo número digitado/colado em texto livre vira "*" na hora */
   var S = { user: null, me: null, cfg: null, tab: 'feed', pilha: [], filtro: { cidade: '', uf: '' }, naoLidas: 0, canal: null, poll: null, chatCom: null, feedLim: 20 };
   var root = document.createElement('div'); root.id = 'root'; document.body.appendChild(root);
   var app = function (h) { root.innerHTML = h; };
