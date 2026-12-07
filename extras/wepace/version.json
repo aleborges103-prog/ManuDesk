@@ -1,10 +1,10 @@
 {
  "app": {
-  "versionCode": 1,
-  "versionName": "1.0",
+  "versionCode": 2,
+  "versionName": "1.1",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/wepace/WePace.apk",
-  "size": 303910,
-  "sha256": "f8ccc6b18338bef3b8712ab91c89884297a292541bd20aff5ed209b28159cdeb",
-  "notes": "Primeira versão do app Android: grava o GPS da corrida com a tela apagada."
+  "size": 320294,
+  "sha256": "739ea48c5212f6e0eca8330266ffb33e64fcb73ac4f65e43db71d503502af879",
+  "notes": "We Pace 1.1: modo automático (começa sozinho, pausa sozinho, correndo x andando, meta que finaliza sozinha com a tela apagada), cadência de passos, avisos por voz a cada km, música no celular com controles na notificação, traçado sobre a foto e vídeo do percurso."
  }
 }
