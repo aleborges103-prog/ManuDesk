@@ -45,6 +45,7 @@ var Chat = (function () {
     U.$('header h1').innerHTML = WP.avatar(p, 'av mini') + ' ' + nomeP(p);
     U.$('header h1').style.cursor = 'pointer'; U.$('header h1').onclick = function () { abrirPerfil(p.id); };
     var hd = U.$('header'); var bd = document.createElement('button'); bd.textContent = '⚡'; bd.title = 'Desafiar'; bd.onclick = function () { if (window.novoDuelo) novoDuelo(p); }; hd.appendChild(bd);
+    var bb = document.createElement('button'); bb.textContent = '🚫'; bb.title = 'Bloquear'; bb.id = 'cblq'; bb.onclick = function () { bloquear(p); }; hd.appendChild(bb);
     document.body.insertAdjacentHTML('beforeend', '<div class="envio" id="env"><button id="cfo" title="Foto ou vídeo">📷</button><textarea id="ctx" rows="1" placeholder="Mensagem" maxlength="4000"></textarea><button class="env" id="cen">➤</button></div>');
     var ta = U.$('#ctx');
     ta.oninput = function () { ta.style.height = 'auto'; ta.style.height = Math.min(120, ta.scrollHeight) + 'px'; };

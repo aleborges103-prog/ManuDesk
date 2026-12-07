@@ -11,35 +11,45 @@
     ({ grupos: listaGrupos, encontros: listaEncontros, eventos: listaEventos })[seg](U.$('#gc'));
   };
   /* ================= GRUPOS ================= */
+  /* 1.1: filtro por nível do corredor */
+  function chipsNivel(chave) {
+    var v = S[chave] || '';
+    return '<div class="chips fnivel" data-fn="' + chave + '" style="margin-top:8px"><button data-nv="" class="' + (v ? '' : 'on') + '">Todos os níveis</button>' + (WP.niveis || []).filter(function (n) { return n.ativo !== false; }).map(function (n) { return '<button data-nv="' + U.esc(n.id) + '" class="' + (v === n.id ? 'on' : '') + '">' + U.esc(n.nome) + '</button>'; }).join('') + '</div>';
+  }
+  function ligarChips(el, chave, fn) { U.$$('[data-fn="' + chave + '"] [data-nv]', el).forEach(function (b) { b.onclick = function () { S[chave] = b.dataset.nv; U.$$('[data-fn="' + chave + '"] [data-nv]', el).forEach(function (x) { x.classList.toggle('on', x === b); }); fn(); }; }); }
+  function selNivel(id, v) { return '<select id="' + id + '"><option value="">Todos os níveis</option>' + (WP.niveis || []).filter(function (n) { return n.ativo !== false || n.id === v; }).map(function (n) { return '<option value="' + U.esc(n.id) + '"' + (n.id === v ? ' selected' : '') + '>' + U.esc(n.nome) + '</option>'; }).join('') + '</select>'; }
+  window.chipsNivel = chipsNivel;
   function listaGrupos(el) {
-    el.innerHTML = '<button class="b" id="gnovo" style="margin:0 0 12px">➕ Criar grupo</button><input id="gq" placeholder="Buscar grupo ou cidade"><div id="gl" style="margin-top:12px"><div class="vazio"><span class="spin"></span></div></div>';
+    el.innerHTML = '<button class="b" id="gnovo" style="margin:0 0 12px">➕ Criar grupo</button><input id="gq" placeholder="Buscar grupo ou cidade">' + chipsNivel('grNivel') + '<div id="gl" style="margin-top:12px"><div class="vazio"><span class="spin"></span></div></div>';
     U.$('#gnovo').onclick = function () { if (WP.exigir('grupos', 'Grupos')) editarGrupo(); };
     var tm; U.$('#gq').oninput = function () { clearTimeout(tm); tm = setTimeout(carregar, 250); };
     function carregar() {
       var t = U.$('#gq').value.trim();
       var q = sb.from('grupos').select('*,grupo_membros(count)').order('created_at', { ascending: false }).limit(60);
       if (t) q = q.or('nome.ilike.%' + escLike(t) + '%,cidade.ilike.%' + escLike(t) + '%');
+      if (S.grNivel) q = q.or('nivel.eq.' + S.grNivel + ',nivel.is.null');
       Promise.all([q, sb.from('grupo_membros').select('grupo_id,status').eq('user_id', WP.uid())]).then(function (r) {
         var meus = {}; (r[1].data || []).forEach(function (m) { meus[m.grupo_id] = m.status; });
         var l = (r[0].data || []).sort(function (a, b) { return (meus[b.id] ? 1 : 0) - (meus[a.id] ? 1 : 0) || (a.cidade === WP.me.cidade ? -1 : 0); });
         (U.$('#gl') || {}).innerHTML = l.length ? l.map(function (g) {
-          return '<div class="card conv" data-g="' + g.id + '" style="border-bottom:1px solid var(--bd)">' + (g.foto ? '<img class="av" src="' + U.esc(WP.pub(g.foto)) + '">' : '<span class="av">👥</span>') + '<div class="t"><b>' + U.esc(g.nome) + (meus[g.id] === 'ativo' ? ' <span class="tag ok">membro</span>' : meus[g.id] === 'pendente' ? ' <span class="tag w">pedido enviado</span>' : '') + '</b><span>' + (g.publico ? '🌎 Público' : '🔒 Privado') + ' · ' + ((g.grupo_membros[0] || {}).count || 0) + ' membros' + (g.cidade ? ' · 📍 ' + U.esc(g.cidade + (g.uf ? '/' + g.uf : '')) : '') + '</span></div></div>';
+          return '<div class="card conv" data-g="' + g.id + '" style="border-bottom:1px solid var(--bd)">' + (g.foto ? '<img class="av" src="' + U.esc(WP.pub(g.foto)) + '">' : '<span class="av">👥</span>') + '<div class="t"><b>' + U.esc(g.nome) + (meus[g.id] === 'ativo' ? ' <span class="tag ok">membro</span>' : meus[g.id] === 'pendente' ? ' <span class="tag w">pedido enviado</span>' : '') + '</b><span>' + (g.publico ? '🌎 Público' : '🔒 Privado') + ' · ' + ((g.grupo_membros[0] || {}).count || 0) + ' membros' + (g.cidade ? ' · 📍 ' + U.esc(g.cidade + (g.uf ? '/' + g.uf : '')) : '') + (g.nivel ? WP.nivelTag(g) : '') + '</span></div></div>';
         }).join('') : '<div class="vazio">Nenhum grupo ainda. Crie o primeiro da sua cidade!</div>';
         U.$$('[data-g]').forEach(function (d) { d.onclick = function () { irPara(function () { verGrupo(d.dataset.g); }); }; });
       });
     }
+    ligarChips(el, 'grNivel', carregar);
     carregar();
   }
   function editarGrupo(g) {
     g = g || {}; var foto = null;
     var m = modal('<label>Nome do grupo</label><input id="gn" maxlength="60" value="' + U.esc(g.nome || '') + '"><label>Descrição</label><textarea id="gd" maxlength="500">' + U.esc(g.descricao || '') + '</textarea>' +
       '<div class="row"><div><label>Cidade</label><input id="gci" value="' + U.esc(g.cidade || WP.me.cidade || '') + '"></div><div style="flex:0 0 92px"><label>UF</label>' + ufSelect('guf', g.uf || WP.me.uf) + '</div></div>' +
-      '<label>Tipo</label><select id="gp"><option value="1">🌎 Público (qualquer um entra)</option><option value="0">🔒 Privado (o dono aprova)</option></select><button class="s" id="gf" style="margin-top:12px">📷 Foto do grupo</button><span id="gfok" class="mu sm"></span>' +
+      '<label>Nível indicado</label>' + selNivel('gnv', g.nivel || '') + '<label>Tipo</label><select id="gp"><option value="1">🌎 Público (qualquer um entra)</option><option value="0">🔒 Privado (o dono aprova)</option></select><button class="s" id="gf" style="margin-top:12px">📷 Foto do grupo</button><span id="gfok" class="mu sm"></span>' +
       '<button class="b" id="gs">' + (g.id ? 'Salvar' : 'Criar grupo') + '</button>', { titulo: g.id ? 'Editar grupo' : 'Novo grupo' });
     U.$('#gp', m.el).value = g.publico === false ? '0' : '1';
     U.$('#gf', m.el).onclick = function () { escolherFoto().then(function (fs) { if (!fs[0]) return; WP.arquivoImg(fs[0]).then(function (i) { return WP.redimensionar(i, 800, 0.85); }).then(function (b) { return WP.liberarMidia(b).then(function (ok) { if (ok) { foto = b; U.$('#gfok', m.el).textContent = ' ✓ foto escolhida'; } }); }); }); };
     U.$('#gs', m.el).onclick = function () {
-      var row = { nome: U.$('#gn', m.el).value.trim(), descricao: U.$('#gd', m.el).value.trim() || null, cidade: U.$('#gci', m.el).value.trim() || null, uf: U.$('#guf', m.el).value || null, publico: U.$('#gp', m.el).value === '1' };
+      var row = { nome: U.$('#gn', m.el).value.trim(), descricao: U.$('#gd', m.el).value.trim() || null, cidade: U.$('#gci', m.el).value.trim() || null, uf: U.$('#guf', m.el).value || null, publico: U.$('#gp', m.el).value === '1', nivel: U.$('#gnv', m.el).value || null };
       if (row.nome.length < 3) return aviso('Dê um nome ao grupo.');
       carregando(true);
       (foto ? WP.subir('grupos/' + WP.uid() + '/' + Date.now().toString(36) + '.jpg', foto).then(function (p) { row.foto = p; }) : Promise.resolve()).then(function () {
@@ -78,9 +88,10 @@
   };
   function rankingGrupo(c, id) {
     sb.rpc('grupo_ranking', { p_grupo: id }).then(function (r) {
-      var l = r.data || [];
-      c.innerHTML = '<div class="card"><h3>🏅 Ranking da semana</h3><p class="mu xs" style="margin-top:-4px">km desde segunda-feira · só corridas válidas</p>' + (l.length ? l.map(function (x, i) { return '<div class="rank" data-pp="' + x.user_id + '"><span class="pos">' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1) + '</span>' + WP.avatar(x, 'av mini') + '<div style="flex:1"><b>' + U.esc(x.nome) + '</b><div class="mu xs">' + x.corridas + ' corrida(s)</div></div><span class="val">' + String(x.km).replace('.', ',') + ' km</span></div>'; }).join('') : '<div class="vazio">Sem membros.</div>') + '</div>';
+      var l0 = r.data || [], l = S.rkNivel ? l0.filter(function (x) { return x.nivel === S.rkNivel; }) : l0;
+      c.innerHTML = '<div class="card"><h3>🏅 Ranking da semana</h3><p class="mu xs" style="margin-top:-4px">km desde segunda-feira · só corridas válidas</p>' + chipsNivel('rkNivel') + (l.length ? l.map(function (x, i) { return '<div class="rank" data-pp="' + x.user_id + '"><span class="pos">' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1) + '</span>' + WP.avatar(x, 'av mini') + '<div style="flex:1"><b>' + U.esc(x.nome) + WP.nivelTag(x) + '</b><div class="mu xs">' + x.corridas + ' corrida(s)</div></div><span class="val">' + String(x.km).replace('.', ',') + ' km</span></div>'; }).join('') : '<div class="vazio">Sem membros.</div>') + '</div>';
       U.$$('[data-pp]', c).forEach(function (d) { d.onclick = function () { abrirPerfil(d.dataset.pp); }; });
+      ligarChips(c, 'rkNivel', function () { rankingGrupo(c, id); });
     });
   }
   function membros(c, g, dono) {
@@ -136,21 +147,22 @@
   /* ================= ENCONTROS ================= */
   function listaEncontros(el, grupo, membro) {
     var cid = S.encCidade != null ? S.encCidade : (WP.me.cidade || '');
-    el.innerHTML = '<button class="b" id="enovo" style="margin:0 0 12px">➕ Marcar corrida em grupo</button>' + (grupo ? '' : '<input id="ecid" placeholder="Filtrar por cidade" value="' + U.esc(cid) + '">') + '<div id="el" style="margin-top:12px"><div class="vazio"><span class="spin"></span></div></div>';
+    el.innerHTML = '<button class="b" id="enovo" style="margin:0 0 12px">➕ Marcar corrida em grupo</button>' + (grupo ? '' : '<input id="ecid" placeholder="Filtrar por cidade" value="' + U.esc(cid) + '">') + chipsNivel('enNivel') + '<div id="el" style="margin-top:12px"><div class="vazio"><span class="spin"></span></div></div>';
     U.$('#enovo').onclick = function () { if (grupo && !membro) return aviso('Entre no grupo para marcar encontros.'); if (WP.exigir('encontros', 'Encontros')) editarEncontro(null, grupo); };
     var tm; if (U.$('#ecid')) U.$('#ecid').oninput = function () { clearTimeout(tm); tm = setTimeout(function () { S.encCidade = U.$('#ecid').value.trim(); carregar(); }, 300); };
     function carregar() {
       var q = sb.from('encontros').select('*,criador_p:profiles!encontros_criador_fkey(' + SEL_AUTOR + '),encontro_part(count)').eq('cancelado', false).gte('quando', new Date(Date.now() - 3 * 3600e3).toISOString()).order('quando').limit(80);
       if (grupo) q = q.eq('grupo_id', grupo); else { var c = U.$('#ecid') ? U.$('#ecid').value.trim() : ''; if (c) q = q.ilike('cidade', '%' + escLike(c) + '%'); }
       q.then(function (r) {
-        var l = r.data || [], d = U.$('#el'); if (!d) return;
+        var l = (r.data || []).filter(function (e) { return !S.enNivel || (e.nivel || (e.criador_p || {}).nivel) === S.enNivel || !e.nivel && !(e.criador_p || {}).nivel; }), d = U.$('#el'); if (!d) return;
         d.innerHTML = l.length ? l.map(function (e) {
           return '<div class="card" data-e="' + e.id + '" style="cursor:pointer"><div class="between"><b>' + U.esc(e.titulo) + '</b><span class="tag l">' + ((e.encontro_part[0] || {}).count || 0) + ' 🏃</span></div><div class="mu sm" style="margin-top:4px">📅 ' + U.dataHora(e.quando) + ' · 📍 ' + U.esc(e.local_nome || e.cidade || 'ver mapa') + '</div>' +
-            '<div class="sm" style="margin-top:4px">' + (e.dist_km ? '🏁 ' + String(e.dist_km).replace('.', ',') + ' km' : '') + (e.pace_s_km ? ' · ⏱️ ' + Geo.fmtPace(e.pace_s_km) + '/km' : '') + ' · por ' + nomeP(e.criador_p) + '</div></div>';
+            '<div class="sm" style="margin-top:4px">' + (e.dist_km ? '🏁 ' + String(e.dist_km).replace('.', ',') + ' km' : '') + (e.pace_s_km ? ' · ⏱️ ' + Geo.fmtPace(e.pace_s_km) + '/km' : '') + ' · por ' + nomeP(e.criador_p) + (e.nivel ? ' · para ' + WP.nivelTag(e) : '') + '</div></div>';
         }).join('') : '<div class="vazio">Nenhum encontro marcado' + (grupo ? ' no grupo' : ' nessa cidade') + '. Marque o primeiro!</div>';
         U.$$('[data-e]', d).forEach(function (x) { x.onclick = function () { irPara(function () { verEncontro(x.dataset.e); }); }; });
       });
     }
+    ligarChips(el, 'enNivel', carregar);
     carregar();
   }
   window.telaEncontros = function () { S.tab = 'grupos'; abaGrupos('encontros'); };
@@ -161,14 +173,14 @@
       '<label>Ponto de encontro (toque no mapa)</label><div class="mapa peq" id="emp"></div><input id="eln" style="margin-top:8px" maxlength="120" placeholder="Nome do local (ex.: Ponta Negra, em frente ao anfiteatro)" value="' + U.esc(e.local_nome || '') + '">' +
       '<div class="row"><div><label>Cidade</label><input id="ec" value="' + U.esc(e.cidade || WP.me.cidade || '') + '"></div><div style="flex:0 0 92px"><label>UF</label>' + ufSelect('eu', e.uf || WP.me.uf) + '</div></div>' +
       '<div class="row"><div><label>Distância (km)</label><input id="ed" inputmode="decimal" value="' + (e.dist_km || '') + '"></div><div><label>Pace (min:seg/km)</label><input id="ep" placeholder="6:00" value="' + (e.pace_s_km ? Geo.fmtPace(e.pace_s_km) : '') + '"></div></div>' +
-      '<label>Descrição</label><textarea id="ede" maxlength="1000">' + U.esc(e.descricao || '') + '</textarea><button class="b" id="es">' + (e.id ? 'Salvar' : 'Marcar encontro') + '</button>', { titulo: e.id ? 'Editar encontro' : 'Novo encontro', cheia: true });
+      '<label>Nível indicado</label>' + selNivel('env', e.nivel || '') + '<label>Descrição</label><textarea id="ede" maxlength="1000">' + U.esc(e.descricao || '') + '</textarea><button class="b" id="es">' + (e.id ? 'Salvar' : 'Marcar encontro') + '</button>', { titulo: e.id ? 'Editar encontro' : 'Novo encontro', cheia: true });
     var map = Corrida.mapa(U.$('#emp', m.el), { centro: pos || [-3.119, -60.0217], zoom: pos ? 15 : 12 }), mk = null;
     function marcar(ll) { pos = [ll.lat, ll.lng]; if (!mk) mk = L.marker(ll).addTo(map); else mk.setLatLng(ll); }
     if (map) { if (e.lat) marcar({ lat: e.lat, lng: e.lng }); map.on('click', function (ev) { marcar(ev.latlng); }); if (!pos && navigator.geolocation) navigator.geolocation.getCurrentPosition(function (p) { map.setView([p.coords.latitude, p.coords.longitude], 15); }, function () {}, { timeout: 8000 }); }
     U.$('#es', m.el).onclick = function () {
       var pc = U.$('#ep', m.el).value.trim(), pm = /^(\d{1,2}):(\d{2})$/.exec(pc);
       var row = { titulo: U.$('#et', m.el).value.trim(), quando: new Date(U.$('#eq', m.el).value).toISOString(), local_nome: U.$('#eln', m.el).value.trim() || null, cidade: U.$('#ec', m.el).value.trim() || null, uf: U.$('#eu', m.el).value || null,
-        dist_km: parseFloat(U.$('#ed', m.el).value.replace(',', '.')) || null, pace_s_km: pm ? (+pm[1]) * 60 + (+pm[2]) : null, descricao: U.$('#ede', m.el).value.trim() || null };
+        dist_km: parseFloat(U.$('#ed', m.el).value.replace(',', '.')) || null, pace_s_km: pm ? (+pm[1]) * 60 + (+pm[2]) : null, descricao: U.$('#ede', m.el).value.trim() || null, nivel: U.$('#env', m.el).value || null };
       if (row.titulo.length < 3) return aviso('Dê um título ao encontro.'); if (!pos) return aviso('Toque no mapa para marcar o ponto de encontro.'); if (pc && !pm) return aviso('Pace no formato min:seg, ex.: 6:00');
       row.lat = pos[0]; row.lng = pos[1];
       var op = e.id ? sb.from('encontros').update(row).eq('id', e.id).select().single() : sb.from('encontros').insert(Object.assign({ criador: WP.uid(), grupo_id: grupo || null }, row)).select().single();

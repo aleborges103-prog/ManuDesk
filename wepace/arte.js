@@ -132,10 +132,162 @@ var Arte = (function () {
       return c;
     });
   };
+  /* 1.1 — TRAÇADO SOBRE A FOTO (estilo Strava): foto/selfie inteira + só a LINHA do percurso (sem mapa de fundo) + números + logo.
+     A linha usa o trajeto escolhido em "Mapa para quem vê" (padrão: sem os primeiros/últimos 200 m). Só a forma: nenhuma coordenada vai na imagem. */
+  A.tracado = function (img, r, opts) {
+    opts = opts || {};
+    var c = document.createElement('canvas'); c.width = W; c.height = H; var g = c.getContext('2d'), n = numeros(r);
+    var iw = img.naturalWidth || img.videoWidth || img.width, ih = img.naturalHeight || img.videoHeight || img.height, k = Math.max(W / iw, H / ih);
+    g.drawImage(img, (W - iw * k) / 2, (H - ih * k) / 2, iw * k, ih * k);
+    var gt = g.createLinearGradient(0, 0, 0, 260); gt.addColorStop(0, 'rgba(0,0,0,.55)'); gt.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gt; g.fillRect(0, 0, W, 260);
+    var gb = g.createLinearGradient(0, H - 520, 0, H); gb.addColorStop(0, 'rgba(0,0,0,0)'); gb.addColorStop(0.5, 'rgba(0,0,0,.6)'); gb.addColorStop(1, 'rgba(0,0,0,.86)'); g.fillStyle = gb; g.fillRect(0, H - 520, W, 520);
+    var tr = opts.trajeto || Geo.recortar(r.track, 200), bx = 90, by = 170, bw = W - 180, bh = 760, f = fit(tr, bw, bh, 20);
+    if (f) {
+      g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+      var desenha = function () { tr.forEach(function (s) { g.beginPath(); s.forEach(function (q, i) { var m = merc(q[0], q[1], f.z); var px = bx + m[0] - f.ox, py = by + m[1] - f.oy; if (i) g.lineTo(px, py); else g.moveTo(px, py); }); g.stroke(); }); };
+      g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 18; g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 20; desenha();
+      g.shadowBlur = 0; g.strokeStyle = LAR; g.lineWidth = 11; desenha();
+      var p0 = tr[0][0], pl = tr[tr.length - 1][tr[tr.length - 1].length - 1];
+      [[p0, NEON], [pl, LAR]].forEach(function (o) { var m = merc(o[0][0], o[0][1], f.z); g.beginPath(); g.arc(bx + m[0] - f.ox, by + m[1] - f.oy, 15, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(bx + m[0] - f.ox, by + m[1] - f.oy, 9, 0, 7); g.fillStyle = o[1]; g.fill(); });
+      g.restore();
+    }
+    g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 12;
+    var cols = [[n.km, 'km'], [n.tempo, 'tempo'], [n.pace, 'pace /km']];
+    cols.forEach(function (cl, i) { var x = 56 + i * ((W - 112) / 3); txt(g, cl[0], x, H - 170, i ? 70 : 92, i ? '#fff' : NEON); txt(g, cl[1], x + 2, H - 122, 30, '#d6d9dc', 600); });
+    txt(g, n.data, 56, H - 64, 30, '#c9cdd0', 500);
+    return marca(g, 48, 48, 72).then(function () {
+      if (opts.recorde) { g.shadowBlur = 8; txt(g, '🏆 ' + opts.recorde, W - 48, 100, 34, '#ffcf4a', 800, 'right'); }
+      g.shadowBlur = 0; return c;
+    });
+  };
+  /* 1.1 — VÍDEO DO PERCURSO (9:16, ~12 s): câmera de cima "desce" até o percurso, a linha se desenha do início ao fim com o marcador
+     andando e os números subindo, e fecha com os números + logo. Gerado no aparelho (canvas + MediaRecorder). Mapa © OpenStreetMap. */
+  var VW = 720, VH = 1280, VDUR = 12.5;
+  function tilesEm(g, f, w, h) {   /* desenha os blocos do mapa (zoom f.z) num canvas w×h e deixa escuro; devolve nº de blocos */
+    var t0x = Math.floor(f.ox / 256), t0y = Math.floor(f.oy / 256), t1x = Math.floor((f.ox + w) / 256), t1y = Math.floor((f.oy + h) / 256), jobs = [];
+    g.fillStyle = '#1d2023'; g.fillRect(0, 0, w, h);
+    if (!WP.online()) return Promise.resolve(0);
+    for (var tx = t0x; tx <= t1x; tx++) for (var ty = t0y; ty <= t1y; ty++) (function (tx, ty) { jobs.push(tile(f.z, tx, ty).then(function (im) { return { im: im, tx: tx, ty: ty }; })); })(tx, ty);
+    return Promise.all(jobs).then(function (l) {
+      var n = 0; l.forEach(function (o) { if (o.im) { g.drawImage(o.im, o.tx * 256 - f.ox, o.ty * 256 - f.oy); n++; } });
+      if (n) try { var d = g.getImageData(0, 0, w, h), a = d.data; for (var i = 0; i < a.length; i += 4) { var v = 255 - (a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11); v = 18 + v * 0.62; a[i] = v * 0.95; a[i + 1] = v; a[i + 2] = v * 1.05; } g.putImageData(d, 0, 0); } catch (e) { n = 0; g.fillStyle = '#1d2023'; g.fillRect(0, 0, w, h); }
+      if (!n) { g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 2; for (var x = 0; x < w; x += 48) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (var y = 0; y < h; y += 48) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } }
+      return n;
+    });
+  }
+  A.videoPrep = function (r, opts) {
+    opts = opts || {};
+    var tr = opts.trajeto || Geo.recortar(r.track, 200), n = numeros(r), pts = [], cum = [0];
+    tr.forEach(function (s, si) { s.forEach(function (q, i) { if (pts.length) cum.push(cum[cum.length - 1] + (i ? Geo.hav(pts[pts.length - 1][0], pts[pts.length - 1][1], q[0], q[1]) : 0)); pts.push([q[0], q[1], si, i]); }); });
+    var tot = cum[cum.length - 1] || 0, MW = VW, MH = VH, f = pts.length > 1 ? fit(tr, MW - 140, MH - 640, 10) : null;
+    var det = document.createElement('canvas'); det.width = MW; det.height = MH;
+    var lar = document.createElement('canvas'); lar.width = MW; lar.height = MH;
+    var Z = 3, prep;
+    if (f) {
+      f = { z: f.z, ox: f.ox - 70, oy: f.oy - 330 };   /* percurso na faixa do meio (espaço para os números em cima e embaixo) */
+      var cx = f.ox + MW / 2, cy = f.oy + MH / 2, k = Math.pow(2, Z), fl = { z: Math.max(1, f.z - Z), ox: cx / k - MW / 2, oy: cy / k - MH / 2 };
+      prep = Promise.all([tilesEm(det.getContext('2d'), f, MW, MH), tilesEm(lar.getContext('2d'), fl, MW, MH)]);
+    } else prep = Promise.resolve([0, 0]);
+    var xy = f ? pts.map(function (q) { var m = merc(q[0], q[1], f.z); return [m[0] - f.ox, m[1] - f.oy, q[2], q[3]]; }) : [];
+    return Promise.all([prep, logo()]).then(function (x) {
+      var lg = x[1], tiles = x[0][0];
+      function ease(u) { return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; }
+      function marcaV(g, x0, y0, s, a) {
+        g.save(); g.globalAlpha = a;
+        if (lg) { g.save(); g.beginPath(); g.arc(x0 + s / 2, y0 + s / 2, s / 2, 0, 7); g.clip(); g.drawImage(lg, x0, y0, s, s); g.restore(); }
+        g.font = '800 ' + Math.round(s * 0.6) + 'px system-ui,-apple-system,Roboto,sans-serif'; g.textAlign = 'left'; var w1 = g.measureText('We ').width;
+        g.fillStyle = LAR; g.fillText('We ', x0 + s + 10, y0 + s * 0.74); g.fillStyle = NEON; g.fillText('Pace', x0 + s + 10 + w1, y0 + s * 0.74); g.restore();
+      }
+      function linha(g, u) {
+        if (xy.length < 2) return null;
+        var alvo = u * tot, head = null;
+        g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+        [[16, 'rgba(255,106,26,.28)'], [8, LAR]].forEach(function (sty) {
+          g.strokeStyle = sty[1]; g.lineWidth = sty[0]; g.beginPath(); var seg = -1;
+          for (var i = 0; i < xy.length; i++) {
+            if (cum[i] > alvo) { if (i && xy[i][2] === seg) { var f0 = (alvo - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]); head = [xy[i - 1][0] + f0 * (xy[i][0] - xy[i - 1][0]), xy[i - 1][1] + f0 * (xy[i][1] - xy[i - 1][1])]; g.lineTo(head[0], head[1]); } break; }
+            if (xy[i][2] !== seg) { seg = xy[i][2]; g.moveTo(xy[i][0], xy[i][1]); } else g.lineTo(xy[i][0], xy[i][1]);
+            head = [xy[i][0], xy[i][1]];
+          }
+          g.stroke();
+        });
+        g.restore(); return head;
+      }
+      function numerosV(g, u, a) {
+        g.save(); g.globalAlpha = a; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 10;
+        var d = Geo.fmtKm(r.dist_m * u), t = Geo.fmtTempo(r.dur_s * u);
+        txt(g, d, 44, VH - 250, 112, NEON); g.font = '800 112px system-ui,-apple-system,Roboto,sans-serif'; txt(g, 'km', 54 + g.measureText(d).width, VH - 250, 40, NEON);
+        txt(g, t, 44, VH - 160, 56, '#fff'); txt(g, 'tempo', 46, VH - 122, 24, '#b9bfc4', 600);
+        txt(g, n.pace + ' /km', VW - 44, VH - 160, 56, '#fff', 800, 'right'); txt(g, 'pace médio', VW - 46, VH - 122, 24, '#b9bfc4', 600, 'right');
+        g.restore();
+      }
+      function quadro(g, t) {
+        g.fillStyle = '#121416'; g.fillRect(0, 0, VW, VH);
+        var A1 = 2.5, A2 = 9.5;
+        if (t < A1) {   /* câmera de cima descendo até o percurso */
+          var u = ease(t / A1), s = Math.pow(2, Z * u);
+          g.save(); g.translate(VW / 2, VH / 2); g.scale(s, s); g.drawImage(lar, -VW / 2, -VH / 2); g.restore();
+          if (u > 0.6) { g.globalAlpha = (u - 0.6) / 0.4; g.drawImage(det, 0, 0); g.globalAlpha = 1; }
+          txt(g, n.data, VW / 2, 200, 34, 'rgba(255,255,255,' + (1 - u) + ')', 600, 'center');
+          marcaV(g, VW / 2 - 140, 90, 64, 1 - u * 0.4);
+        } else {
+          g.drawImage(det, 0, 0);
+          var u2 = Math.min(1, (t - A1) / (A2 - A1)), head = linha(g, ease(u2));
+          if (head && t < A2 + 0.2) { g.beginPath(); g.arc(head[0], head[1], 15, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(head[0], head[1], 9, 0, 7); g.fillStyle = NEON; g.fill(); }
+          if (!xy.length) txt(g, 'Trajeto oculto (privacidade)', VW / 2, VH / 2, 32, '#7d868e', 600, 'center');
+          var fim = t > A2 ? Math.min(1, (t - A2) / 0.8) : 0;
+          var gb = g.createLinearGradient(0, VH - 420, 0, VH); gb.addColorStop(0, 'rgba(18,20,22,0)'); gb.addColorStop(0.45, 'rgba(18,20,22,.75)'); gb.addColorStop(1, 'rgba(18,20,22,.95)'); g.fillStyle = gb; g.fillRect(0, VH - 420, VW, 420);
+          marcaV(g, 40, 50, 60, 1);
+          txt(g, n.data, VW - 40, 92, 28, '#c9cdd0', 500, 'right');
+          numerosV(g, ease(u2), 1);
+          if (fim) {   /* fechamento: números finais + logo grande */
+            g.fillStyle = 'rgba(12,14,16,' + 0.78 * fim + ')'; g.fillRect(0, 0, VW, VH);
+            g.save(); g.globalAlpha = fim; marcaV(g, VW / 2 - 170, VH / 2 - 330, 110, 1);
+            txt(g, n.km + ' km', VW / 2, VH / 2 - 60, 120, NEON, 800, 'center'); txt(g, n.tempo + '  ·  ' + n.pace + '/km', VW / 2, VH / 2 + 40, 48, '#fff', 700, 'center');
+            if (opts.recorde) txt(g, '🏆 ' + opts.recorde, VW / 2, VH / 2 + 120, 30, '#ffcf4a', 800, 'center');
+            txt(g, 'Corri no We Pace', VW / 2, VH / 2 + 200, 30, '#c9cdd0', 600, 'center'); g.restore();
+          }
+        }
+        if (tiles || t < A1) txt(g, '© OpenStreetMap', VW - 14, VH - 14, 18, 'rgba(255,255,255,.55)', 500, 'right');
+      }
+      return { quadro: quadro, dur: VDUR, w: VW, h: VH, tiles: tiles, pontos: xy.length };
+    });
+  };
+  A.videoTipo = function () {
+    if (typeof MediaRecorder === 'undefined') return null;
+    var l = ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    for (var i = 0; i < l.length; i++) { try { if (MediaRecorder.isTypeSupported(l[i])) return l[i]; } catch (e) {} }
+    return null;
+  };
+  /* grava o vídeo (tempo real, ~12,5 s). progresso(0..1). Devolve {blob, mime, ext, thumb} */
+  A.video = function (r, opts, progresso) {
+    var tipo = A.videoTipo(); if (!tipo || !HTMLCanvasElement.prototype.captureStream) return Promise.reject(new Error('Este navegador não grava vídeo (MediaRecorder). Use o Chrome/Android ou o Safari 14.5+.'));
+    return A.videoPrep(r, opts).then(function (v) {
+      var c = document.createElement('canvas'); c.width = v.w; c.height = v.h; var g = c.getContext('2d');
+      v.quadro(g, 0);
+      var st = c.captureStream(30), rec = new MediaRecorder(st, { mimeType: tipo, videoBitsPerSecond: 3500000 }), partes = [];
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) partes.push(e.data); };
+      return new Promise(function (res, rej) {
+        var t0 = performance.now(), iv;
+        rec.onstop = function () {
+          clearInterval(iv); var base = tipo.split(';')[0], blob = new Blob(partes, { type: base });
+          v.quadro(g, v.dur); c.toBlob(function (th) { res({ blob: blob, mime: base, ext: /mp4/.test(base) ? 'mp4' : 'webm', thumb: th }); }, 'image/jpeg', 0.8);
+        };
+        rec.onerror = function (e) { clearInterval(iv); rej(e.error || new Error('Falha ao gravar o vídeo.')); };
+        rec.start(500);
+        iv = setInterval(function () {
+          var t = (performance.now() - t0) / 1000; v.quadro(g, Math.min(t, v.dur));
+          try { var tk = st.getVideoTracks()[0]; if (tk && tk.requestFrame) tk.requestFrame(); } catch (e) {}
+          if (progresso) progresso(Math.min(1, t / v.dur));
+          if (t >= v.dur + 0.4 && rec.state === 'recording') rec.stop();
+        }, 33);
+      });
+    });
+  };
   A.blob = function (c, tipo, q) { return new Promise(function (res) { c.toBlob(function (b) { res(b); }, tipo || 'image/png', q); }); };
   /* Compartilhar: Web Share com arquivo (Instagram/Facebook/WhatsApp aparecem na lista do sistema); senão baixa a imagem + copia o link */
   A.compartilhar = function (blob, texto, nome) {
-    nome = nome || 'wepace-corrida.png';
+    nome = nome || (/^video\//.test(blob.type) ? 'wepace-percurso.' + (/mp4/.test(blob.type) ? 'mp4' : 'webm') : 'wepace-corrida.png');
     var f = null; try { f = new File([blob], nome, { type: blob.type || 'image/png' }); } catch (e) {}
     var dados = { files: f ? [f] : [], title: 'We Pace', text: texto || '' };
     if (f && navigator.canShare && navigator.canShare({ files: [f] }) && navigator.share) {
@@ -144,6 +296,10 @@ var Arte = (function () {
     return A.baixar(blob, nome, texto);
   };
   A.baixar = function (blob, nome, texto) {
+    if (window.Nativo && Nativo.tem && /^video\//.test(blob.type)) {   /* vídeo: APK 1.1 salva em Filmes › We Pace */
+      if (!Nativo.N.salvarVideo) { aviso('Para salvar o vídeo no celular, atualize o app We Pace (Mais › Procurar atualização).'); return Promise.resolve('erro'); }
+      return Nativo.b64(blob).then(function (b) { var ok = Nativo.N.salvarVideo(b, blob.type, nome); if (ok) toast('Vídeo salvo na galeria (Filmes › We Pace).'); else aviso('Não consegui salvar o vídeo na galeria.'); return ok ? 'salvo' : 'erro'; });
+    }
     if (window.Nativo && Nativo.tem) {   /* APK: a WebView não baixa blob: -> salva direto na galeria (Imagens › We Pace) */
       return Nativo.salvarImagem(blob, nome).then(function (ok) { if (ok) toast('Imagem salva na galeria (Imagens › We Pace).'); else aviso('Não consegui salvar a imagem na galeria. Permita o acesso às fotos e tente de novo.'); return ok ? 'salvo' : 'erro'; });
     }

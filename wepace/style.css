@@ -252,3 +252,30 @@ body.tela-correr .offline{bottom:calc(152px + env(safe-area-inset-bottom))}
 @keyframes sobeCor{from{transform:translateY(0);opacity:1}to{transform:translateY(-260px);opacity:0}}
 
 body.tela-correr main{padding-bottom:calc(190px + env(safe-area-inset-bottom))}
+/* ===== 1.1: modo automático, música, estilos novos ===== */
+.modo .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg2);border-radius:14px;padding:4px}
+.modo .seg button{border:0;border-radius:11px;padding:11px 6px;font-weight:700;font-size:15px;background:transparent;color:var(--mu)}
+.modo .seg button.on{background:var(--lar);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips button{border:1px solid var(--bd);background:var(--card2);border-radius:20px;padding:8px 13px;font-weight:700}
+.chips button.on{border-color:var(--neon);color:var(--neon)}
+.chips input{width:110px;margin:0;padding:8px 10px}
+label.chk{display:flex;align-items:center;gap:6px;font-size:14px;margin:4px 0;flex:1}
+label.chk input{width:auto;margin:0}
+.lk{background:none;border:0;color:var(--lar);padding:8px 0 0;text-decoration:underline}
+.auto-fase{display:inline-block;margin-top:8px;padding:5px 12px;border-radius:14px;font-weight:800;font-size:15px;background:var(--card2)}
+.auto-fase.cor{background:rgba(184,247,74,.16);color:var(--neon)}.auto-fase.and{background:rgba(255,106,26,.16);color:var(--lar)}.auto-fase.esp{color:#ffcf4a}
+.musbar{display:flex;align-items:center;gap:8px;margin-top:8px;background:var(--card2);border:1px solid var(--bd);border-radius:14px;padding:6px 10px}
+.musbar .mt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.musbar button{background:none;border:0;font-size:20px;padding:4px 6px;color:var(--tx)}
+.musbar.grande{justify-content:center;gap:22px}.musbar.grande button{font-size:28px}
+.mlst{max-height:240px;overflow:auto;margin-top:8px}.mlst .on{color:var(--neon);font-weight:700}
+.rb-bt .mus{font-size:24px;color:var(--tx)}
+.estilos.tres{grid-template-columns:1fr 1fr 1fr}.estilos.tres button{font-size:12.5px}
+.redes{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+.metaok{border-color:var(--neon)!important;background:rgba(184,247,74,.1)!important;font-size:17px}
+.nivel{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px;background:rgba(255,106,26,.15);color:var(--lar);vertical-align:middle;margin-left:4px;letter-spacing:.2px}
+.nivel.n-iniciante{background:rgba(184,247,74,.15);color:var(--neon)}.nivel.n-atleta{background:rgba(90,170,255,.16);color:#7bb8ff}.nivel.n-profissional{background:rgba(255,207,74,.18);color:#ffcf4a}
+.niveis{display:grid;gap:8px;margin-top:6px}.niveis label{display:flex;gap:10px;align-items:flex-start;background:var(--bg2);border:2px solid var(--bd);border-radius:14px;padding:10px 12px;margin:0}
+.niveis label.on{border-color:var(--lar)}.niveis input{width:auto;margin:3px 0 0}.niveis small{display:block;color:var(--mu);font-size:12.5px;margin-top:2px}
+.adsbox{margin:12px 0;min-height:60px}

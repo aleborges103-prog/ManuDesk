@@ -30,13 +30,27 @@ var WP = (function () {
 
   /* ---------- ajustes e permissões (planos desligados = tudo liberado) ---------- */
   D.carregarAjustes = function () {
-    return Promise.all([D.sb.from('settings').select('*').eq('id', 1).maybeSingle(), D.sb.from('plano_recursos').select('plano,recurso,permitido')]).then(function (r) {
+    return Promise.all([D.sb.from('settings').select('*').eq('id', 1).maybeSingle(), D.sb.from('plano_recursos').select('plano,recurso,permitido'), D.sb.from('niveis').select('*').order('ordem')]).then(function (r) {
+      if (r[2] && r[2].data && r[2].data.length) { D.niveis = r[2].data; try { SafeLS.setItem('wp-niveis', JSON.stringify(D.niveis)); } catch (e) {} }
       if (r[0].data) { D.set = r[0].data; try { SafeLS.setItem('wp-set', JSON.stringify(D.set)); } catch (e) {} }
       if (r[1].data) { D.perm = {}; r[1].data.forEach(function (x) { D.perm[x.plano + ':' + x.recurso] = x.permitido; }); try { SafeLS.setItem('wp-perm', JSON.stringify(D.perm)); } catch (e) {} }
     }).catch(function () {
       try { D.set = D.set || JSON.parse(SafeLS.getItem('wp-set') || 'null'); D.perm = D.perm || JSON.parse(SafeLS.getItem('wp-perm') || 'null'); } catch (e) {}
     });
   };
+  /* 1.1: nível do corredor (lista editável no ADM) */
+  D.niveis = (function () { try { return JSON.parse(SafeLS.getItem('wp-niveis') || 'null'); } catch (e) { return null; } })() || [
+    { id: 'iniciante', nome: 'Iniciante', ajuda: 'Começando agora ou corre até 5 km.', ativo: true }, { id: 'amador', nome: 'Amador', ajuda: 'Corre com regularidade, provas de 5 a 10 km.', ativo: true },
+    { id: 'atleta', nome: 'Atleta', ajuda: 'Treina com planilha, provas de 10 a 21 km.', ativo: true }, { id: 'profissional', nome: 'Profissional', ajuda: 'Compete em alto nível ou é federado.', ativo: true }];
+  D.nivelNome = function (id) { var n = (D.niveis || []).filter(function (x) { return x.id === id; })[0]; return n ? n.nome : ''; };
+  D.nivelTag = function (p) { var id = p && p.nivel; if (!id) return ''; var n = D.nivelNome(id); return n ? ' <span class="nivel n-' + U.esc(id) + '">' + U.esc(n) + '</span>' : ''; };
+  D.seletorNivel = function (valor) {
+    return '<div class="niveis" id="niveis">' + (D.niveis || []).filter(function (n) { return n.ativo !== false || n.id === valor; }).map(function (n) {
+      return '<label class="' + (n.id === valor ? 'on' : '') + '"><input type="radio" name="nivel" value="' + U.esc(n.id) + '"' + (n.id === valor ? ' checked' : '') + '><span><b>' + U.esc(n.nome) + '</b><small>' + U.esc(n.ajuda || '') + '</small></span></label>';
+    }).join('') + '</div>';
+  };
+  D.ligarNivel = function (el) { U.$$('#niveis input', el).forEach(function (i) { i.onchange = function () { U.$$('#niveis label', el).forEach(function (l) { l.classList.toggle('on', l.contains(i)); }); }; }); };
+  D.nivelEscolhido = function (el) { var i = U.$('#niveis input:checked', el); return i ? i.value : null; };
   D.isVip = function (p) { p = p || D.me; return !!(p && p.vip_until && new Date(p.vip_until) > new Date()); };
   D.pode = function (rec) {
     if (!D.set || !D.set.cobranca_ativa) return true;
@@ -116,7 +130,7 @@ var WP = (function () {
   };
   /* salva a corrida (idempotente pelo client_id) */
   D.enviarRun = function (r) {
-    var row = {}; ['client_id', 'started_at', 'ended_at', 'dur_s', 'total_s', 'dist_m', 'splits', 'track', 'marcas', 'titulo', 'mapa', 'visibilidade'].forEach(function (k) { if (r[k] !== undefined) row[k] = r[k]; });
+    var row = {}; ['client_id', 'started_at', 'ended_at', 'dur_s', 'total_s', 'dist_m', 'splits', 'track', 'marcas', 'titulo', 'mapa', 'visibilidade', 'modo', 'meta_m', 'correndo_s', 'andando_s', 'cadencia'].forEach(function (k) { if (r[k] !== undefined) row[k] = r[k]; });
     return D.sb.from('runs').upsert(row, { onConflict: 'user_id,client_id', ignoreDuplicates: true }).select('id').then(function (x) {
       if (x.error) throw x.error;
       if (x.data && x.data[0]) return x.data[0].id;

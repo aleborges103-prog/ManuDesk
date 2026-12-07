@@ -3,10 +3,52 @@
    compartilhar (PNG), histórico com totais, recordes e evolução. */
 var Corrida = (function () {
   'use strict';
-  var K = { st: null, watch: null, wake: null, timer: null, map: null, linhas: [], marcador: null, seguir: true, duelo: null, ultSalvo: 0, gpsQual: null, rival: null, canal: null };
+  var K = { gerTodos: 0, st: null, watch: null, wake: null, timer: null, map: null, linhas: [], marcador: null, seguir: true, duelo: null, ultSalvo: 0, gpsQual: null, rival: null, canal: null };
   var CHAVE = function () { return 'wp-run-ativa-' + (WP.uid() || 'x'); };
-  K.ativa = function () { return !!(K.st && (K.st.status === 'correndo' || K.st.status === 'pausado')); };
-  K.recuperavel = function () { if (K.ativa()) return true; try { var s = JSON.parse(SafeLS.getItem(CHAVE()) || 'null'); return !!(s && (s.status === 'correndo' || s.status === 'pausado')); } catch (e) { return false; } };
+  function viva(st) { return !!(st && (st.status === 'correndo' || st.status === 'pausado' || st.status === 'aguardando')); }
+  K.ativa = function () { return viva(K.st); };
+  K.recuperavel = function () { if (K.ativa()) return true; try { return viva(JSON.parse(SafeLS.getItem(CHAVE()) || 'null')); } catch (e) { return false; } };
+  /* ---------- 1.1: modo (manual/automático), meta, avisos por km ---------- */
+  var PREF = 'wp-correr-pref';
+  K.pref = function () { var d = { modo: 'manual', meta: 5000, voz: true, vibrar: true, vAndar: 7, cadCorr: 140, sensor: true }; try { return Object.assign(d, JSON.parse(SafeLS.getItem(PREF) || '{}')); } catch (e) { return d; } };
+  K.salvarPref = function (o) { SafeLS.setItem(PREF, JSON.stringify(Object.assign(K.pref(), o))); };
+  /* voz/vibração/som: no APK 1.1 quem fala é o serviço do Android (funciona com a tela apagada); no navegador, aqui */
+  function natAvisa() { return !!(K.nat && Nativo.tem && Nativo.N && Nativo.N.autoConfig); }
+  function falar(t) { try { if (window.speechSynthesis && window.SpeechSynthesisUtterance) { var u = new SpeechSynthesisUtterance(t); u.lang = 'pt-BR'; speechSynthesis.speak(u); } } catch (e) {} }
+  function bip(longo) {
+    try { var C = window.AudioContext || window.webkitAudioContext; if (!C) return; var c = K.ac || (K.ac = new C()), o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = longo ? 880 : 660; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.25, c.currentTime); o.start(); o.stop(c.currentTime + (longo ? 1.1 : 0.25)); K.bips = (K.bips || 0) + 1; } catch (e) {}
+  }
+  function vib(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
+  function avisoKm(km) {
+    if (!K.st || natAvisa()) return; var pr = K.st.cfg || K.pref();
+    if (pr.vibrar) vib([250, 150, 250]);
+    if (pr.voz) { var s = Math.round(Geo.movS(K.st, Date.now()) / Math.max(1, km)); falar(km + (km === 1 ? ' quilômetro' : ' quilômetros') + '. Pace médio ' + Math.floor(s / 60) + ' minutos e ' + (s % 60) + ' segundos.'); }
+    K.ultAvisoKm = km;
+  }
+  /* processa UM ponto (GPS do navegador ou lote do APK) — modo automático passa pelo Auto antes do Geo */
+  function processar(p) {
+    var st = K.st; if (!st) return { r: 'ignorado' };
+    if (p.cad != null && p.cad >= 0 && st.status === 'correndo') {   /* cadência média (manual e automático) */
+      if (st.cadUlt != null && p.ts > st.cadUlt && p.cad > 0) { var dt = Math.min(p.ts - st.cadUlt, 5000); st.cadMs = (st.cadMs || 0) + dt; st.cadSoma = (st.cadSoma || 0) + p.cad * dt; }
+      st.cadUlt = p.ts;
+    } else st.cadUlt = null;
+    if (!st.auto) {
+      var d0 = st.dist, r = Geo.ponto(st, p, p.ts || Date.now());
+      if (r === 'ok') { var km = Math.floor(st.dist / 1000); if (km > Math.floor(d0 / 1000)) avisoKm(km); }
+      return { r: r, meta: st.alvo && st.dist >= st.alvo ? p.ts : null };
+    }
+    var dA = st.dist, evs = Auto.ponto(st, p), out = { r: st.dist > dA ? 'ok' : 'auto', evs: evs };
+    evs.forEach(function (e) {
+      if (e.tipo === 'km') avisoKm(e.km);
+      else if (e.tipo === 'meta') out.meta = e.ts;
+      else if (e.tipo === 'inicio') { if (!natAvisa()) { vib(400); if ((st.cfg || {}).voz) falar('Movimento detectado. Cronômetro iniciado.'); } K.mudouBotoes = true; }
+      else if (e.tipo === 'pausa' || e.tipo === 'retoma') K.mudouBotoes = true;
+    });
+    if (st.alvo && st.dist >= st.alvo && !out.meta) out.meta = p.ts;
+    return out;
+  }
+  K._processar = processar;
   function salvarLocal(forca) {
     if (!K.st) return; var t = Date.now(); if (!forca && t - K.ultSalvo < 4000) return; K.ultSalvo = t; K.st.salvoEm = t;
     try { SafeLS.setItem(CHAVE(), JSON.stringify(K.st)); if (K.nat && K.st.gpsSeq) Nativo.gps.confirmar(K.st.gpsSeq); } catch (e) {}   /* APK: só tira da fila nativa o que já está salvo aqui */
@@ -15,13 +57,14 @@ var Corrida = (function () {
   function recuperar() {
     if (K.st) return false;
     var s = null; try { s = JSON.parse(SafeLS.getItem(CHAVE()) || 'null'); } catch (e) {}
-    if (!s || (s.status !== 'correndo' && s.status !== 'pausado')) return false;
+    if (!viva(s)) return false;
     var ns = window.Nativo && Nativo.gps.disponivel() ? Nativo.gps.status() : null;
-    if (ns && ns.run === s.id && (ns.estado === 'gravando' || ns.estado === 'pausado')) {   /* APK: o GPS continuou gravando com o app fechado */
-      K.st = s; K.nat = true; K.recuperada = ns.estado === 'gravando' && s.status === 'correndo' ? 'nativo' : true;
-      if (s.status === 'correndo' && ns.estado !== 'gravando') nativoSync();
+    if (ns && ns.run === s.id && (ns.estado === 'gravando' || ns.estado === 'pausado' || ns.estado === 'meta')) {   /* APK: o GPS continuou gravando com o app fechado */
+      K.st = s; K.nat = true; K.recuperada = ns.estado === 'meta' ? 'meta' : ns.estado === 'gravando' && s.status !== 'pausado' || (s.auto && !s.auto.travado) ? 'nativo' : true;
+      if ((s.status === 'correndo' || s.status === 'aguardando') && ns.estado === 'pausado') nativoSync();
       setTimeout(puxarNativo, 0); return true;
     }
+    if (s.status === 'aguardando') { K.st = s; K.recuperada = true; return true; }
     if (s.status === 'correndo' && !s.duelo) { s.movMs += Math.max(0, (s.salvoEm || s.retomadaEm) - s.retomadaEm); s.retomadaEm = null; s.status = 'pausado'; s.ult = null; }   /* o tempo com o app fechado não conta */
     K.st = s; K.recuperada = true; return true;
   }
@@ -30,8 +73,9 @@ var Corrida = (function () {
     if (K.watch != null || !navigator.geolocation) return;
     K.watch = navigator.geolocation.watchPosition(function (pos) {
       var c = pos.coords; if (!K.nat) { K.gpsQual = c.accuracy; } K.ultPos = [c.latitude, c.longitude];
-      var r = K.nat ? 'nativo' : K.st ? Geo.ponto(K.st, { lat: c.latitude, lng: c.longitude, acc: c.accuracy, ts: pos.timestamp || Date.now() }, Date.now()) : 'ignorado';
-      if (r === 'ok') { desenharTrajeto(); salvarLocal(); if (K.duelo) duelo.progresso(); if (K.st.alvo && K.st.dist >= K.st.alvo) finalizar(true); }
+      var ts = Math.min(pos.timestamp || Date.now(), Date.now());
+      var o = K.nat || !K.st ? { r: K.nat ? 'nativo' : 'ignorado' } : processar({ lat: c.latitude, lng: c.longitude, acc: c.accuracy, ts: ts, cad: Auto.passosWeb.cadencia(ts) }), r = o.r;
+      if (r === 'ok' || r === 'auto') { if (r === 'ok') desenharTrajeto(); salvarLocal(); if (K.duelo) duelo.progresso(); if (o.meta) return finalizar(true, o.meta); if (K.mudouBotoes) { K.mudouBotoes = false; botoes(); } }
       marcador();
       atualizar();
     }, function (e) {
@@ -49,36 +93,45 @@ var Corrida = (function () {
      app volta) e passamos pelo MESMO filtro/cálculo (Geo.ponto) com o horário real de cada ponto. */
   function puxarNativo() {
     if (!K.nat || !K.st || !window.Nativo) return 0;
-    var base = K.st.gpsSeq || 0, lst = Nativo.gps.pontos(base), n = 0, fim = false;
+    var base = K.st.gpsSeq || 0, lst = Nativo.gps.pontos(base), n = 0, fim = null;
     lst.forEach(function (p) {
       if (!(p[0] > (K.st.gpsSeq || 0))) return;
       K.st.gpsSeq = p[0];
       if (fim) return;
       K.gpsQual = p[3]; K.ultPos = [p[1], p[2]];
-      var r = Geo.ponto(K.st, { lat: p[1], lng: p[2], acc: p[3], ts: p[4] }, Date.now());
-      if (r === 'ok') { n++; if (K.st.alvo && K.st.dist >= K.st.alvo) fim = true; }
+      var o = processar({ lat: p[1], lng: p[2], acc: p[3], ts: p[4], cad: p.length > 5 ? p[5] : null });
+      if (o.r === 'ok') n++;
+      if (o.meta) fim = o.meta;
     });
-    if (lst.length) {
-      salvarLocal(true);
+    if (lst.length || fim) salvarLocal(true);   /* confirma (tira da fila nativa) o que já foi salvo aqui */
+    if (!fim && K.st.auto && lst.length < 4000) {   /* o Android já fechou a meta (mesmo motor) e não sobrou ponto na fila: finaliza no horário dele */
+      var ns = Nativo.gps.status(); if (ns && ns.estado === 'meta' && ns.metaTs && !ns.pendentes) fim = ns.metaTs;
+    }
+    if (lst.length || fim) {
       if (n) { desenharTrajeto(); if (K.duelo) duelo.progresso(); }
+      if (K.mudouBotoes) { K.mudouBotoes = false; botoes(); }
       marcador(); atualizar();
       if (lst.length >= 4000 && !fim) setTimeout(puxarNativo, 0);
     }
-    if (fim) finalizar(true);
+    if (fim) finalizar(true, fim);
     return lst.length;
   }
   K.puxarNativo = puxarNativo;
   function nativoSync() {
     if (!window.Nativo || !Nativo.gps.disponivel()) return;
     var st = K.st;
-    if (st && st.status === 'correndo') {
+    if (st && (st.status === 'correndo' || st.status === 'aguardando' || (st.status === 'pausado' && st.auto && !st.auto.travado))) {
+      if (Nativo.N.autoConfig && !st.natCfg) {   /* APK 1.1: o serviço roda o mesmo motor (meta/avisos com a tela apagada) */
+        var cf = st.cfg || K.pref();
+        try { Nativo.N.autoConfig(JSON.stringify({ modo: st.auto ? 'auto' : 'manual', meta: st.auto ? st.auto.meta || 0 : 0, vAndar: cf.vAndar, cadCorr: cf.cadCorr, voz: !!cf.voz, vibrar: !!cf.vibrar })); st.natCfg = true; } catch (e) {}
+      }
       var r = Nativo.gps.iniciar(st.id);
       if (r && r.ok) {
         if (!r.mesma || !K.nat || st.gpsSeq == null) { if (!r.mesma) st.gpsSeq = r.base || 0; else if (st.gpsSeq == null) st.gpsSeq = r.base || 0; }
         K.nat = true; telaAcesa(false); salvarLocal(true);
       } else {
         K.nat = false; K.gpsErro = r && r.erro === 'gps-desligado' ? 'GPS do celular desligado.' : r && r.erro === 'permissao' ? 'Sem permissão de localização precisa.' : null;
-        if (r && r.erro === 'permissao') Nativo.prepararGps().then(function (ok) { if (ok && K.st && K.st.status === 'correndo') nativoSync(); });
+        if (r && r.erro === 'permissao') Nativo.prepararGps().then(function (ok) { if (ok && K.ativa() && K.st.status !== 'pausado') nativoSync(); });
       }
     } else if (st && st.status === 'pausado') { if (K.nat) { puxarNativo(); Nativo.gps.pausar(); } }
     else { if (K.nat || (Nativo.gps.status() || {}).estado !== 'parado') Nativo.gps.parar(); K.nat = false; }
@@ -87,6 +140,7 @@ var Corrida = (function () {
   if (window.Nativo && Nativo.gps.disponivel()) {
     Nativo.on('gps', puxarNativo);
     Nativo.on('volta', function () { if (K.nat) puxarNativo(); });
+    Nativo.on('meta', function () { if (K.nat) puxarNativo(); });
     setInterval(function () { if (K.nat) puxarNativo(); }, 2000);
   }
   function gpsDesligar() { if (K.watch != null) navigator.geolocation.clearWatch(K.watch); K.watch = null; }
@@ -99,7 +153,7 @@ var Corrida = (function () {
   }
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && K.nat) puxarNativo();
-    if (document.visibilityState === 'visible' && K.ativa() && K.st.status === 'correndo') { telaAcesa(true); gpsLigar(); }
+    if (document.visibilityState === 'visible' && K.ativa() && K.st.status !== 'pausado') { telaAcesa(true); gpsLigar(); }
     if (document.visibilityState === 'hidden' && K.ativa()) salvarLocal(true);
   });
   window.addEventListener('pagehide', function () { if (K.ativa()) salvarLocal(true); });
@@ -139,17 +193,32 @@ var Corrida = (function () {
     var g = U.$('#rgps'), acc = K.gpsQual;
     g.className = 'gps ' + (acc == null ? '' : acc <= 12 ? 'bom' : acc <= 25 ? 'medio' : 'ruim');
     g.innerHTML = '<i></i>' + (K.gpsErro && acc == null ? U.esc(K.gpsErro) : acc == null ? 'Procurando GPS…' : 'GPS ±' + Math.round(acc) + ' m' + (acc > 25 ? ' (fraco: pontos ignorados)' : ''));
-    el.classList.toggle('pausado', !!(st && st.status === 'pausado'));
+    el.classList.toggle('pausado', !!(st && (st.status === 'pausado' || st.status === 'aguardando')));
+    var ai = U.$('#rauto');
+    if (ai) {
+      if (st && st.auto) {
+        var a = st.auto, fase = st.status === 'aguardando' ? (a.travado ? '⏸ Pausado' : '⏳ Aguardando movimento… comece a correr') : st.status === 'pausado' ? (a.travado ? '⏸ Pausado' : '⏸ Pausa automática (parado)') : a.classe === 'andando' ? '🚶 Andando' : '🏃 Correndo';
+        var extra = st.status === 'correndo' && a.ultTs && a.ultTs < agora && agora - a.ultTs < 15000 ? agora - a.ultTs : 0;
+        var cMs = a.corrMs + (a.classe === 'correndo' ? extra : 0), wMs = a.andMs + (a.classe === 'andando' ? extra : 0), pct = a.meta ? Math.min(100, 100 * dist / a.meta) : 0;
+        ai.innerHTML = '<div class="auto-fase ' + (st.status === 'correndo' ? (a.classe === 'andando' ? 'and' : 'cor') : 'esp') + '">' + fase + '</div>' +
+          '<div class="rb-mini"><span>Correndo <b id="rcor">' + Geo.fmtTempo(cMs / 1000) + '</b></span><span>Andando <b id="rand">' + Geo.fmtTempo(wMs / 1000) + '</b></span>' + (a.cad != null ? '<span>Cadência <b>' + Math.round(a.cad) + '</b> ppm</span>' : '') + '</div>' +
+          (a.meta ? '<div class="prog n" style="margin-top:6px"><i style="width:' + pct + '%"></i></div><div class="mu xs">Meta ' + Geo.fmtKm(a.meta, a.meta % 1000 ? 2 : 0) + ' km · faltam ' + Geo.fmtKm(Math.max(0, a.meta - dist)) + ' km</div>' : '');
+      } else ai.innerHTML = '';
+    }
+    if (window.Musica) Musica.barra();
     if (K.duelo) duelo.tela();
   }
   function botoes() {
     var b = U.$('#rbt'); if (!b) return; var st = K.st;
-    if (!st || st.status === 'pronto' || st.status === 'fim') b.innerHTML = K.duelo ? '' : '<button class="ini" id="bini">▶ Iniciar corrida</button>';
-    else if (st.status === 'correndo') b.innerHTML = '<button class="fin" id="bfin">Finalizar</button>' + (K.duelo ? '' : '<button class="pau" id="bpau" aria-label="Pausar">❚❚</button>');
-    else b.innerHTML = '<button class="fin" id="bfin">Finalizar</button><button class="pau" id="bret" aria-label="Retomar" style="color:var(--lar)">▶</button>';
+    var mus = K.duelo ? '' : '<button class="pau mus" id="bmus" aria-label="Música">🎵</button>';
+    var travado = st && st.auto && st.auto.travado, autoPausa = st && st.auto && !st.auto.travado && st.status !== 'correndo';
+    if (!st || st.status === 'pronto' || st.status === 'fim') b.innerHTML = K.duelo ? '' : '<button class="ini" id="bini">▶ ' + (K.pref().modo === 'auto' ? 'Iniciar (automático)' : 'Iniciar corrida') + '</button>' + mus;
+    else if (st.status === 'correndo' || autoPausa) b.innerHTML = '<button class="fin" id="bfin">Finalizar</button>' + (K.duelo ? '' : '<button class="pau" id="bpau" aria-label="Pausar">❚❚</button>') + mus;
+    else b.innerHTML = '<button class="fin" id="bfin">Finalizar</button><button class="pau" id="bret" aria-label="Retomar" style="color:var(--lar)">▶</button>' + mus;
     if (U.$('#bini')) U.$('#bini').onclick = iniciar;
-    if (U.$('#bpau')) U.$('#bpau').onclick = function () { puxarNativo(); Geo.pausar(K.st, Date.now()); nativoSync(); salvarLocal(true); telaAcesa(false); botoes(); atualizar(); toast('Pausado'); };
-    if (U.$('#bret')) U.$('#bret').onclick = function () { Geo.retomar(K.st, Date.now()); nativoSync(); salvarLocal(true); telaAcesa(true); gpsLigar(); botoes(); atualizar(); };
+    if (U.$('#bmus')) U.$('#bmus').onclick = function () { if (window.Musica) Musica.abrir(); };
+    if (U.$('#bpau')) U.$('#bpau').onclick = function () { puxarNativo(); if (K.st.auto) Auto.travar(K.st, Date.now()); else Geo.pausar(K.st, Date.now()); nativoSync(); salvarLocal(true); telaAcesa(false); botoes(); atualizar(); toast('Pausado'); };
+    if (U.$('#bret')) U.$('#bret').onclick = function () { if (K.st.auto) Auto.destravar(K.st, Date.now()); else Geo.retomar(K.st, Date.now()); nativoSync(); salvarLocal(true); telaAcesa(true); gpsLigar(); botoes(); atualizar(); };
     if (U.$('#bfin')) U.$('#bfin').onclick = function () {
       dlg(K.duelo ? 'Finalizar agora? No desafio, o tempo só vale se você completar a distância.' : 'Finalizar e salvar a corrida?', 'Finalizar', false).then(function (ok) { if (ok) finalizar(); });
     };
@@ -158,7 +227,7 @@ var Corrida = (function () {
     if (!K.st) recuperar();
     if (!K.st && window.Nativo && Nativo.gps.disponivel()) { var ns0 = Nativo.gps.status(); if (ns0 && ns0.estado !== 'parado') Nativo.gps.parar(); }   /* serviço sobrando sem corrida */
     var mn = casca('Correr', '<div class="runbox" id="rbox"><div class="rb-top"><div><div class="rb-dist" id="rdist">0,00<small>km</small></div></div><div class="rb-pace" id="rpace">--:--<small>/km atual</small></div></div>' +
-      '<div class="rb-tempo" id="rtempo">0:00</div><div class="rb-mini"><span>Pace médio <b id="rmed">--:--</b></span><span>Km <b id="rkm">0</b></span><span class="gps" id="rgps"><i></i>GPS</span></div><div id="rduelo"></div></div>' +
+      '<div class="rb-tempo" id="rtempo">0:00</div><div class="rb-mini"><span>Pace médio <b id="rmed">--:--</b></span><span>Km <b id="rkm">0</b></span><span class="gps" id="rgps"><i></i>GPS</span></div><div id="rauto"></div><div id="rmus"></div><div id="rduelo"></div></div>' +
       '<div class="mapa" id="rmapa"></div><div id="rextra" style="margin-top:12px"></div><div class="rb-bt" id="rbt"></div>');
     K.map = K.mapa(U.$('#rmapa')); K.linhas = []; K.marcador = null;
     if (K.map) { K.map.on('dragstart', function () { K.seguir = false; }); }
@@ -167,12 +236,13 @@ var Corrida = (function () {
     botoes(); gpsLigar(); atualizar();
     clearInterval(K.timer); K.timer = setInterval(function () { if (!U.$('#rbox')) return; atualizar(); }, 1000);
     var ex = U.$('#rextra');
-    if (K.recuperada === 'nativo' && K.ativa()) { ex.innerHTML = '<div class="card" style="border-color:var(--neon)"><b>✅ A corrida continuou gravando</b><p class="mu sm" style="margin:4px 0 0">O GPS do app Android seguiu gravando em segundo plano. Os pontos foram somados.</p></div>'; K.recuperada = false; }
+    if (K.recuperada === 'meta' && K.ativa()) { K.recuperada = false; setTimeout(puxarNativo, 0); }
+    else if (K.recuperada === 'nativo' && K.ativa()) { ex.innerHTML = '<div class="card" style="border-color:var(--neon)"><b>✅ A corrida continuou gravando</b><p class="mu sm" style="margin:4px 0 0">O GPS do app Android seguiu gravando em segundo plano. Os pontos foram somados.</p></div>'; K.recuperada = false; }
     else if (K.recuperada && K.ativa()) { ex.innerHTML = '<div class="card" style="border-color:var(--lar)"><b>🔄 Corrida recuperada</b><p class="mu sm" style="margin:4px 0 0">O app fechou durante a corrida. Os ' + Geo.fmtKm(K.st.dist) + ' km gravados estão salvos. Toque ▶ para retomar ou em Finalizar para salvar.</p></div>'; K.recuperada = false; }
     else if (!K.ativa()) {
-      ex.innerHTML = '<div class="atalhos"><button id="ah"><b>📈</b>Histórico e recordes</button><button id="ae"><b>📍</b>Encontros</button><button id="aev"><b>🗓️</b>Corridas do mês</button><button id="ad"><b>⚡</b>Desafiar amigo</button></div>' +
+      ex.innerHTML = escolhaModo() + '<div class="atalhos" style="margin-top:12px"><button id="ah"><b>📈</b>Histórico e recordes</button><button id="ae"><b>📍</b>Encontros</button><button id="aev"><b>🗓️</b>Corridas do mês</button><button id="ad"><b>⚡</b>Desafiar amigo</button></div>' +
         avisoGps();
-      U.$('#ah').onclick = function () { irPara(telaHistorico); }; U.$('#ae').onclick = function () { if (window.telaEncontros) irPara(telaEncontros); };
+      ligarModo(); U.$('#ah').onclick = function () { irPara(telaHistorico); }; U.$('#ae').onclick = function () { if (window.telaEncontros) irPara(telaEncontros); };
       U.$('#aev').onclick = function () { if (window.telaEventos) irPara(telaEventos); };
       if (U.$('#rapk')) U.$('#rapk').onclick = function () { window.baixarApk ? baixarApk() : window.open(Nativo.APK_URL, '_blank'); }; U.$('#ad').onclick = function () { S.pilha = []; abrirAba('desafios'); };
     }
@@ -186,17 +256,71 @@ var Corrida = (function () {
       (ios ? '<p class="mu xs">No iPhone o We Pace funciona só pelo navegador: mantenha a tela acesa durante a corrida.</p>' : '<button class="b neo" id="rapk" style="margin-top:8px">📲 Baixar app Android (grava com a tela apagada)</button>');
   }
   K.avisoGps = avisoGps;
+  /* escolha antes de correr: Manual (iniciar/pausar/finalizar) ou Automático (meta, começa/pausa sozinho, finaliza na meta) */
+  var METAS = [3000, 5000, 10000, 21097, 42195];
+  function escolhaModo() {
+    var p = K.pref(), auto = p.modo === 'auto';
+    return '<div class="card modo" id="rmodo"><div class="seg"><button data-modo="manual" class="' + (auto ? '' : 'on') + '">✋ Manual</button><button data-modo="auto" class="' + (auto ? 'on' : '') + '">🤖 Automático</button></div>' +
+      '<p class="mu xs" style="margin:8px 0 0" id="rmododesc">' + (auto ? 'Toque Iniciar e comece a correr: o cronômetro começa sozinho ao detectar movimento, pausa quando você para e finaliza sozinho na meta.' : 'Você controla: Iniciar, Pausar e Finalizar.') + '</p>' +
+      '<div id="rmeta"' + (auto ? '' : ' hidden') + '><label>Meta de distância</label><div class="chips">' + METAS.map(function (m) { return '<button data-meta="' + m + '" class="' + (p.meta === m ? 'on' : '') + '">' + (m === 21097 ? '21' : m === 42195 ? '42' : m / 1000) + ' km</button>'; }).join('') +
+      '<input id="rmetal" type="number" inputmode="decimal" min="0.1" max="400" step="0.1" placeholder="outra (km)" value="' + (METAS.indexOf(p.meta) < 0 ? String(p.meta / 1000).replace('.', ',') : '') + '"></div></div>' +
+      '<div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" id="rvoz"' + (p.voz ? ' checked' : '') + '> 🔊 Voz a cada km</label><label class="chk"><input type="checkbox" id="rvib"' + (p.vibrar ? ' checked' : '') + '> 📳 Vibrar</label></div>' +
+      '<button class="lk xs" id="rajauto">⚙️ Ajustes do automático (andando/correndo)</button></div>';
+  }
+  function ligarModo() {
+    var el = U.$('#rmodo'); if (!el) return;
+    U.$$('[data-modo]', el).forEach(function (b) { b.onclick = function () { K.salvarPref({ modo: b.dataset.modo }); var ex = U.$('#rmodo'); ex.outerHTML = escolhaModo(); ligarModo(); botoes(); }; });
+    U.$$('[data-meta]', el).forEach(function (b) { b.onclick = function () { K.salvarPref({ meta: +b.dataset.meta }); U.$$('[data-meta]', el).forEach(function (x) { x.classList.toggle('on', x === b); }); U.$('#rmetal', el).value = ''; }; });
+    U.$('#rmetal', el).onchange = function () { var v = parseFloat(String(this.value).replace(',', '.')); if (v > 0 && v <= 400) { K.salvarPref({ meta: Math.round(v * 1000) }); U.$$('[data-meta]', el).forEach(function (x) { x.classList.toggle('on', +x.dataset.meta === Math.round(v * 1000)); }); } };
+    U.$('#rvoz', el).onchange = function () { K.salvarPref({ voz: this.checked }); }; U.$('#rvib', el).onchange = function () { K.salvarPref({ vibrar: this.checked }); };
+    U.$('#rajauto', el).onclick = ajustesAuto;
+  }
+  function ajustesAuto() {
+    var p = K.pref();
+    var m = modal('<p class="mu sm" style="margin-top:0">O modo automático separa o tempo <b>correndo</b> e <b>andando</b> pela velocidade do GPS e pela cadência de passos do sensor do celular (no bolso também).</p>' +
+      '<label>Abaixo desta velocidade = andando (km/h)</label><input id="ava" type="number" step="0.5" min="3" max="15" value="' + p.vAndar + '">' +
+      '<label>Cadência a partir da qual = correndo (passos/min)</label><input id="aca" type="number" step="5" min="90" max="200" value="' + p.cadCorr + '">' +
+      '<label class="chk" style="margin-top:10px"><input type="checkbox" id="ase"' + (p.sensor ? ' checked' : '') + '> Usar o sensor de passos (cadência)</label>' +
+      '<p class="mu xs">Parado por 5 s = pausa automática; volta sozinho quando você se move. Pausar no botão trava até você tocar ▶.' + (Nativo.tem ? '' : ' No navegador o sensor de passos e o GPS param quando a tela apaga.') + '</p><button class="b" id="aok">Salvar</button>', { titulo: 'Ajustes do automático' });
+    U.$('#aok', m.el).onclick = function () {
+      var va = Math.min(15, Math.max(3, parseFloat(U.$('#ava', m.el).value) || 7)), ca = Math.min(200, Math.max(90, parseInt(U.$('#aca', m.el).value, 10) || 140));
+      K.salvarPref({ vAndar: va, cadCorr: ca, sensor: U.$('#ase', m.el).checked }); m.fechar(); toast('Ajustes salvos.');
+    };
+  }
+  K.ajustesAuto = ajustesAuto;
+  function prepararPassos(p) {   /* cadência: APK pede "Atividade física" (senão usa o acelerômetro, sem permissão); navegador usa o DeviceMotion */
+    if (!p.sensor) return Promise.resolve();
+    if (window.Nativo && Nativo.tem && Nativo.N.passosPermissao) {
+      if (Nativo.N.passosPermissao() || SafeLS.getItem('wp-passos-pediu')) return Promise.resolve();
+      SafeLS.setItem('wp-passos-pediu', '1');
+      return dlgMarca({ titulo: 'Sensor de passos', msg: 'Para saber se você está correndo ou andando (mesmo com o celular no bolso e a tela apagada), o We Pace conta seus passos pelo sensor do celular. Na próxima tela, permita "Atividade física". Se não permitir, ele usa o acelerômetro.', ok: 'Continuar', cancelar: 'Agora não' }).then(function (s) {
+        if (!s) return; var pr = Nativo.uma('passos', 60000); Nativo.N.pedirPassos(); return pr;
+      });
+    }
+    return Auto.passosWeb.ligar().catch(function () {});
+  }
   function iniciar() {
     if (!WP.exigir('gravar', 'Gravar corridas')) return;
-    if (window.Nativo && Nativo.gps.disponivel()) { if (K.preparando) return; K.preparando = true; Nativo.prepararGps().then(function (ok) { K.preparando = false; if (ok) contagem(); }, function () { K.preparando = false; }); return; }
+    var p = K.pref();
+    if (window.Nativo && Nativo.gps.disponivel()) { if (K.preparando) return; K.preparando = true; Nativo.prepararGps().then(function (ok) { if (!ok) return false; return prepararPassos(p).then(function () { return true; }); }).then(function (ok) { K.preparando = false; if (ok) contagem(); }, function () { K.preparando = false; }); return; }
     if (!navigator.geolocation) return aviso('Este navegador não tem GPS/localização.');
-    contagem();
+    var pp = prepararPassos(p);   /* iPhone: o pedido do sensor precisa vir do toque */
+    pp.then(function () { contagem(); });
   }
   function contagem() {
     if (K.ativa()) return;
-    K.st = Geo.novo(); var n = 3, c = document.createElement('div'); c.className = 'contagem'; c.textContent = n; document.body.appendChild(c);
+    var p = K.pref(), auto = p.modo === 'auto';
+    K.st = Geo.novo(auto ? { modo: 'auto' } : {}); K.st.cfg = { voz: p.voz, vibrar: p.vibrar, vAndar: p.vAndar, cadCorr: p.cadCorr };
+    if (auto) K.st.auto = Auto.novo(p.meta, { vAndar: p.vAndar, cadCorr: p.cadCorr });
+    var n = 3, c = document.createElement('div'); c.className = 'contagem'; c.textContent = n; document.body.appendChild(c);
     telaAcesa(true); gpsLigar();
-    var iv = setInterval(function () { n--; if (n > 0) { c.textContent = n; return; } clearInterval(iv); c.remove(); Geo.iniciar(K.st, Date.now()); nativoSync(); salvarLocal(true); botoes(); atualizar(); S.tab === 'correr' && U.$$('.tabs .correr').forEach(function (b) { b.classList.add('rodando'); }); try { navigator.vibrate && navigator.vibrate(200); } catch (e) {} }, 1000);
+    var iv = setInterval(function () {
+      n--; if (n > 0) { c.textContent = n; return; } clearInterval(iv); c.remove();
+      if (auto) { if (K.st.status === 'pronto') K.st.status = 'aguardando'; } else Geo.iniciar(K.st, Date.now());
+      nativoSync(); salvarLocal(true); botoes(); atualizar(); var ex = U.$('#rextra'); if (ex) ex.innerHTML = '';
+      S.tab === 'correr' && U.$$('.tabs .correr').forEach(function (b) { b.classList.add('rodando'); }); vib(200);
+      if (auto) toast('Aguardando movimento: comece a correr.');
+    }, 1000);
   }
   /* ---------- fim: salva sozinho (aparelho + fila), recorde, resumo ---------- */
   function melhores() { try { return JSON.parse(SafeLS.getItem('wp-best-' + WP.uid()) || '{}'); } catch (e) { return {}; } }
@@ -204,10 +328,19 @@ var Corrida = (function () {
     var b = {}; (runs || []).forEach(function (r) { if (r.valido === false) return; Object.keys(r.marcas || {}).forEach(function (d) { if (!/^\d+$/.test(d)) return; var v = r.marcas[d]; if (!b[d] || v < b[d]) b[d] = v; }); });
     SafeLS.setItem('wp-best-' + WP.uid(), JSON.stringify(b)); return b;
   };
-  function finalizar(auto) {
-    var st = K.st; if (!st) return;
-    if (K.nat && !K.finalizando) { K.finalizando = true; try { puxarNativo(); } finally { K.finalizando = false; } if (K.st !== st) return; }
-    var rec = Geo.finalizar(st, Date.now());
+  function finalizar(auto, fimTs) {
+    var st = K.st; if (!st || K.fechando) return;
+    if (K.nat && !K.finalizando && !fimTs) { K.finalizando = true; try { puxarNativo(); } finally { K.finalizando = false; } if (K.st !== st) return; }
+    K.fechando = true;
+    var fim = fimTs || Date.now();
+    if (st.status === 'aguardando') { Geo.iniciar(st, fim); }
+    var rec = Geo.finalizar(st, fim);
+    rec.modo = st.auto ? 'auto' : 'manual';
+    if (st.auto) { var ra = Auto.resumo(st); rec.meta_m = st.auto.meta || null; rec.correndo_s = Math.min(ra.correndo_s, rec.dur_s); rec.andando_s = Math.max(0, Math.min(ra.andando_s, rec.dur_s - rec.correndo_s)); }
+    rec.cadencia = st.cadMs > 30000 ? Math.round(st.cadSoma / st.cadMs) : null;
+    var meta = !!(fimTs && st.auto && st.auto.meta && st.dist >= st.auto.meta * 0.98);
+    if (meta) { rec.metaOk = true; if (!natAvisa()) { bip(true); vib([600, 200, 600, 200, 900]); if ((st.cfg || {}).voz) falar('Parabéns! Meta concluída.'); } }
+    Auto.passosWeb.desligar(); K.fechando = false;
     if (window.Nativo && Nativo.gps.disponivel()) { Nativo.gps.parar(); } K.nat = false;
     gpsDesligar(); telaAcesa(false); clearInterval(K.timer);
     var duel = K.duelo; K.duelo = null;
@@ -224,23 +357,35 @@ var Corrida = (function () {
     WP.enfileirar('run', rec).then(function () { return WP.sincronizar(); }).then(function () {
       if (duel) return duelo.chegada(duel, rec);
     }).then(function () { if (!duel) telaResumo(rec, recorde); }).catch(function () { if (!duel) telaResumo(rec, recorde); });
+    U.$$('.tabs .correr').forEach(function (b) { b.classList.remove('rodando'); });
     if (duel) duelo.aguardando(duel);
   }
   function telaResumo(rec, recorde) {
-    casca('Resumo', '<div class="card"><div class="mu sm">' + U.dataHora(rec.started_at) + ' · ' + (WP.online() ? '✅ salva' : '⏳ salva no aparelho, envia quando a internet voltar') + '</div>' +
+    casca('Resumo', (rec.metaOk ? '<div class="card metaok"><b>🏁 Meta concluída!</b> ' + Geo.fmtKm(rec.meta_m, rec.meta_m % 1000 ? 2 : 0) + ' km — o We Pace finalizou sozinho.</div>' : '') + '<div class="card"><div class="mu sm">' + U.dataHora(rec.started_at) + ' · ' + (WP.online() ? '✅ salva' : '⏳ salva no aparelho, envia quando a internet voltar') + '</div>' +
       '<div class="kpis" style="margin-top:10px"><div><b class="neon">' + Geo.fmtKm(rec.dist_m) + '</b><span>km</span></div><div><b>' + Geo.fmtTempo(rec.dur_s) + '</b><span>tempo</span></div><div><b>' + Geo.fmtPace(rec.pace_s_km) + '</b><span>pace /km</span></div></div>' +
-      (recorde ? '<div class="selo" style="margin:12px 0 0">🏆 Novo recorde! ' + U.esc(recordeTxt(recorde)) + '</div>' : '') + '</div>' +
-      '<div class="mapa peq" id="smapa"></div><div class="row" style="margin-top:12px"><button class="b" id="spost" style="margin:0">📰 Postar no feed</button><button class="b neo" id="sshr" style="margin:0">↗️ Compartilhar</button></div>' +
+      detalheAuto(rec) + (recorde ? '<div class="selo" style="margin:12px 0 0">🏆 Novo recorde! ' + U.esc(recordeTxt(recorde)) + '</div>' : '') + '</div>' +
+      '<div class="mapa peq" id="smapa"></div><div class="row" style="margin-top:12px"><button class="b" id="spost" style="margin:0">📸 Postar foto</button><button class="b neo" id="sshr" style="margin:0">↗️ Compartilhar</button></div>' +
+      '<div class="row" style="margin-top:8px"><button class="b b2" id="svid" style="margin:0">🎬 Vídeo do percurso</button><button class="b b2" id="stodos" style="margin:0">🚀 Postar em todos</button></div>' +
       '<div class="card" style="margin-top:12px"><h3>Parciais</h3>' + tabelaParciais(rec.splits, rec) + '</div><button class="b b2" id="shist">📈 Histórico e recordes</button>', { voltar: false });
     var m = K.mapa(U.$('#smapa')); if (m) K.desenhar(m, rec.track);
     U.$('#spost').onclick = function () { postarCorrida(rec, recorde); };
     U.$('#sshr').onclick = function () { compartilharCorrida(rec, recorde); };
+    U.$('#svid').onclick = function () { videoCorrida(rec, recorde); };
+    U.$('#stodos').onclick = function () { postarTodos(rec, recorde); };
     U.$('#shist').onclick = function () { irPara(telaHistorico); };
     if (recorde) setTimeout(function () {
       WP.trofeu('Você bateu seu recorde!', '<b>' + U.esc(Geo.NOMES[recorde.dist] || recorde.dist + ' m') + '</b> em <b>' + Geo.fmtTempo(recorde.agora) + '</b><br>Você baixou <b class="neon">' + (recorde.antes - recorde.agora) + ' s</b> (antes ' + Geo.fmtTempo(recorde.antes) + ')',
         [['ok', '📰 Postar no feed'], ['grupo', '👥 Postar num grupo'], ['x', 'Agora não']]).then(function (t) { if (t === 'ok') postarCorrida(rec, recorde); else if (t === 'grupo') postarCorrida(rec, recorde, true); });
     }, 400);
   }
+  function detalheAuto(r) {
+    var l = [];
+    if (r.modo === 'auto') l.push('🤖 Automático' + (r.meta_m ? ' · meta ' + Geo.fmtKm(r.meta_m, r.meta_m % 1000 ? 2 : 0) + ' km' : ''));
+    if (r.correndo_s != null) l.push('🏃 Correndo <b>' + Geo.fmtTempo(r.correndo_s) + '</b>'); if (r.andando_s != null) l.push('🚶 Andando <b>' + Geo.fmtTempo(r.andando_s) + '</b>');
+    if (r.cadencia) l.push('👟 Cadência média <b>' + r.cadencia + '</b> passos/min');
+    return l.length ? '<div class="rb-mini" style="margin-top:10px" id="sauto">' + l.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' : '';
+  }
+  K.detalheAuto = detalheAuto;
   function tabelaParciais(sp, rec) {
     sp = sp || []; if (!sp.length) return '<p class="mu sm">Menos de 1 km: sem parciais.</p>';
     var mx = Math.max.apply(null, sp.map(function (x) { return x.s; })), mn = Math.min.apply(null, sp.map(function (x) { return x.s; }));
@@ -251,10 +396,10 @@ var Corrida = (function () {
   window.tabelaParciais = tabelaParciais;
   function recTxtCurto(recorde) { return recorde ? 'Novo recorde ' + (Geo.NOMES[recorde.dist] || '') + ' (−' + (recorde.antes - recorde.agora) + ' s)' : null; }
   /* POSTAR: estilo Mapa (cartão) ou Selfie (foto + números, 3 layouts). A imagem final vai para o feed e serve para compartilhar. */
-  function postarCorrida(rec, recorde, grupo) {
+  function postarCorrida(rec, recorde, grupo, opts0) {
     if (!WP.exigir('postar', 'Postar')) return;
     var estilo = 'mapa', layout = 'faixa', foto = null, arte = null;
-    var m = modal('<div class="estilos"><button class="on" data-es="mapa"><b>🗺️</b>Mapa</button><button data-es="selfie"><b>🤳</b>Selfie</button></div>' +
+    var m = modal('<div class="estilos tres"><button class="on" data-es="mapa"><b>🗺️</b>Mapa</button><button data-es="selfie"><b>🤳</b>Selfie com métricas</button><button data-es="tracado"><b>〰️</b>Traçado na foto</button></div>' +
       '<div id="self" hidden><div class="row" style="margin-top:10px"><button class="s" id="scam">📸 Câmera (selfie)</button><button class="s" id="sgal">🖼️ Galeria</button></div><div class="lay" id="slay">' + Arte.LAYOUTS.map(function (l, i) { return '<button class="s' + (i ? '' : ' p') + '" data-lay="' + l[0] + '">' + l[1] + '</button>'; }).join('') + '</div></div>' +
       '<canvas class="prev-arte" id="sprev" width="1080" height="1350"></canvas>' +
       '<label>Legenda</label><textarea id="sleg" maxlength="2000" placeholder="Como foi? Marque com @ quem correu junto"></textarea>' +
@@ -267,14 +412,17 @@ var Corrida = (function () {
       if (grupo && r.data && r.data.length) U.$('#sdest', m.el).value = 'g:' + r.data[0].grupos.id;
     });
     function trajeto() { var v = U.$('#smp', m.el).value; return v === 'oculto' ? [] : v === 'completo' ? rec.track : Geo.recortar(rec.track, 200); }
+    var geracao = 0;
     function gerar() {
-      var cv = U.$('#sprev', m.el);
-      var p = estilo === 'mapa' ? Arte.cartaoMapa(rec, { recorde: recTxtCurto(recorde), trajeto: trajeto() }) : foto ? Arte.selfie(foto, rec, layout, { recorde: recTxtCurto(recorde), trajeto: trajeto() }) : null;
-      if (!p) { arte = null; var g0 = cv.getContext('2d'); g0.fillStyle = '#1b1e21'; g0.fillRect(0, 0, cv.width, cv.height); g0.fillStyle = '#9aa3ab'; g0.font = '600 44px system-ui,sans-serif'; g0.textAlign = 'center'; g0.fillText('Tire ou escolha a selfie', cv.width / 2, cv.height / 2); return; }
+      var cv = U.$('#sprev', m.el), minha = ++geracao;
+      var o = { recorde: recTxtCurto(recorde), trajeto: trajeto() };
+      var p = estilo === 'mapa' ? Arte.cartaoMapa(rec, o) : !foto ? null : estilo === 'tracado' ? Arte.tracado(foto, rec, o) : Arte.selfie(foto, rec, layout, o);
+      if (!p) { arte = null; cv.dataset.pronto = ''; var g0 = cv.getContext('2d'); g0.fillStyle = '#1b1e21'; g0.fillRect(0, 0, cv.width, cv.height); g0.fillStyle = '#9aa3ab'; g0.font = '600 44px system-ui,sans-serif'; g0.textAlign = 'center'; g0.fillText('Tire ou escolha a foto', cv.width / 2, cv.height / 2); return; }
       cv.dataset.pronto = '';
-      return p.then(function (c) { arte = c; cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0); cv.dataset.pronto = '1'; });
+      return p.then(function (c) { if (minha !== geracao) return; arte = c; cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0); cv.dataset.pronto = '1'; });   /* só a última escolha desenha */
     }
-    U.$$('[data-es]', m.el).forEach(function (b) { b.onclick = function () { estilo = b.dataset.es; U.$$('[data-es]', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); U.$('#self', m.el).hidden = estilo !== 'selfie'; gerar(); }; });
+    U.$$('[data-es]', m.el).forEach(function (b) { b.onclick = function () { estilo = b.dataset.es; U.$$('[data-es]', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); U.$('#self', m.el).hidden = estilo === 'mapa'; U.$('#slay', m.el).style.display = estilo === 'selfie' ? '' : 'none'; gerar(); }; });
+    if (opts0 && opts0.estilo) { var be = U.$('[data-es="' + opts0.estilo + '"]', m.el); if (be) be.click(); }
     U.$$('[data-lay]', m.el).forEach(function (b) { b.onclick = function () { layout = b.dataset.lay; U.$$('[data-lay]', m.el).forEach(function (x) { x.classList.toggle('p', x === b); }); gerar(); }; });
     U.$('#smp', m.el).onchange = gerar;
     function pegar(camera) {
@@ -287,9 +435,9 @@ var Corrida = (function () {
     }
     U.$('#scam', m.el).onclick = function () { pegar(true); }; U.$('#sgal', m.el).onclick = function () { pegar(false); };
     gerar();
-    U.$('#sshr2', m.el).onclick = function () { if (!arte) return aviso(estilo === 'selfie' ? 'Tire ou escolha a selfie primeiro.' : 'Gerando a imagem…'); Arte.blob(arte).then(function (b) { Arte.compartilhar(b, 'Corri ' + Geo.fmtKm(rec.dist_m) + ' km no We Pace 🏃'); }); };
+    U.$('#sshr2', m.el).onclick = function () { if (!arte) return aviso(estilo !== 'mapa' ? 'Tire ou escolha a foto primeiro.' : 'Gerando a imagem…'); Arte.blob(arte).then(function (b) { Arte.compartilhar(b, 'Corri ' + Geo.fmtKm(rec.dist_m) + ' km no We Pace 🏃'); }); };
     U.$('#spub', m.el).onclick = function () {
-      if (!arte) return aviso(estilo === 'selfie' ? 'Tire ou escolha a selfie primeiro.' : 'Gerando a imagem, aguarde.');
+      if (!arte) return aviso(estilo !== 'mapa' ? 'Tire ou escolha a foto primeiro.' : 'Gerando a imagem, aguarde.');
       var dest = U.$('#sdest', m.el).value, mapaPriv = U.$('#smp', m.el).value;
       Arte.blob(arte, 'image/jpeg', 0.9).then(function (b) {
         return Arte.blob(arte, 'image/jpeg', 0.6).then(function (th) {
@@ -307,6 +455,118 @@ var Corrida = (function () {
     };
   }
   K.postarCorrida = postarCorrida;
+  /* ---------- 1.1: VÍDEO DO PERCURSO ---------- */
+  function trajetoDe(rec, v) { return v === 'oculto' ? [] : v === 'completo' ? rec.track : Geo.recortar(rec.track, 200); }
+  function gerarVideo(rec, recorde, priv, barra) {
+    return Arte.video(rec, { trajeto: trajetoDe(rec, priv), recorde: recTxtCurto(recorde) }, function (u) { if (barra) barra.style.width = Math.round(u * 100) + '%'; });
+  }
+  function videoCorrida(rec, recorde) {
+    var vid = null;
+    var m = modal('<p class="mu sm" style="margin-top:0">Vídeo vertical (~12 s): o mapa desce até o percurso, a linha se desenha do início ao fim e fecha com seus números e a logo. Gerado no seu celular.</p>' +
+      '<label>Mapa no vídeo</label><select id="vmp"><option value="cortado">Sem início/fim (esconde 200 m) — recomendado</option><option value="completo">Trajeto completo</option><option value="oculto">Sem mapa (só números)</option></select>' +
+      '<button class="b" id="vger">🎬 Gerar vídeo</button><div id="vprog" hidden><div class="prog n" style="margin-top:10px"><i id="vbar" style="width:0%"></i></div><p class="mu xs">Gravando o vídeo… (leva uns 13 s; não saia desta tela)</p></div>' +
+      '<div id="vok" hidden><video id="vprev" controls playsinline muted loop style="width:100%;border-radius:14px;margin-top:10px;background:#000"></video><p class="mu xs" id="vfmt"></p>' +
+      '<label>Legenda</label><textarea id="vleg" maxlength="2000" placeholder="Como foi?"></textarea><button class="b" id="vpub">📰 Postar no feed</button><div class="row"><button class="b neo" id="vshr" style="margin:0">↗️ Compartilhar</button><button class="b b2" id="vsav" style="margin:0">💾 Salvar</button></div></div>', { titulo: 'Vídeo do percurso' });
+    U.$('#vger', m.el).onclick = function () {
+      var bt = this; bt.disabled = true; U.$('#vprog', m.el).hidden = false; U.$('#vok', m.el).hidden = true;
+      gerarVideo(rec, recorde, U.$('#vmp', m.el).value, U.$('#vbar', m.el)).then(function (v) {
+        vid = v; bt.disabled = false; bt.textContent = '🔄 Gerar de novo'; U.$('#vprog', m.el).hidden = true; U.$('#vok', m.el).hidden = false;
+        U.$('#vprev', m.el).src = URL.createObjectURL(v.blob); U.$('#vfmt', m.el).textContent = 'Formato: ' + v.ext.toUpperCase() + ' · ' + (v.blob.size / 1048576).toFixed(1).replace('.', ',') + ' MB' + (v.ext === 'webm' ? ' (alguns apps, como o Instagram, podem não aceitar WEBM; o WhatsApp e o feed do We Pace aceitam na maioria dos Android)' : '');
+        m.el.dataset.video = v.ext; m.el.dataset.tam = v.blob.size;
+      }, function (e) { bt.disabled = false; U.$('#vprog', m.el).hidden = true; aviso(WP.erro(e)); });
+    };
+    U.$('#vshr', m.el).onclick = function () { if (vid) Arte.compartilhar(vid.blob, 'Meu percurso no We Pace 🏃 ' + Geo.fmtKm(rec.dist_m) + ' km'); };
+    U.$('#vsav', m.el).onclick = function () { if (vid) Arte.baixar(vid.blob, 'wepace-percurso-' + Date.now() + '.' + vid.ext, 'Meu percurso no We Pace 🏃'); };
+    U.$('#vpub', m.el).onclick = function () {
+      if (!vid) return; var leg = U.$('#vleg', m.el).value.trim() || null;
+      publicarMidia(rec, { texto: leg, visibilidade: 'todos', estilo: 'video', midia_tipo: 'video' }, vid.blob, vid.thumb, U.$('#vmp', m.el).value).then(function (msg) { m.fechar(); toast(msg); S.feedAba = 'todos'; S.pilha = []; abrirAba('feed'); }, function (e) { aviso(WP.erro(e)); });
+    };
+  }
+  K.videoCorrida = videoCorrida;
+  /* publica no feed (foto ou vídeo) — usado pelo vídeo e pelo "Postar em todos" */
+  function publicarMidia(rec, dados, blob, thumb, mapaPriv) {
+    dados.run_client = rec.client_id; rec.mapa = mapaPriv || rec.mapa;
+    var b = /^video\//.test(blob.type) ? new Blob([blob], { type: blob.type.split(';')[0] }) : blob, bl = { midia: b }; if (thumb) bl.thumb = thumb;
+    if (!WP.online()) return WP.enfileirar('post', dados, bl).then(function () { return 'Sem internet: a postagem vai na fila e é enviada sozinha depois.'; });
+    carregando(true, 'Publicando…');
+    return WP.sincronizar().then(function () { return WP.runIdPorClient(rec.client_id); }).then(function (rid) {
+      if (rid && mapaPriv && mapaPriv !== 'cortado') sb.from('runs').update({ mapa: mapaPriv }).eq('id', rid);
+      return WP.enviarPost(dados, bl);
+    }).then(function () { carregando(false); return 'Publicado!'; }, function (e) { carregando(false); throw e; });
+  }
+  /* ---------- 1.1: POSTAR EM TODOS DE UMA VEZ (feed + Instagram + Facebook + WhatsApp) ----------
+     O feed do We Pace é publicado na hora. Instagram/Facebook/WhatsApp: abre o compartilhamento de cada app marcado, um depois do outro
+     (APK: direto no app pelo pacote; navegador: Web Share). Cada rede pede a confirmação da pessoa no próprio app. */
+  var REDES = [['feed', '📰 Feed do We Pace'], ['instagram', '📸 Instagram'], ['facebook', '📘 Facebook'], ['whatsapp', '💬 WhatsApp']];
+  function postarTodos(rec, recorde) {
+    var foto = null, midia = null, sel = JSON.parse(SafeLS.getItem('wp-redes') || '["feed","instagram","whatsapp"]');
+    var m = modal('<label style="margin-top:0">O que compartilhar</label><div class="estilos tres"><button class="on" data-tm="mapa"><b>🗺️</b>Mapa</button><button data-tm="tracado"><b>〰️</b>Traçado na foto</button><button data-tm="video"><b>🎬</b>Vídeo</button></div>' +
+      '<div id="tfoto" hidden class="row" style="margin-top:8px"><button class="s" id="tcam">📸 Câmera</button><button class="s" id="tgal">🖼️ Galeria</button></div>' +
+      '<canvas class="prev-arte" id="tprev" width="1080" height="1350"></canvas><div id="tvid" hidden><div class="prog n"><i id="tbar" style="width:0%"></i></div><p class="mu xs">O vídeo é gerado quando você tocar em Compartilhar (~13 s).</p></div>' +
+      '<label>Onde</label><div class="redes">' + REDES.map(function (r) { return '<label class="chk"><input type="checkbox" data-rede="' + r[0] + '"' + (sel.indexOf(r[0]) >= 0 ? ' checked' : '') + '> ' + r[1] + '</label>'; }).join('') + '</div>' +
+      '<label>Legenda</label><textarea id="tleg" maxlength="2000" placeholder="Como foi?">Corri ' + Geo.fmtKm(rec.dist_m) + ' km em ' + Geo.fmtTempo(rec.dur_s) + ' no We Pace 🏃</textarea>' +
+      '<label>Mapa para quem vê</label><select id="tmp"><option value="cortado">Sem início/fim (esconde 200 m) — recomendado</option><option value="completo">Trajeto completo</option><option value="oculto">Sem mapa</option></select>' +
+      '<button class="b" id="tgo">🚀 Compartilhar</button><div id="tpassos"></div><p class="mu xs">Instagram, Facebook e WhatsApp sempre pedem para você confirmar a postagem dentro de cada app: o We Pace abre um de cada vez, já com a imagem/vídeo.</p>', { titulo: 'Postar em todos de uma vez' });
+    var tipo = 'mapa';
+    function prev() {
+      var cv = U.$('#tprev', m.el), o = { recorde: recTxtCurto(recorde), trajeto: trajetoDe(rec, U.$('#tmp', m.el).value) };
+      cv.hidden = tipo === 'video'; U.$('#tvid', m.el).hidden = tipo !== 'video'; U.$('#tfoto', m.el).hidden = tipo !== 'tracado';
+      var minha = ++K.gerTodos;
+      if (tipo === 'video') { midia = null; return; }
+      var p = tipo === 'mapa' ? Arte.cartaoMapa(rec, o) : foto ? Arte.tracado(foto, rec, o) : null;
+      if (!p) { midia = null; var g0 = cv.getContext('2d'); g0.fillStyle = '#1b1e21'; g0.fillRect(0, 0, cv.width, cv.height); g0.fillStyle = '#9aa3ab'; g0.font = '600 44px system-ui,sans-serif'; g0.textAlign = 'center'; g0.fillText('Tire ou escolha a foto', cv.width / 2, cv.height / 2); return; }
+      return p.then(function (c) { if (minha !== K.gerTodos) return null; cv.getContext('2d').drawImage(c, 0, 0); return Arte.blob(c, 'image/jpeg', 0.9); }).then(function (b) { if (b) midia = { blob: b, thumb: null }; });
+    }
+    U.$$('[data-tm]', m.el).forEach(function (b) { b.onclick = function () { tipo = b.dataset.tm; U.$$('[data-tm]', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); prev(); }; });
+    U.$('#tmp', m.el).onchange = prev;
+    function pegar(camera) {
+      var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (camera) i.setAttribute('capture', 'user'); i.style.display = 'none'; document.body.appendChild(i);
+      i.onchange = function () { var f = i.files && i.files[0]; i.remove(); if (!f) return;
+        WP.arquivoImg(f).then(function (img) { return WP.redimensionar(img, 1600, 0.9).then(function (b) { return WP.liberarMidia(b, false).then(function (ok) { if (!ok) return; return WP.carregarImg(URL.createObjectURL(b)).then(function (im) { foto = im; return prev(); }); }); }); }).catch(function (e) { aviso(WP.erro(e)); }); };
+      i.click();
+    }
+    U.$('#tcam', m.el).onclick = function () { pegar(true); }; U.$('#tgal', m.el).onclick = function () { pegar(false); };
+    prev();
+    U.$('#tgo', m.el).onclick = function () {
+      var redes = U.$$('[data-rede]', m.el).filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.rede; });
+      if (!redes.length) return aviso('Marque pelo menos um lugar.');
+      SafeLS.setItem('wp-redes', JSON.stringify(redes));
+      var leg = U.$('#tleg', m.el).value.trim(), priv = U.$('#tmp', m.el).value, bt = this;
+      var pronto = tipo === 'video' ? gerarVideo(rec, recorde, priv, U.$('#tbar', m.el)).then(function (v) { midia = { blob: v.blob, thumb: v.thumb }; }) : Promise.resolve();
+      if (tipo !== 'video' && !midia) return aviso(tipo === 'tracado' ? 'Tire ou escolha a foto primeiro.' : 'Gerando a imagem, aguarde.');
+      bt.disabled = true; bt.textContent = tipo === 'video' ? 'Gerando o vídeo…' : 'Compartilhando…';
+      pronto.then(function () {
+        var video = /^video\//.test(midia.blob.type), passos = U.$('#tpassos', m.el), nome = 'wepace-' + Date.now() + (video ? '.' + (/mp4/.test(midia.blob.type) ? 'mp4' : 'webm') : '.jpg');
+        passos.innerHTML = '<div class="card" style="margin-top:10px">' + redes.map(function (r) { return '<div class="between conv" data-passo="' + r + '"><span>' + REDES.filter(function (x) { return x[0] === r; })[0][1] + '</span><b class="mu">aguardando</b></div>'; }).join('') + '</div>';
+        function marca(r, t, cls) { var el = U.$('[data-passo="' + r + '"] b', passos); if (el) { el.textContent = t; el.className = cls || ''; } }
+        var fila = redes.slice();
+        var feed = fila.indexOf('feed') >= 0 ? publicarMidia(rec, { texto: leg || null, visibilidade: 'todos', estilo: tipo === 'video' ? 'video' : tipo, midia_tipo: video ? 'video' : 'foto' }, midia.blob, midia.thumb, priv).then(function () { marca('feed', '✅ publicado', 'neon'); }, function (e) { marca('feed', '⚠️ ' + WP.erro(e)); }) : Promise.resolve();
+        fila = fila.filter(function (r) { return r !== 'feed'; });
+        return feed.then(function () {
+          bt.disabled = false; bt.textContent = '🚀 Compartilhar de novo';
+          (function proxima() {
+            var r = fila.shift(); if (!r) { toast('Pronto!'); return; }
+            var texto = leg + ' ' + WP_CFG.curto;
+            if (window.Nativo && Nativo.tem && Nativo.N.compartilharPara) {   /* APK: direto no app; o próximo abre quando você voltar ao We Pace */
+              if (!Nativo.instalado(Nativo.PACOTES[r])) { marca(r, 'app não instalado'); return proxima(); }
+              marca(r, '↗️ aberto — confirme no app');
+              Nativo.compartilharPara(midia.blob, nome, texto, Nativo.PACOTES[r]).then(function (ok) {
+                if (!ok) { marca(r, '⚠️ não abriu'); return proxima(); }
+                if (fila.length) Nativo.uma('volta', 600000).then(function () { setTimeout(proxima, 600); });
+              });
+              return;
+            }
+            /* navegador: o Web Share precisa de um toque para cada abertura */
+            var el = U.$('[data-passo="' + r + '"] b', passos); el.innerHTML = '<button class="s p" style="padding:6px 12px">Abrir ↗️</button>';
+            el.firstChild.onclick = function () {
+              Arte.compartilhar(midia.blob, texto, nome).then(function (x) { marca(r, x === 'cancelado' ? 'cancelado' : '✅ ok', x === 'cancelado' ? '' : 'neon'); proxima(); });
+            };
+          })();
+        });
+      }).catch(function (e) { bt.disabled = false; bt.textContent = '🚀 Compartilhar'; aviso(WP.erro(e)); });
+    };
+  }
+  K.postarTodos = postarTodos;
   function compartilharCorrida(rec, recorde) {
     carregando(true, 'Gerando imagem…');
     Arte.cartaoMapa(rec, { recorde: recTxtCurto(recorde) }).then(Arte.blob).then(function (b) { carregando(false); Arte.compartilhar(b, 'Corri ' + Geo.fmtKm(rec.dist_m) + ' km em ' + Geo.fmtTempo(rec.dur_s) + ' no We Pace 🏃'); }, function (e) { carregando(false); aviso(WP.erro(e)); });
@@ -314,7 +574,7 @@ var Corrida = (function () {
   /* ---------- HISTÓRICO, TOTAIS, RECORDES, EVOLUÇÃO ---------- */
   function minhasCorridas() {
     var loc = WP.idb.all('runs').then(function (l) { return l.filter(function (r) { return r.user === WP.uid() || !r.user; }); }).catch(function () { return []; });
-    var srv = WP.online() ? sb.from('runs').select('id,client_id,started_at,dur_s,dist_m,pace_s_km,marcas,valido,invalido_motivo,titulo,mapa,visibilidade').order('started_at', { ascending: false }).limit(1000).then(function (r) { return r.data || []; }, function () { return null; }) : Promise.resolve(null);
+    var srv = WP.online() ? sb.from('runs').select('id,client_id,started_at,dur_s,dist_m,pace_s_km,marcas,valido,invalido_motivo,titulo,mapa,visibilidade,modo,meta_m,correndo_s,andando_s,cadencia').order('started_at', { ascending: false }).limit(1000).then(function (r) { return r.data || []; }, function () { return null; }) : Promise.resolve(null);
     return Promise.all([loc, srv]).then(function (x) {
       var porC = {}; (x[0] || []).forEach(function (r) { porC[r.client_id] = r; });
       var out = x[1] ? x[1].slice() : [];
@@ -357,15 +617,17 @@ var Corrida = (function () {
   }
   function telaRunMinha(r) {
     casca('Corrida', '<div class="card"><div class="mu sm">' + U.dataHora(r.started_at) + '</div><div class="kpis" style="margin-top:8px"><div><b class="neon">' + Geo.fmtKm(r.dist_m) + '</b><span>km</span></div><div><b>' + Geo.fmtTempo(r.dur_s) + '</b><span>tempo</span></div><div><b>' + Geo.fmtPace(r.pace_s_km) + '</b><span>pace</span></div></div>' +
-      (r.valido === false ? '<p class="sm" style="color:var(--warn)">⚠️ ' + U.esc(r.invalido_motivo || 'Inválida para competições') + '</p>' : '') + '</div><div class="mapa peq" id="rm"></div><div id="rdet"><div class="vazio"><span class="spin"></span></div></div>', { voltar: true });
+      detalheAuto(r) + (r.valido === false ? '<p class="sm" style="color:var(--warn)">⚠️ ' + U.esc(r.invalido_motivo || 'Inválida para competições') + '</p>' : '') + '</div><div class="mapa peq" id="rm"></div><div id="rdet"><div class="vazio"><span class="spin"></span></div></div>', { voltar: true });
     var full = r.track ? Promise.resolve(r) : sb.from('runs').select('*').eq('id', r.id).single().then(function (x) { return x.data || r; });
     full.then(function (f) {
       var m = K.mapa(U.$('#rm')); if (m && f.track) K.desenhar(m, f.track);
       var rec = f.marcas && f.marcas.recorde;
       (U.$('#rdet') || {}).innerHTML = '<div class="row" style="margin-top:12px"><button class="b" id="rp" style="margin:0">📰 Postar</button><button class="b neo" id="rs" style="margin:0">↗️ Compartilhar</button></div>' +
+        '<div class="row" style="margin-top:8px"><button class="b b2" id="rv" style="margin:0">🎬 Vídeo do percurso</button><button class="b b2" id="rt" style="margin:0">🚀 Postar em todos</button></div>' +
         '<div class="card" style="margin-top:12px"><h3>Parciais</h3>' + tabelaParciais(f.splits, f) + '</div>' +
         (f.id ? '<div class="card"><label style="margin-top:0">Quem vê esta corrida (sem post)</label><select id="rvis"><option value="seguidores">Seguidores (resumo)</option><option value="publico">Todos</option><option value="privado">Só eu</option></select><label>Mapa para os outros</label><select id="rmp"><option value="cortado">Sem início/fim (200 m)</option><option value="completo">Completo</option><option value="oculto">Sem mapa</option></select><button class="b b3" id="rdel">Apagar corrida</button></div>' : '');
       U.$('#rp').onclick = function () { postarCorrida(f, rec); }; U.$('#rs').onclick = function () { compartilharCorrida(f, rec); };
+      U.$('#rv').onclick = function () { videoCorrida(f, rec); }; U.$('#rt').onclick = function () { postarTodos(f, rec); };
       if (f.id) {
         U.$('#rvis').value = f.visibilidade || 'seguidores'; U.$('#rmp').value = f.mapa || 'cortado';
         U.$('#rvis').onchange = U.$('#rmp').onchange = function () { sb.from('runs').update({ visibilidade: U.$('#rvis').value, mapa: U.$('#rmp').value }).eq('id', f.id).then(function (x) { toast(x.error ? WP.erro(x.error) : 'Salvo.'); }); };
@@ -380,7 +642,7 @@ var Corrida = (function () {
       var f = r.data, el = U.$('#rpv'); if (!el) return; if (!f) { el.innerHTML = '<div class="vazio">Corrida indisponível.</div>'; return; }
       el.innerHTML = '<div class="card"><div class="ph" style="display:flex;gap:10px;align-items:center">' + WP.avatar(f.autor) + '<div><b>' + nomeP(f.autor) + '</b><div class="mu sm">' + U.dataHora(f.started_at) + '</div></div></div>' +
         '<div class="kpis" style="margin-top:10px"><div><b class="neon">' + Geo.fmtKm(f.dist_m) + '</b><span>km</span></div><div><b>' + Geo.fmtTempo(f.dur_s) + '</b><span>tempo</span></div><div><b>' + Geo.fmtPace(f.pace_s_km) + '</b><span>pace</span></div></div>' +
-        (f.recorde ? '<div class="selo" style="margin:10px 0 0">🏆 ' + U.esc(recordeTxt(f.recorde)) + '</div>' : '') + '</div>' +
+        detalheAuto(f) + (f.recorde ? '<div class="selo" style="margin:10px 0 0">🏆 ' + U.esc(recordeTxt(f.recorde)) + '</div>' : '') + '</div>' +
         (f.track_pub && f.track_pub.length ? '<div class="mapa peq" id="rpm"></div><p class="mu xs">' + (f.mapa === 'completo' ? 'Trajeto completo (o corredor escolheu mostrar).' : 'Por privacidade, o início e o fim (200 m) não aparecem.') + '</p>' : '<div class="card mu sm">🔒 Mapa oculto pelo corredor.</div>') +
         '<div class="card"><h3>Parciais</h3>' + tabelaParciais(f.splits, f) + '</div>';
       if (U.$('#rpm')) { var m = K.mapa(U.$('#rpm')); if (m) K.desenhar(m, f.track_pub); }
@@ -429,7 +691,11 @@ var Corrida = (function () {
     if (espera < 0) toast('A largada já foi dada: seu tempo conta desde ela.');
   };
   /* testes: injeta um ponto de GPS como se viesse do aparelho */
-  K._ponto = function (lat, lng, acc, ts) { if (!K.st) return null; var r = Geo.ponto(K.st, { lat: lat, lng: lng, acc: acc || 5, ts: ts || Date.now() }, ts || Date.now()); if (r === 'ok') { desenharTrajeto(); salvarLocal(true); if (K.duelo) duelo.progresso(); if (K.st.alvo && K.st.dist >= K.st.alvo) finalizar(true); } atualizar(); return r; };
+  K._ponto = function (lat, lng, acc, ts, cad) {
+    if (!K.st) return null; var o = processar({ lat: lat, lng: lng, acc: acc || 5, ts: ts || Date.now(), cad: cad == null ? null : cad }), r = o.r;
+    if (r === 'ok' || r === 'auto') { if (r === 'ok') desenharTrajeto(); salvarLocal(true); if (K.duelo) duelo.progresso(); if (o.meta) { finalizar(true, o.meta); return 'meta'; } if (K.mudouBotoes) { K.mudouBotoes = false; botoes(); } }
+    atualizar(); return r;
+  };
   K._estado = function () { return K.st; };
   return K;
 })();

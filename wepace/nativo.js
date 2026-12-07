@@ -85,11 +85,18 @@ var Nativo = (function () {
       if (!N.compartilharTexto(d.title || 'We Pace', texto || d.title || '')) return Promise.reject(new Error('Não deu para compartilhar.'));
       return Promise.resolve();
     };
-    var podeShare = function (d) { return !(d && d.files && d.files.length) || Array.prototype.every.call(d.files, function (f) { return /^image\/(png|jpe?g|webp)$/.test(f.type || ''); }); };
+    var podeShare = function (d) { return !(d && d.files && d.files.length) || Array.prototype.every.call(d.files, function (f) { return /^image\/(png|jpe?g|webp)$/.test(f.type || '') || (!!N.compartilharPara && /^video\/(mp4|webm)/.test(f.type || '')); }); };
     try { Object.defineProperty(navigator, 'share', { value: share, configurable: true, writable: true }); } catch (e) { try { navigator.share = share; } catch (x) {} }
     try { Object.defineProperty(navigator, 'canShare', { value: podeShare, configurable: true, writable: true }); } catch (e) { try { navigator.canShare = podeShare; } catch (x) {} }
     document.documentElement.classList.add('apk');
   }
+  /* 1.1: compartilhar direto num app (pacote). Devolve Promise<boolean> (false = app não instalado / APK antigo) */
+  X.PACOTES = { instagram: 'com.instagram.android', facebook: 'com.facebook.katana', whatsapp: 'com.whatsapp' };
+  X.compartilharPara = function (blob, nome, texto, pacote) {
+    if (!N || !N.compartilharPara) return Promise.resolve(false);
+    return X.b64(blob).then(function (b) { return !!N.compartilharPara(b, blob.type || 'image/png', nome, texto || '', pacote); });
+  };
+  X.instalado = function (pk) { try { return !!(N && N.appInstalado && N.appInstalado(pk)); } catch (e) { return false; } };
   X.versao = function () { try { return N ? N.versao() : ''; } catch (e) { return ''; } };
   X.procurarAtualizacao = function () { try { N.updCheck(); } catch (e) {} };
   X.sair = function () { try { N.sair(); return true; } catch (e) { return false; } };

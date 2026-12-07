@@ -3,10 +3,10 @@
 var sb = WP.sb, S = { tab: 'feed', pilha: [], atual: null, feedAba: 'paravoce', feedLim: 20, notifN: 0, naoLidas: 0 };
 var ABAS = [['feed', '📰', 'Feed'], ['grupos', '👥', 'Grupos'], ['correr', '🏃', 'Correr'], ['desafios', '🏆', 'Desafios'], ['perfil', '👤', 'Perfil']];
 var FEED_ABAS = [['seguindo', 'Seguindo'], ['paravoce', 'Para você'], ['todos', 'Todos']];
-var SEL_AUTOR = 'id,apelido,nome,foto,cidade,uf,vip_until,status';
+var SEL_AUTOR = 'id,apelido,nome,foto,cidade,uf,vip_until,status,nivel';
 var SEL_POST = 'id,user_id,texto,midia,midia_tipo,thumb,run_id,estilo,grupo_id,visibilidade,created_at,autor:profiles!posts_user_id_fkey(' + SEL_AUTOR + '),post_likes(count),comments(count),mencoes(token,alvo,comment_id)';
 function app(h) { var a = document.getElementById('app'); if (!a) { a = document.createElement('div'); a.id = 'app'; document.body.appendChild(a); } a.innerHTML = h; window.scrollTo(0, 0); }
-function nomeP(p) { return U.esc((p && (p.nome || p.apelido)) || '?') + WP.vipTag(p); }
+function nomeP(p) { return U.esc((p && (p.nome || p.apelido)) || '?') + WP.vipTag(p) + WP.nivelTag(p); }
 function arroba(p) { return '@' + U.esc((p && p.apelido) || ''); }
 
 /* =================== CASCA =================== */
@@ -100,12 +100,13 @@ function telaLogin(modo) {
   app('<div class="login"><img class="logo" src="logo-512.jpg" alt="We Pace"><p class="sub">Corra, registre e desafie seus amigos.</p>' +
     '<div class="card">' + (cad ? '<h3>Criar conta</h3><label>Nome</label><input id="lnome" autocomplete="name" maxlength="60" placeholder="Seu nome">' +
       '<label>@ de usuário</label><input id="lap" maxlength="20" autocapitalize="none" placeholder="ex.: ana_corre"><label>CPF</label><input id="lcpf" inputmode="numeric" placeholder="000.000.000-00" maxlength="14">' +
-      '<div class="row"><div><label>Cidade</label><input id="lcid" maxlength="60"></div><div style="flex:0 0 92px"><label>UF</label>' + ufSelect('luf', 'AM') + '</div></div>' : '<h3>Entrar</h3>') +
+      '<div class="row"><div><label>Cidade</label><input id="lcid" maxlength="60"></div><div style="flex:0 0 92px"><label>UF</label>' + ufSelect('luf', 'AM') + '</div></div>' +
+      '<label>Seu nível de corredor</label>' + WP.seletorNivel(null) : '<h3>Entrar</h3>') +
     '<label>E-mail</label><input id="lem" type="email" autocomplete="email" autocapitalize="none"><label>Senha</label><input id="lpw" type="password" autocomplete="' + (cad ? 'new-password' : 'current-password') + '">' +
     (cad ? '<div class="lgpd">' + LGPD + '</div><div class="lgpd">' + REGRAS + '</div><label class="chk"><input type="checkbox" id="lok"> Li e aceito as regras e o uso do CPF descrito acima.</label>' : '') +
     '<button class="b" id="lgo">' + (cad ? 'Criar conta' : 'Entrar') + '</button>' +
     '<button class="b b2" id="ltr">' + (cad ? 'Já tenho conta' : 'Criar conta grátis') + '</button></div><p class="mu sm" style="text-align:center">We Pace ' + WP_CFG.versao + '</p></div>');
-  if (cad) mascaraCPF(U.$('#lcpf'));
+  if (cad) { mascaraCPF(U.$('#lcpf')); WP.ligarNivel(document); }
   U.$('#ltr').onclick = function () { telaLogin(cad ? 'login' : 'cadastro'); };
   U.$('#lgo').onclick = function () {
     var em = U.$('#lem').value.trim(), pw = U.$('#lpw').value;
@@ -114,10 +115,11 @@ function telaLogin(modo) {
       carregando(true, 'Entrando…');
       return sb.auth.signInWithPassword({ email: em, password: pw }).then(function (r) { carregando(false); if (r.error) return aviso(WP.erro(r.error)); iniciar(); });
     }
-    var f = { nome: U.$('#lnome').value.trim(), apelido: U.$('#lap').value.trim().replace(/^@/, ''), cpf: U.$('#lcpf').value, cidade: U.$('#lcid').value.trim(), uf: U.$('#luf').value };
+    var f = { nome: U.$('#lnome').value.trim(), apelido: U.$('#lap').value.trim().replace(/^@/, ''), cpf: U.$('#lcpf').value, cidade: U.$('#lcid').value.trim(), uf: U.$('#luf').value, nivel: WP.nivelEscolhido(document) };
     if (f.nome.length < 2) return aviso('Informe seu nome.');
     if (!/^[A-Za-z0-9_.]{3,20}$/.test(f.apelido)) return aviso('O @ deve ter de 3 a 20 letras, números, _ ou ponto (sem espaço e sem acento).');
     if (!cpfOk(f.cpf)) return aviso('CPF inválido. Confira os números.');
+    if (!f.nivel) return aviso('Escolha seu nível de corredor (Iniciante, Amador, Atleta ou Profissional).');
     if (!/\S+@\S+\.\S+/.test(em)) return aviso('Informe um e-mail válido.');
     if (pw.length < 6) return aviso('A senha precisa ter pelo menos 6 caracteres.');
     if (!U.$('#lok').checked) return aviso('Para criar a conta, aceite as regras e o uso do CPF.');
@@ -132,7 +134,7 @@ function telaLogin(modo) {
 function criarPerfil(f, nova) {
   return sb.rpc('set_cpf', { p_cpf: f.cpf.replace(/\D/g, '') }).then(function (r) {
     if (r.error) { if (nova) return sb.rpc('delete_my_account').then(function () { return sb.auth.signOut(); }).then(function () { throw r.error; }); throw r.error; }
-    return sb.auth.getSession().then(function (x) { return sb.from('profiles').insert({ id: x.data.session.user.id, nome: f.nome, apelido: f.apelido, cidade: f.cidade || null, uf: f.uf || null }).select().single(); });
+    return sb.auth.getSession().then(function (x) { return sb.from('profiles').insert({ id: x.data.session.user.id, nome: f.nome, apelido: f.apelido, cidade: f.cidade || null, uf: f.uf || null, nivel: f.nivel }).select().single(); });
   }).then(function (x) {
     if (x && x.error) throw x.error;
   });
@@ -143,14 +145,16 @@ function telaCompletar() {
   app('<div class="login"><img class="logo" src="logo-512.jpg" alt="We Pace" style="width:140px;height:140px"><div class="card"><h3>Complete seu perfil</h3><p class="mu sm">Falta pouco para usar o We Pace com esta conta.</p>' +
     '<label>Nome</label><input id="lnome" maxlength="60"><label>@ de usuário</label><input id="lap" maxlength="20" autocapitalize="none"><label>CPF</label><input id="lcpf" inputmode="numeric" placeholder="000.000.000-00" maxlength="14">' +
     '<div class="row"><div><label>Cidade</label><input id="lcid" maxlength="60"></div><div style="flex:0 0 92px"><label>UF</label>' + ufSelect('luf', 'AM') + '</div></div>' +
+    '<label>Seu nível de corredor</label>' + WP.seletorNivel(null) +
     '<div class="lgpd">' + LGPD + '</div><div class="lgpd">' + REGRAS + '</div><label class="chk"><input type="checkbox" id="lok"> Li e aceito as regras e o uso do CPF.</label>' +
     '<button class="b" id="lgo">Continuar</button><button class="b b2" id="lsai">Sair</button></div></div>');
-  mascaraCPF(U.$('#lcpf'));
+  mascaraCPF(U.$('#lcpf')); WP.ligarNivel(document);
   U.$('#lsai').onclick = function () { sb.auth.signOut().then(function () { telaLogin(); }); };
   U.$('#lgo').onclick = function () {
-    var f = { nome: U.$('#lnome').value.trim(), apelido: U.$('#lap').value.trim().replace(/^@/, ''), cpf: U.$('#lcpf').value, cidade: U.$('#lcid').value.trim(), uf: U.$('#luf').value };
+    var f = { nome: U.$('#lnome').value.trim(), apelido: U.$('#lap').value.trim().replace(/^@/, ''), cpf: U.$('#lcpf').value, cidade: U.$('#lcid').value.trim(), uf: U.$('#luf').value, nivel: WP.nivelEscolhido(document) };
     if (f.nome.length < 2) return aviso('Informe seu nome.');
     if (!/^[A-Za-z0-9_.]{3,20}$/.test(f.apelido)) return aviso('O @ deve ter de 3 a 20 letras, números, _ ou ponto.');
+    if (!f.nivel) return aviso('Escolha seu nível de corredor.');
     if (!cpfOk(f.cpf)) return aviso('CPF inválido. Confira os números.');
     if (!U.$('#lok').checked) return aviso('Aceite as regras e o uso do CPF para continuar.');
     carregando(true); criarPerfil(f, false).then(function () { carregando(false); iniciar(); }, function (e) { carregando(false); aviso(WP.erro(e)); });
@@ -194,6 +198,18 @@ function entrarApp() {
   /* corrida em andamento salva no aparelho (app fechou no meio)? */
   if (window.Corrida && Corrida.recuperavel()) { S.tab = 'correr'; S.atual = abaCorrer; abaCorrer(); return; }
   abrirAba(S.tab || 'feed');
+  if (WP.me && !WP.me.nivel && WP.online()) setTimeout(pedirNivel, 600);   /* contas de antes da 1.1 */
+}
+/* conta sem nível (criada antes da 1.1): pede para escolher (uma vez por abertura; dá para adiar) */
+function pedirNivel() {
+  if (U.$('#pnivel')) return;
+  var m = modal('<div id="pnivel"><p class="sm" style="margin-top:0">Novidade: escolha seu <b>nível de corredor</b>. Ele aparece no seu perfil e nos posts e ajuda a achar grupos e encontros do seu ritmo. Dá para mudar depois em Perfil › Editar.</p>' + WP.seletorNivel(null) +
+    '<button class="b" id="pnok">Salvar</button><button class="b b2" data-fechar>Depois</button></div>', { titulo: 'Seu nível de corredor' });
+  WP.ligarNivel(m.el);
+  U.$('#pnok', m.el).onclick = function () {
+    var n = WP.nivelEscolhido(m.el); if (!n) return aviso('Escolha uma opção.');
+    sb.from('profiles').update({ nivel: n }).eq('id', WP.uid()).select().single().then(function (r) { if (r.error) return aviso(WP.erro(r.error)); WP.me = r.data; SafeLS.setItem('wp-me', JSON.stringify(r.data)); m.fechar(); toast('Nível salvo: ' + WP.nivelNome(n)); });
+  };
 }
 
 /* =================== FEED =================== */
@@ -226,10 +242,20 @@ function promoHtml(k) {
   }
   if (s.evento_ativo !== false && PROMOS.ev.length && (k + 1) % (s.evento_cada || 6) === 0) {
     var e = PROMOS.ev[Math.floor((k + 1) / (s.evento_cada || 6) - 1) % PROMOS.ev.length];
-    out += '<div class="card promo"><span class="rot">CORRIDA EM DESTAQUE</span>' + (e.imagem ? '<img src="' + U.esc(WP.pub(e.imagem)) + '" alt="">' : '') + '<div class="pt"><b>' + U.esc(e.nome) + '</b><div class="mu sm">📅 ' + U.data(e.data + 'T12:00:00') + (e.hora ? ' · ' + U.esc(e.hora) : '') + ' · 📍 ' + U.esc([e.local_nome, e.cidade, e.uf].filter(Boolean).join(' · ')) + '</div>' + (e.distancias ? '<div class="sm">🏁 ' + U.esc(e.distancias) + '</div>' : '') +
+    out += '<div class="card promo"><span class="rot">' + (e.destaque ? 'PRÓXIMA CORRIDA · PATROCINADO' : 'PRÓXIMA CORRIDA') + '</span>' + (e.imagem ? (e.link ? '<a href="' + U.esc(e.link) + '" target="_blank" rel="noopener sponsored">' : '') + '<img src="' + U.esc(WP.pub(e.imagem)) + '" alt="">' + (e.link ? '</a>' : '') : '') + '<div class="pt"><b>' + U.esc(e.nome) + '</b><div class="mu sm">📅 ' + U.data(e.data + 'T12:00:00') + (e.hora ? ' · ' + U.esc(e.hora) : '') + ' · 📍 ' + U.esc([e.local_nome, e.cidade, e.uf].filter(Boolean).join(' · ')) + '</div>' + (e.distancias ? '<div class="sm">🏁 ' + U.esc(e.distancias) + '</div>' : '') +
       '<div class="row" style="margin-top:8px">' + (e.link ? '<a class="s p" style="text-align:center;padding:10px;border-radius:12px;text-decoration:none;color:#fff;background:var(--lar);font-weight:700" href="' + U.esc(e.link) + '" target="_blank" rel="noopener">Inscrever-se ↗</a>' : '') + '<button class="s" data-eventos>Corridas do mês</button></div></div></div>';
   }
+  if (s.adsense_ativo && /^ca-pub-\d{10,20}$/.test(s.adsense_client || '') && /^\d{6,15}$/.test(s.adsense_slot || '') && !(window.Nativo && Nativo.tem) && (k + 1) % ((s.anuncio_cada || 8) * 2) === 0) {
+    /* Google AdSense: só no site (no app Android a política do Google pede AdMob). Script carregado só quando ligado e preenchido. */
+    out += '<div class="card promo adsbox"><span class="rot">PUBLICIDADE</span><ins class="adsbygoogle" style="display:block" data-ad-client="' + U.esc(s.adsense_client) + '" data-ad-slot="' + U.esc(s.adsense_slot) + '" data-ad-format="auto" data-full-width-responsive="true"></ins></div>';
+    setTimeout(adsenseCarregar, 0);
+  }
   return out;
+}
+function adsenseCarregar() {
+  var s = WP.set || {};
+  if (!document.getElementById('adsjs')) { var sc = document.createElement('script'); sc.id = 'adsjs'; sc.async = true; sc.crossOrigin = 'anonymous'; sc.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(s.adsense_client); document.head.appendChild(sc); }
+  U.$$('ins.adsbygoogle:not([data-wp])').forEach(function (i) { i.setAttribute('data-wp', '1'); try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {} });
 }
 /* o = {modo: todos|seguindo|paravoce|post:<id>|user:<id>|grupo:<id>, lim} */
 function carregarFeed(el, o) {
@@ -489,10 +515,11 @@ function perfilTopo(p, st, meu) {
     (p.bio ? '<p style="white-space:pre-wrap;margin:10px 0 0">' + U.esc(p.bio) + '</p>' : '') +
     '<div class="nums"><div data-lst="seguidores"><b>' + (st.seguidores || 0) + '</b><span>seguidores</span></div><div data-lst="seguindo"><b>' + (st.seguindo || 0) + '</b><span>seguindo</span></div><div><b>' + (st.posts || 0) + '</b><span>posts</span></div><div><b>' + (pl.vitorias || 0) + '–' + (pl.derrotas || 0) + '</b><span>desafios V–D</span></div></div>' +
     (meu ? '<div class="row"><button class="s" id="ped">✏️ Editar</button><button class="s" id="pbusca">🔎 Encontrar pessoas</button></div><div class="row" style="margin-top:8px"><button class="s" id="phist">📈 Corridas e recordes</button><button class="s" id="pmais">⚙️ Mais</button></div>'
-      : '<div class="row"><button class="s ' + (st.sigo ? '' : 'p') + '" id="pseg">' + (st.sigo ? '✓ Seguindo' : '➕ Seguir') + '</button><button class="s" id="pmsg">💬 Mensagem</button></div><div class="row" style="margin-top:8px"><button class="s n" id="pdes">⚡ Desafiar</button><button class="s" id="pmen">⋯</button></div>') + '</div>';
+      : '<div class="row"><button class="s ' + (st.sigo ? '' : 'p') + '" id="pseg">' + (st.sigo ? '✓ Seguindo' : '➕ Seguir') + '</button><button class="s" id="pmsg">💬 Mensagem</button></div><div class="row" style="margin-top:8px"><button class="s n" id="pdes">⚡ Desafiar</button><button class="s" id="pblq">🚫 Bloquear</button><button class="s" id="pmen" style="flex:0 0 54px">⋯</button></div>') + '</div>';
 }
 function ligarPerfil(p, meu, st) {
   U.$$('[data-lst]').forEach(function (d) { d.style.cursor = 'pointer'; d.onclick = function () { irPara(function () { listaSeguir(p, d.dataset.lst); }); }; });
+  if (U.$('#pblq')) U.$('#pblq').onclick = function () { bloquear(p); };
   if (meu) {
     if (U.$('#ped')) U.$('#ped').onclick = editarPerfil;
     if (U.$('#pbusca')) U.$('#pbusca').onclick = function () { irPara(telaBuscar); };
@@ -548,12 +575,13 @@ function editarPerfil() {
   var m = modal('<div style="text-align:center">' + WP.avatar(p, 'av big') + '<br><button class="s" id="efo" style="margin-top:8px">📷 Trocar foto</button></div>' +
     '<label>Nome</label><input id="enome" value="' + U.esc(p.nome) + '" maxlength="60"><label>@</label><input id="eap" value="' + U.esc(p.apelido) + '" maxlength="20" autocapitalize="none">' +
     '<label>Bio</label><textarea id="ebio" maxlength="300">' + U.esc(p.bio || '') + '</textarea><div class="row"><div><label>Cidade</label><input id="ecid" value="' + U.esc(p.cidade || '') + '"></div><div style="flex:0 0 92px"><label>UF</label>' + ufSelect('euf', p.uf) + '</div></div>' +
-    '<button class="b" id="esv">Salvar</button>', { titulo: 'Editar perfil' });
+    '<label>Nível de corredor</label>' + WP.seletorNivel(p.nivel) + '<button class="b" id="esv">Salvar</button>', { titulo: 'Editar perfil' });
+  WP.ligarNivel(m.el);
   U.$('#efo', m.el).onclick = function () {
     escolherFoto().then(function (fs) { if (!fs[0]) return; return WP.arquivoImg(fs[0]).then(function (i) { return WP.redimensionar(i, 600, 0.85); }).then(function (b) { return WP.liberarMidia(b, false).then(function (ok) { if (!ok) return; novaFoto = b; U.$('.av', m.el).outerHTML = '<img class="av big" src="' + URL.createObjectURL(b) + '">'; }); }); }).catch(function (e) { aviso(WP.erro(e)); });
   };
   U.$('#esv', m.el).onclick = function () {
-    var up = { nome: U.$('#enome', m.el).value.trim(), apelido: U.$('#eap', m.el).value.trim().replace(/^@/, ''), bio: U.$('#ebio', m.el).value.trim() || null, cidade: U.$('#ecid', m.el).value.trim() || null, uf: U.$('#euf', m.el).value || null };
+    var up = { nome: U.$('#enome', m.el).value.trim(), apelido: U.$('#eap', m.el).value.trim().replace(/^@/, ''), bio: U.$('#ebio', m.el).value.trim() || null, cidade: U.$('#ecid', m.el).value.trim() || null, uf: U.$('#euf', m.el).value || null, nivel: WP.nivelEscolhido(m.el) || p.nivel || null };
     carregando(true);
     (novaFoto ? WP.subir('perfil/' + WP.uid() + '/' + Date.now().toString(36) + '.jpg', novaFoto).then(function (path) { up.foto = path; }) : Promise.resolve()).then(function () {
       return sb.from('profiles').update(up).eq('id', WP.uid()).select().single();
@@ -594,9 +622,9 @@ function excluirConta() {
 }
 function telaBloqueados() {
   casca('Bloqueados', '<div class="card" id="bl"><span class="spin"></span></div>', { voltar: true });
-  sb.from('blocks').select('blocked').eq('blocker', WP.uid()).then(function (r) {
-    var l = r.data || []; if (!l.length) { (U.$('#bl') || {}).innerHTML = '<div class="vazio">Ninguém bloqueado.</div>'; return; }
-    (U.$('#bl') || {}).innerHTML = l.map(function (b) { return '<div class="between conv"><span class="mu sm">' + b.blocked.slice(0, 8) + '…</span><button class="s" data-db="' + b.blocked + '">Desbloquear</button></div>'; }).join('');
+  sb.rpc('meus_bloqueados').then(function (r) {
+    var l = (r.data || []).map(function (x) { return { blocked: x.id, p: x }; }); if (!l.length) { (U.$('#bl') || {}).innerHTML = '<div class="vazio">Ninguém bloqueado.</div>'; return; }
+    (U.$('#bl') || {}).innerHTML = l.map(function (b) { return '<div class="between conv">' + WP.avatar(b.p, 'av mini') + '<span style="flex:1"><b>' + U.esc(b.p.nome) + '</b> <span class="mu sm">@' + U.esc(b.p.apelido) + '</span></span><button class="s" data-db="' + b.blocked + '">Desbloquear</button></div>'; }).join('');
     U.$$('[data-db]').forEach(function (x) { x.onclick = function () { sb.from('blocks').delete().eq('blocker', WP.uid()).eq('blocked', x.dataset.db).then(telaBloqueados); }; });
   });
 }

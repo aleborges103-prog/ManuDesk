@@ -2,7 +2,7 @@
    banir/remover; eventos (Corridas do mês), anúncios, planos/recursos, pedidos VIP, ajustes (Cobrança ativa, Pix, WhatsApp…). */
 var sb = WP.sb, A = { aba: 'inicio' };
 var ABAS_ADM = [['inicio', '📊 Início'], ['usuarios', '👤 Usuários'], ['denuncias', '⚠️ Denúncias'], ['posts', '📰 Posts'], ['corridas', '🏃 Corridas'], ['lives', '🔴 Lives'], ['grupos', '👥 Grupos'],
-  ['encontros', '📍 Encontros'], ['eventos', '🗓️ Corridas do mês'], ['anuncios', '📣 Anúncios'], ['planos', '★ Planos'], ['pedidos', '💳 Pedidos'], ['ajustes', '⚙️ Ajustes']];
+  ['encontros', '📍 Encontros'], ['eventos', '🗓️ Corridas do mês'], ['anuncios', '📣 Anúncios'], ['planos', '★ Planos'], ['pedidos', '💳 Pedidos'], ['niveis', '🏅 Níveis'], ['ajustes', '⚙️ Ajustes']];
 function app(h) { var a = document.getElementById('app'); a.innerHTML = h; window.scrollTo(0, 0); }
 function login() {
   app('<div class="login"><img class="logo" src="logo-512.jpg" style="width:150px;height:150px"><h2>Painel ADM</h2><p class="sub">We Pace</p><div class="card"><label>E-mail</label><input id="em" type="email" autocapitalize="none"><label>Senha</label><input id="pw" type="password"><button class="b" id="go">Entrar</button><p class="mu xs">Mesmo login do ADM do FireLove.</p></div></div>');
@@ -247,6 +247,19 @@ function adm_pedidos(el) {
     U.$$('[data-no]', el).forEach(function (b) { b.onclick = function () { sb.rpc('admin_pedido', { p_id: b.dataset.no, p_pago: false }).then(function () { adm_pedidos(el); }); }; });
   });
 }
+/* ---------- NÍVEIS DO CORREDOR (lista editável) ---------- */
+function adm_niveis(el) {
+  Promise.all([sb.from('niveis').select('*').order('ordem'), sb.from('profiles').select('nivel')]).then(function (r) {
+    var l = r[0].data || [], cont = {}; (r[1].data || []).forEach(function (p) { cont[p.nivel || '—'] = (cont[p.nivel || '—'] || 0) + 1; });
+    el.innerHTML = '<div class="card"><p class="mu sm" style="margin-top:0">Aparecem no cadastro (obrigatório para contas novas), no perfil, nos posts e nos filtros de grupos/encontros/ranking. Desativar esconde a opção para quem ainda vai escolher (quem já tem continua com ela).</p>' +
+      l.map(function (n) { return '<div class="card" style="background:var(--bg2)" data-nid="' + U.esc(n.id) + '"><div class="between"><b>' + U.esc(n.id) + '</b><span class="mu xs">' + (cont[n.id] || 0) + ' corredores</span></div><label>Nome</label><input data-k="nome" maxlength="30" value="' + U.esc(n.nome) + '"><label>Ajuda (1 linha)</label><input data-k="ajuda" maxlength="140" value="' + U.esc(n.ajuda) + '"><div class="row"><div><label>Ordem</label><input data-k="ordem" type="number" value="' + n.ordem + '"></div><div><label class="chk" style="margin-top:30px"><input type="checkbox" data-k="ativo"' + (n.ativo ? ' checked' : '') + '> Ativo</label></div></div><button class="s" data-nsv>Salvar</button></div>'; }).join('') +
+      '<div class="mu xs">' + (cont['—'] || 0) + ' conta(s) ainda sem nível (o app pede ao abrir).</div><button class="b" id="nnovo">➕ Novo nível</button></div>';
+    U.$$('[data-nsv]', el).forEach(function (b) { b.onclick = function () { var c = b.closest('[data-nid]'), up = {}; U.$$('[data-k]', c).forEach(function (i) { up[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? +i.value : i.value.trim(); });
+      sb.from('niveis').update(up).eq('id', c.dataset.nid).then(function (x) { toast(x.error ? WP.erro(x.error) : 'Salvo.'); }); }; });
+    U.$('#nnovo').onclick = function () { perguntar('Novo nível', [{ id: 'id', rotulo: 'Código (minúsculas, sem espaço)', ph: 'ex.: veterano' }, { id: 'nome', rotulo: 'Nome' }, { id: 'ajuda', rotulo: 'Ajuda (1 linha)' }], 'Criar').then(function (v) {
+      if (!v) return; sb.from('niveis').insert({ id: v.id.trim().toLowerCase(), nome: v.nome.trim(), ajuda: v.ajuda.trim(), ordem: l.length + 1 }).then(function (x) { if (x.error) return aviso(WP.erro(x.error)); adm_niveis(el); }); }); };
+  });
+}
 /* ---------- AJUSTES ---------- */
 function adm_ajustes(el) {
   var s = WP.set;
@@ -254,11 +267,17 @@ function adm_ajustes(el) {
     '<label>Tipo da chave Pix</label><select id="pt"><option value="">—</option><option>CPF</option><option>CNPJ</option><option>E-mail</option><option>Telefone</option><option>Aleatória</option></select><label>Chave Pix</label><input id="pc" value="' + U.esc(s.pix_chave) + '" placeholder="(não informada)"><label>Nome do recebedor</label><input id="pn" value="' + U.esc(s.pix_nome) + '"><label>Cidade do recebedor</label><input id="pci" value="' + U.esc(s.pix_cidade) + '"><label>WhatsApp para comprovantes</label><input id="wa" value="' + U.esc(s.whatsapp) + '" placeholder="(não informado)"></div>' +
     '<div class="card"><h3>Feed</h3><label class="chk"><input type="checkbox" id="ana"' + (s.anuncio_ativo ? ' checked' : '') + '> Mostrar anúncios</label><label>Anúncio a cada N posts</label><input id="anc" type="number" min="2" max="100" value="' + s.anuncio_cada + '">' +
     '<label class="chk"><input type="checkbox" id="eva"' + (s.evento_ativo ? ' checked' : '') + '> Mostrar corrida em destaque (só aparece se houver eventos cadastrados)</label><label>Evento a cada N posts</label><input id="evc" type="number" min="2" max="100" value="' + s.evento_cada + '"></div>' +
+    '<div class="card" id="adsg"><h3>Anúncios Google (preparado — desligado)</h3><p class="mu xs">AdSense (site): precisa de conta aprovada e, na prática, de <b>domínio próprio</b> (o Google não aprova subdomínio github.io). No app Android a política do Google pede <b>AdMob</b> (conta + app publicado). Preencha só depois de aprovado.</p>' +
+    '<label class="chk"><input type="checkbox" id="adsa"' + (s.adsense_ativo ? ' checked' : '') + '> Mostrar AdSense no feed do site</label><label>ID do editor (ca-pub-…)</label><input id="adsc" value="' + U.esc(s.adsense_client || '') + '" placeholder="ca-pub-0000000000000000"><label>ID do bloco (slot)</label><input id="adss" value="' + U.esc(s.adsense_slot || '') + '" placeholder="1234567890">' +
+    '<label class="chk"><input type="checkbox" id="adma"' + (s.admob_ativo ? ' checked' : '') + '> AdMob no app Android (precisa de uma versão do APK com o SDK do AdMob)</label><label>AdMob App ID (ca-app-pub-…~…)</label><input id="admi" value="' + U.esc(s.admob_app_id || '') + '" placeholder="ca-app-pub-0000000000000000~0000000000"><label>Unidade de anúncio (ca-app-pub-…/…)</label><input id="admu" value="' + U.esc(s.admob_unidade || '') + '" placeholder="ca-app-pub-0000000000000000/0000000000"></div>' +
     '<div class="card"><h3>Lives e moderação</h3><label>Máximo de espectadores por live</label><input id="lm" type="number" min="1" max="20" value="' + s.live_max + '"><label>Sensibilidade do detector de nudez (0,20 = muito rígido · 0,95 = permissivo)</label><input id="nl" inputmode="decimal" value="' + String(s.nsfw_limite).replace('.', ',') + '"></div><button class="b" id="sv">Salvar ajustes</button>';
   U.$('#pt').value = s.pix_tipo || '';
   U.$('#sv').onclick = function () {
     var up = { cobranca_ativa: U.$('#cob').checked, pix_tipo: U.$('#pt').value, pix_chave: U.$('#pc').value.trim(), pix_nome: U.$('#pn').value.trim(), pix_cidade: U.$('#pci').value.trim(), whatsapp: U.$('#wa').value.trim(),
-      anuncio_ativo: U.$('#ana').checked, anuncio_cada: +U.$('#anc').value, evento_ativo: U.$('#eva').checked, evento_cada: +U.$('#evc').value, live_max: +U.$('#lm').value, nsfw_limite: parseFloat(U.$('#nl').value.replace(',', '.')), updated_at: new Date().toISOString() };
+      anuncio_ativo: U.$('#ana').checked, anuncio_cada: +U.$('#anc').value, evento_ativo: U.$('#eva').checked, evento_cada: +U.$('#evc').value, live_max: +U.$('#lm').value, nsfw_limite: parseFloat(U.$('#nl').value.replace(',', '.')), updated_at: new Date().toISOString(),
+      adsense_ativo: U.$('#adsa').checked, adsense_client: U.$('#adsc').value.trim(), adsense_slot: U.$('#adss').value.trim(), admob_ativo: U.$('#adma').checked, admob_app_id: U.$('#admi').value.trim(), admob_unidade: U.$('#admu').value.trim() };
+    if (up.adsense_ativo && (!/^ca-pub-\d{10,20}$/.test(up.adsense_client) || !/^\d{6,15}$/.test(up.adsense_slot))) return aviso('Para ligar o AdSense, preencha o ID do editor (ca-pub-…) e o slot (só números).');
+    if (up.admob_ativo && (!/^ca-app-pub-\d{10,20}~\d{6,15}$/.test(up.admob_app_id) || !/^ca-app-pub-\d{10,20}\/\d{6,15}$/.test(up.admob_unidade))) return aviso('Para ligar o AdMob, preencha o App ID e a unidade no formato do AdMob.');
     var conf = up.cobranca_ativa && !s.cobranca_ativa ? dlg('Ligar a cobrança? Quem não é VIP passa a ter os limites do plano Grátis.', 'Ligar cobrança', true) : Promise.resolve(true);
     conf.then(function (ok) { if (!ok) return; sb.from('settings').update(up).eq('id', 1).select().single().then(function (r) { if (r.error) return aviso(WP.erro(r.error)); WP.set = r.data; toast('Ajustes salvos.'); }); });
   };
