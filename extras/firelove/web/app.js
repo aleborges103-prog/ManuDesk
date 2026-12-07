@@ -1553,4 +1553,12 @@
   iniciar();
 })();
 /* APK: avisa o atualizador que esta versão do app abriu sem erro (senão ele volta para a versão instalada) */
+/* 1.8 (APK versionCode 4+): Voltar no Android sem tela para voltar -> o shell chama window.flPerguntarSair(). Mostra a caixa da marca
+   (dlgMarca) e, se confirmar, FLNative.sair() fecha o app. Sem a ponte nova (APK antigo/navegador) devolve false e o shell usa a caixa nativa. */
+window.flPerguntarSair = function () {
+  try { if (!window.FLNative || typeof FLNative.sair !== 'function') return false; } catch (e) { return false; }
+  if (document.querySelector('.ov-marca')) return true;   /* já aberta */
+  dlgMarca({ titulo: 'Sair do aplicativo', msg: 'Você quer mesmo sair do FireLove?', ok: 'Sair', cancelar: 'Cancelar' }).then(function (ok) { if (ok) try { FLNative.sair(); } catch (e) {} });
+  return true;
+};
 try { if (window.FLNative && FLNative.pronto) FLNative.pronto(); } catch (e) {}

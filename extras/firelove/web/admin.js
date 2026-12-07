@@ -1049,4 +1049,12 @@
   sb.auth.getSession().then(function (r) { if (r.data && r.data.session) entrarPainel(); else telaAcesso(); }).catch(telaAcesso);
 })();
 /* APK: avisa o atualizador que esta versão do painel abriu sem erro (senão ele volta para a versão instalada) */
+/* 1.8 (APK versionCode 4+): Voltar no Android sem tela para voltar -> o shell chama window.flPerguntarSair(). Mostra a caixa da marca
+   (dlgMarca) e, se confirmar, FLNative.sair() fecha o app. Sem a ponte nova (APK antigo/navegador) devolve false e o shell usa a caixa nativa. */
+window.flPerguntarSair = function () {
+  try { if (!window.FLNative || typeof FLNative.sair !== 'function') return false; } catch (e) { return false; }
+  if (document.querySelector('.ov-marca')) return true;   /* já aberta */
+  dlgMarca({ titulo: 'Sair do painel', msg: 'Você quer mesmo sair do painel do FireLove?', ok: 'Sair', cancelar: 'Cancelar', icone: 'icon-admin-192.png' }).then(function (ok) { if (ok) try { FLNative.sair(); } catch (e) {} });
+  return true;
+};
 try { if (window.FLNative && FLNative.pronto) FLNative.pronto(); } catch (e) {}
