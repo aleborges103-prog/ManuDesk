@@ -1,18 +1,18 @@
 {
  "app": {
-  "versionCode": 3,
-  "versionName": "1.2",
+  "versionCode": 4,
+  "versionName": "1.8",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/firelove/FireLove.apk",
-  "size": 12553001,
-  "sha256": "c8efbafe57950c501bf64156a0f3316ac2a9a8124dbd7517b6193fd2643eb1f3",
+  "size": 13114626,
+  "sha256": "3ae32de092256280b04210f9e148914180212ca6b9f3ecbd5e7485d7dce46c4c",
   "notes": "Nova caixa \"Sair do aplicativo\" com a logo do FireLove ao apertar Voltar."
  },
  "admin": {
-  "versionCode": 3,
-  "versionName": "1.2",
+  "versionCode": 4,
+  "versionName": "1.8",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/firelove/FireLoveAdmin.apk",
-  "size": 546490,
-  "sha256": "73427ba69e4f3d3e99541e183fd057fb3eff77ba71b3043d73884c473a559a8a",
+  "size": 640698,
+  "sha256": "be48f0c2acc9b2657208a71d3eba956afa53e138ad548945c6d082e3fa369034",
   "notes": "Nova caixa \"Sair do painel\" com a logo do FireLove ao apertar Voltar."
  },
  "web": {
