@@ -108,7 +108,7 @@
   var COM = { blob: null, url: null, name: '', type: '' };
   function cardComercial() {
     return '<div class="card" id="cCom" style="margin-top:12px"><b>🎬 Gerar comercial</b>' +
-      '<p class="mu sm" style="margin:6px 0 10px">Vídeo vertical (~1 min) do FireLove (segurança, privacidade, editor, lives) com os <b>planos e preços atuais</b> falados e na tela<span id="comPr"></span>, e os links is.gd/firelove e is.gd/fireloveapk. Não mostra QR, chave nem nome do Pix. Grava em tempo real: deixe esta tela aberta até terminar.</p>' +
+      '<p class="mu sm" style="margin:6px 0 10px">Vídeo vertical (~1 min) do FireLove (segurança, privacidade, editor, lives) com os <b>planos e preços atuais</b> falados e na tela<span id="comPr"></span>, e os links is.gd/fireloveapp e is.gd/fireloveapk. Não mostra QR, chave nem nome do Pix. Grava em tempo real: deixe esta tela aberta até terminar.</p>' +
       (NATIVE ? '<div class="banner i" style="margin-bottom:10px">📱 No app do ADM o Android não deixa salvar nem compartilhar vídeo. Para baixar ou mandar no WhatsApp, gere pelo navegador: toque em <b>🌐 Abrir no navegador</b> e entre com sua conta.</div>' : '') +
       '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="s p" id="btnCom">🎬 Gerar comercial</button>' + (NATIVE ? '<button class="s" id="btnComNav">🌐 Abrir no navegador</button>' : '') + '</div>' +
       '<div id="comRun" style="display:none;margin-top:10px"><div style="height:10px;border-radius:6px;background:var(--bd);overflow:hidden"><i id="comBar" style="display:block;height:100%;width:0;background:var(--c);transition:width .3s"></i></div><div class="mu sm" id="comSt" style="margin-top:6px"></div></div>' +
@@ -228,11 +228,11 @@
   /* ================= LINKS PARA DIVULGAR ================= */
   var LINKS = [
     ['and', '🤖 App para Android (baixar APK)', 'https://is.gd/fireloveapk'],
-    ['ios', '🍎 App para iPhone e PC (abrir no navegador)', 'https://is.gd/firelove'],
+    ['ios', '🍎 App para iPhone e PC (abrir no navegador)', 'https://is.gd/fireloveapp'],
     ['aand', '🛠️ Painel ADM Android (APK)', 'https://is.gd/fireloveadmapk'],
     ['aios', '🛠️ Painel ADM iPhone e PC', 'https://is.gd/fireloveadm']
   ];
-  var MSG_DIV = 'Conheça o FireLove 🔥😈 a rede social liberal para casais e solteiros +18.\n\n🤖 Android: https://is.gd/fireloveapk\n🍎 iPhone e PC: https://is.gd/firelove\n\nNo iPhone, abra no Safari e toque em Compartilhar → Adicionar à Tela de Início.';
+  var MSG_DIV = 'Conheça o FireLove 🔥😈 a rede social liberal para casais e solteiros +18.\n\n🤖 Android: https://is.gd/fireloveapk\n🍎 iPhone e PC: https://is.gd/fireloveapp\n\nNo iPhone, abra no Safari e toque em Compartilhar → Adicionar à Tela de Início.';
   function abrirUrl(u) { if (NATIVE && FLNative.abrir) FLNative.abrir(u); else window.open(u, '_blank'); }
   function cardLinks() {
     var h = '<div class="card" style="margin-top:12px"><b>📲 Links do app para enviar e baixar</b>';
@@ -1001,7 +1001,7 @@
         '<div class="card"><h3>🧰 Filtros automáticos</h3><p class="mu sm">Desligados = tudo publica normalmente. Ligue só se quiser voltar a bloquear automaticamente. Vale para o app (iPhone, Android e PC) e para o servidor.</p>' +
         '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="fnum"' + (c.filtro_numeros ? ' checked' : '') + '>Filtro de números (texto: chat, postagens, comentários, bio e lives)</label>' +
         '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="ffot"' + (c.filtro_fotos ? ' checked' : '') + '>Filtro de fotos (números/crianças: borra números e estima idade em fotos, vídeos e lives; dúvida vai para Revisão)</label></div>' +
-        '<div class="card"><h3>🔏 Marca d\'água</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="mdg"' + (c.marca_dagua !== false ? ' checked' : '') + '>Marca d\'água nas fotos</label><p class="mu sm">Ligada: as fotos postadas no feed e enviadas no chat saem com "@perfil" grande na diagonal e "FireLove · is.gd/firelove" no canto (gravado na própria foto, no aparelho, antes de enviar). Vídeos mostram o "@perfil" por cima no app (não fica gravado no arquivo). Vale para fotos novas.</p></div>' +
+        '<div class="card"><h3>🔏 Marca d\'água</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="mdg"' + (c.marca_dagua !== false ? ' checked' : '') + '>Marca d\'água nas fotos</label><p class="mu sm">Ligada: as fotos postadas no feed e enviadas no chat saem com "@perfil" grande na diagonal e "FireLove · is.gd/fireloveapp" no canto (gravado na própria foto, no aparelho, antes de enviar). Vídeos mostram o "@perfil" por cima no app (não fica gravado no arquivo). Vale para fotos novas.</p></div>' +
         '<div class="card"><h3>✅ Aprovação de novos perfis</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="aa"' + (c.auto_aprovar ? ' checked' : '') + '>Aprovar automaticamente quem cadastrar CPF válido (18+)</label><p class="mu sm">Desligado: o casal fica "pendente" até você aprovar em Casais. Não há selfie nem reconhecimento facial.</p></div>' +
         '<div class="card"><h3>🔴 Lives</h3><label>Máximo de espectadores por live</label><div class="row"><input id="lm" type="number" min="1" max="20" value="' + (c.live_max || 6) + '"><button class="s p" id="lms" style="flex:0 0 auto">Salvar</button></div><p class="mu sm">Sem servidor pago, cada espectador recebe o vídeo direto do celular de quem transmite. Acima de 5–8 a live fica travando em celular/4G.</p></div>' +
         '<div class="card"><h3>🔐 Sua conta</h3><p class="mu">' + U.esc(S.user.email) + ' · FireLove ' + U.esc(FL_CFG.versao) + '</p><button class="b b2" id="ts">Trocar senha</button><button class="b b3" id="sa">Sair</button></div></div>';

@@ -8,7 +8,7 @@
 var W0 = 1080, H0 = 1920;
 var RED = '#e22428', FIRE = '#ff7a18', PINK = '#ff2e78', GOLD = '#f5b301', YEL = '#ffc43c', INK = '#16060c', WHITE = '#ffffff', WARM = '#ffcdaa';
 var RAW = 'https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/firelove/comercial/';
-var DEF_LINKS = { web: 'is.gd/firelove', apk: 'is.gd/fireloveapk' };
+var DEF_LINKS = { web: 'is.gd/fireloveapp', apk: 'is.gd/fireloveapk' };
 var MAXP = 6;
 var DIAS_NOME = { 1: 'diario', 7: 'semanal', 15: 'quinzenal', 30: 'mensal', 31: 'mensal', 60: 'bimestral', 90: 'trimestral', 120: 'quadrimestral', 180: 'semestral', 365: 'anual', 366: 'anual', 730: 'bienal' };
 
