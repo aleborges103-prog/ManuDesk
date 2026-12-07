@@ -657,7 +657,7 @@ var FL = (function () {
   };
 
   /* 1.7 / 1.7.1: MARCA D'ÁGUA (como no d4swing): LOGO do FireLove + "@perfil" grandes na mesma diagonal (-40°), branco ~42%,
-     sombra leve, grupo centralizado; + logo pequena "FireLove · is.gd/firelove" no canto. Queimada na imagem no aparelho,
+     sombra leve, grupo centralizado; + logo pequena "FireLove · is.gd/fireloveapp" no canto. Queimada na imagem no aparelho,
      antes do envio (feed e chat, inclusive temporárias). Liga/desliga em ADM › Ajustes (fl_settings.marca_dagua, padrão ligado).
      A logo é uma silhueta branca do ícone do app (tools/logo_marca.py gera e embute aqui como data URL: no iPhone o canvas
      nunca fica "tainted" e o overlay do APK não precisa de arquivo novo). Se a logo não carregar, sai só o texto (como na 1.7). */
@@ -729,7 +729,7 @@ var FL = (function () {
           x.fillStyle = 'rgba(255,255,255,.42)'; x.fillText(nome, x0, 0);
           x.shadowColor = 'transparent'; x.lineWidth = Math.max(1, fs * 0.02); x.strokeStyle = 'rgba(0,0,0,.18)'; x.strokeText(nome, x0, 0);
           x.restore();
-          var fs2 = Math.max(12, Math.round(Math.min(W, H) * 0.032)), pad = Math.round(fs2 * 0.8), txt2 = 'FireLove · is.gd/firelove';
+          var fs2 = Math.max(12, Math.round(Math.min(W, H) * 0.032)), pad = Math.round(fs2 * 0.8), txt2 = 'FireLove · is.gd/fireloveapp';
           x.font = '700 ' + fs2 + 'px ' + fam; x.textAlign = 'right'; x.textBaseline = 'bottom';
           x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = Math.max(2, fs2 * 0.25);
           x.fillStyle = 'rgba(255,255,255,.78)'; x.fillText(txt2, W - pad, H - pad);
