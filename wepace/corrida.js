@@ -7,12 +7,21 @@ var Corrida = (function () {
   var CHAVE = function () { return 'wp-run-ativa-' + (WP.uid() || 'x'); };
   K.ativa = function () { return !!(K.st && (K.st.status === 'correndo' || K.st.status === 'pausado')); };
   K.recuperavel = function () { if (K.ativa()) return true; try { var s = JSON.parse(SafeLS.getItem(CHAVE()) || 'null'); return !!(s && (s.status === 'correndo' || s.status === 'pausado')); } catch (e) { return false; } };
-  function salvarLocal(forca) { if (!K.st) return; var t = Date.now(); if (!forca && t - K.ultSalvo < 4000) return; K.ultSalvo = t; K.st.salvoEm = t; try { SafeLS.setItem(CHAVE(), JSON.stringify(K.st)); } catch (e) {} }
+  function salvarLocal(forca) {
+    if (!K.st) return; var t = Date.now(); if (!forca && t - K.ultSalvo < 4000) return; K.ultSalvo = t; K.st.salvoEm = t;
+    try { SafeLS.setItem(CHAVE(), JSON.stringify(K.st)); if (K.nat && K.st.gpsSeq) Nativo.gps.confirmar(K.st.gpsSeq); } catch (e) {}   /* APK: só tira da fila nativa o que já está salvo aqui */
+  }
   function limparLocal() { SafeLS.removeItem(CHAVE()); }
   function recuperar() {
     if (K.st) return false;
     var s = null; try { s = JSON.parse(SafeLS.getItem(CHAVE()) || 'null'); } catch (e) {}
     if (!s || (s.status !== 'correndo' && s.status !== 'pausado')) return false;
+    var ns = window.Nativo && Nativo.gps.disponivel() ? Nativo.gps.status() : null;
+    if (ns && ns.run === s.id && (ns.estado === 'gravando' || ns.estado === 'pausado')) {   /* APK: o GPS continuou gravando com o app fechado */
+      K.st = s; K.nat = true; K.recuperada = ns.estado === 'gravando' && s.status === 'correndo' ? 'nativo' : true;
+      if (s.status === 'correndo' && ns.estado !== 'gravando') nativoSync();
+      setTimeout(puxarNativo, 0); return true;
+    }
     if (s.status === 'correndo' && !s.duelo) { s.movMs += Math.max(0, (s.salvoEm || s.retomadaEm) - s.retomadaEm); s.retomadaEm = null; s.status = 'pausado'; s.ult = null; }   /* o tempo com o app fechado não conta */
     K.st = s; K.recuperada = true; return true;
   }
@@ -20,24 +29,76 @@ var Corrida = (function () {
   function gpsLigar() {
     if (K.watch != null || !navigator.geolocation) return;
     K.watch = navigator.geolocation.watchPosition(function (pos) {
-      var c = pos.coords; K.gpsQual = c.accuracy; K.ultPos = [c.latitude, c.longitude];
-      var r = K.st ? Geo.ponto(K.st, { lat: c.latitude, lng: c.longitude, acc: c.accuracy, ts: pos.timestamp || Date.now() }, Date.now()) : 'ignorado';
+      var c = pos.coords; if (!K.nat) { K.gpsQual = c.accuracy; } K.ultPos = [c.latitude, c.longitude];
+      var r = K.nat ? 'nativo' : K.st ? Geo.ponto(K.st, { lat: c.latitude, lng: c.longitude, acc: c.accuracy, ts: pos.timestamp || Date.now() }, Date.now()) : 'ignorado';
       if (r === 'ok') { desenharTrajeto(); salvarLocal(); if (K.duelo) duelo.progresso(); if (K.st.alvo && K.st.dist >= K.st.alvo) finalizar(true); }
-      if (K.map && window.L) { if (!K.marcador) K.marcador = L.circleMarker([c.latitude, c.longitude], { radius: 8, color: '#fff', weight: 3, fillColor: '#b8f74a', fillOpacity: 1 }).addTo(K.map); else K.marcador.setLatLng([c.latitude, c.longitude]); if (K.seguir) K.map.setView([c.latitude, c.longitude], Math.max(K.map.getZoom(), 16), { animate: false }); }
+      marcador();
       atualizar();
     }, function (e) {
       K.gpsErro = e.code === 1 ? 'Permissão de localização negada. Libere a localização para o site nas configurações do navegador.' : 'Sem sinal de GPS…';
       atualizar();
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
   }
+  function marcador() {
+    var p = K.ultPos; if (!p || !K.map || !window.L) return;
+    if (!K.marcador) K.marcador = L.circleMarker(p, { radius: 8, color: '#fff', weight: 3, fillColor: '#b8f74a', fillOpacity: 1 }).addTo(K.map); else K.marcador.setLatLng(p);
+    if (K.seguir) K.map.setView(p, Math.max(K.map.getZoom(), 16), { animate: false });
+  }
+  /* ---------- APK Android: GPS do serviço em primeiro plano (continua com a tela apagada) ----------
+     Os pontos ficam numa fila no Android; aqui buscamos em lote (a cada 2 s, quando chega ponto com a tela aberta e quando o
+     app volta) e passamos pelo MESMO filtro/cálculo (Geo.ponto) com o horário real de cada ponto. */
+  function puxarNativo() {
+    if (!K.nat || !K.st || !window.Nativo) return 0;
+    var base = K.st.gpsSeq || 0, lst = Nativo.gps.pontos(base), n = 0, fim = false;
+    lst.forEach(function (p) {
+      if (!(p[0] > (K.st.gpsSeq || 0))) return;
+      K.st.gpsSeq = p[0];
+      if (fim) return;
+      K.gpsQual = p[3]; K.ultPos = [p[1], p[2]];
+      var r = Geo.ponto(K.st, { lat: p[1], lng: p[2], acc: p[3], ts: p[4] }, Date.now());
+      if (r === 'ok') { n++; if (K.st.alvo && K.st.dist >= K.st.alvo) fim = true; }
+    });
+    if (lst.length) {
+      salvarLocal(true);
+      if (n) { desenharTrajeto(); if (K.duelo) duelo.progresso(); }
+      marcador(); atualizar();
+      if (lst.length >= 4000 && !fim) setTimeout(puxarNativo, 0);
+    }
+    if (fim) finalizar(true);
+    return lst.length;
+  }
+  K.puxarNativo = puxarNativo;
+  function nativoSync() {
+    if (!window.Nativo || !Nativo.gps.disponivel()) return;
+    var st = K.st;
+    if (st && st.status === 'correndo') {
+      var r = Nativo.gps.iniciar(st.id);
+      if (r && r.ok) {
+        if (!r.mesma || !K.nat || st.gpsSeq == null) { if (!r.mesma) st.gpsSeq = r.base || 0; else if (st.gpsSeq == null) st.gpsSeq = r.base || 0; }
+        K.nat = true; telaAcesa(false); salvarLocal(true);
+      } else {
+        K.nat = false; K.gpsErro = r && r.erro === 'gps-desligado' ? 'GPS do celular desligado.' : r && r.erro === 'permissao' ? 'Sem permissão de localização precisa.' : null;
+        if (r && r.erro === 'permissao') Nativo.prepararGps().then(function (ok) { if (ok && K.st && K.st.status === 'correndo') nativoSync(); });
+      }
+    } else if (st && st.status === 'pausado') { if (K.nat) { puxarNativo(); Nativo.gps.pausar(); } }
+    else { if (K.nat || (Nativo.gps.status() || {}).estado !== 'parado') Nativo.gps.parar(); K.nat = false; }
+  }
+  K.nativoSync = nativoSync;
+  if (window.Nativo && Nativo.gps.disponivel()) {
+    Nativo.on('gps', puxarNativo);
+    Nativo.on('volta', function () { if (K.nat) puxarNativo(); });
+    setInterval(function () { if (K.nat) puxarNativo(); }, 2000);
+  }
   function gpsDesligar() { if (K.watch != null) navigator.geolocation.clearWatch(K.watch); K.watch = null; }
   function telaAcesa(on) {
+    if (on && K.nat) return;
     if (on) {
       if (!('wakeLock' in navigator)) { K.semWake = true; return; }
       navigator.wakeLock.request('screen').then(function (w) { K.wake = w; }, function () { K.semWake = true; });
     } else if (K.wake) { try { K.wake.release(); } catch (e) {} K.wake = null; }
   }
   document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && K.nat) puxarNativo();
     if (document.visibilityState === 'visible' && K.ativa() && K.st.status === 'correndo') { telaAcesa(true); gpsLigar(); }
     if (document.visibilityState === 'hidden' && K.ativa()) salvarLocal(true);
   });
@@ -87,14 +148,15 @@ var Corrida = (function () {
     else if (st.status === 'correndo') b.innerHTML = '<button class="fin" id="bfin">Finalizar</button>' + (K.duelo ? '' : '<button class="pau" id="bpau" aria-label="Pausar">❚❚</button>');
     else b.innerHTML = '<button class="fin" id="bfin">Finalizar</button><button class="pau" id="bret" aria-label="Retomar" style="color:var(--lar)">▶</button>';
     if (U.$('#bini')) U.$('#bini').onclick = iniciar;
-    if (U.$('#bpau')) U.$('#bpau').onclick = function () { Geo.pausar(K.st, Date.now()); salvarLocal(true); telaAcesa(false); botoes(); atualizar(); toast('Pausado'); };
-    if (U.$('#bret')) U.$('#bret').onclick = function () { Geo.retomar(K.st, Date.now()); salvarLocal(true); telaAcesa(true); gpsLigar(); botoes(); atualizar(); };
+    if (U.$('#bpau')) U.$('#bpau').onclick = function () { puxarNativo(); Geo.pausar(K.st, Date.now()); nativoSync(); salvarLocal(true); telaAcesa(false); botoes(); atualizar(); toast('Pausado'); };
+    if (U.$('#bret')) U.$('#bret').onclick = function () { Geo.retomar(K.st, Date.now()); nativoSync(); salvarLocal(true); telaAcesa(true); gpsLigar(); botoes(); atualizar(); };
     if (U.$('#bfin')) U.$('#bfin').onclick = function () {
       dlg(K.duelo ? 'Finalizar agora? No desafio, o tempo só vale se você completar a distância.' : 'Finalizar e salvar a corrida?', 'Finalizar', false).then(function (ok) { if (ok) finalizar(); });
     };
   }
   window.abaCorrer = function () {
     if (!K.st) recuperar();
+    if (!K.st && window.Nativo && Nativo.gps.disponivel()) { var ns0 = Nativo.gps.status(); if (ns0 && ns0.estado !== 'parado') Nativo.gps.parar(); }   /* serviço sobrando sem corrida */
     var mn = casca('Correr', '<div class="runbox" id="rbox"><div class="rb-top"><div><div class="rb-dist" id="rdist">0,00<small>km</small></div></div><div class="rb-pace" id="rpace">--:--<small>/km atual</small></div></div>' +
       '<div class="rb-tempo" id="rtempo">0:00</div><div class="rb-mini"><span>Pace médio <b id="rmed">--:--</b></span><span>Km <b id="rkm">0</b></span><span class="gps" id="rgps"><i></i>GPS</span></div><div id="rduelo"></div></div>' +
       '<div class="mapa" id="rmapa"></div><div id="rextra" style="margin-top:12px"></div><div class="rb-bt" id="rbt"></div>');
@@ -105,21 +167,36 @@ var Corrida = (function () {
     botoes(); gpsLigar(); atualizar();
     clearInterval(K.timer); K.timer = setInterval(function () { if (!U.$('#rbox')) return; atualizar(); }, 1000);
     var ex = U.$('#rextra');
-    if (K.recuperada && K.ativa()) { ex.innerHTML = '<div class="card" style="border-color:var(--lar)"><b>🔄 Corrida recuperada</b><p class="mu sm" style="margin:4px 0 0">O app fechou durante a corrida. Os ' + Geo.fmtKm(K.st.dist) + ' km gravados estão salvos. Toque ▶ para retomar ou em Finalizar para salvar.</p></div>'; K.recuperada = false; }
+    if (K.recuperada === 'nativo' && K.ativa()) { ex.innerHTML = '<div class="card" style="border-color:var(--neon)"><b>✅ A corrida continuou gravando</b><p class="mu sm" style="margin:4px 0 0">O GPS do app Android seguiu gravando em segundo plano. Os pontos foram somados.</p></div>'; K.recuperada = false; }
+    else if (K.recuperada && K.ativa()) { ex.innerHTML = '<div class="card" style="border-color:var(--lar)"><b>🔄 Corrida recuperada</b><p class="mu sm" style="margin:4px 0 0">O app fechou durante a corrida. Os ' + Geo.fmtKm(K.st.dist) + ' km gravados estão salvos. Toque ▶ para retomar ou em Finalizar para salvar.</p></div>'; K.recuperada = false; }
     else if (!K.ativa()) {
       ex.innerHTML = '<div class="atalhos"><button id="ah"><b>📈</b>Histórico e recordes</button><button id="ae"><b>📍</b>Encontros</button><button id="aev"><b>🗓️</b>Corridas do mês</button><button id="ad"><b>⚡</b>Desafiar amigo</button></div>' +
-        '<p class="mu sm" style="margin-top:14px">⚠️ No celular, pelo navegador, o GPS para quando a tela apaga ou o app vai para segundo plano. Deixe o We Pace aberto na tela (ele tenta manter a tela acesa). ' + (K.semWake ? 'Este navegador não permite manter a tela acesa: desative o bloqueio automático durante a corrida.' : '') + '</p>';
+        avisoGps();
       U.$('#ah').onclick = function () { irPara(telaHistorico); }; U.$('#ae').onclick = function () { if (window.telaEncontros) irPara(telaEncontros); };
-      U.$('#aev').onclick = function () { if (window.telaEventos) irPara(telaEventos); }; U.$('#ad').onclick = function () { S.pilha = []; abrirAba('desafios'); };
+      U.$('#aev').onclick = function () { if (window.telaEventos) irPara(telaEventos); };
+      if (U.$('#rapk')) U.$('#rapk').onclick = function () { window.baixarApk ? baixarApk() : window.open(Nativo.APK_URL, '_blank'); }; U.$('#ad').onclick = function () { S.pilha = []; abrirAba('desafios'); };
     }
     U.$('#rmapa').addEventListener('dblclick', function () { K.seguir = true; });
   };
+  /* aviso embaixo da aba Correr: APK grava com a tela apagada; navegador não */
+  function avisoGps() {
+    if (window.Nativo && Nativo.gps.disponivel()) return '<p class="mu sm" style="margin-top:14px" id="rgpsinfo">✅ App Android: o GPS continua gravando com a tela apagada ou com outro app aberto (aparece a notificação "We Pace gravando corrida"). Alguns celulares (Xiaomi, Samsung, Motorola…) fecham apps em segundo plano: se a corrida falhar, libere o We Pace na economia de bateria.</p>';
+    var ios = window.Nativo && Nativo.ios;
+    return '<p class="mu sm" style="margin-top:14px" id="rgpsinfo">⚠️ No celular, pelo navegador, o GPS para quando a tela apaga ou o app vai para segundo plano. Deixe o We Pace aberto na tela (ele tenta manter a tela acesa). ' + (K.semWake ? 'Este navegador não permite manter a tela acesa: desative o bloqueio automático durante a corrida.' : '') + '</p>' +
+      (ios ? '<p class="mu xs">No iPhone o We Pace funciona só pelo navegador: mantenha a tela acesa durante a corrida.</p>' : '<button class="b neo" id="rapk" style="margin-top:8px">📲 Baixar app Android (grava com a tela apagada)</button>');
+  }
+  K.avisoGps = avisoGps;
   function iniciar() {
     if (!WP.exigir('gravar', 'Gravar corridas')) return;
+    if (window.Nativo && Nativo.gps.disponivel()) { if (K.preparando) return; K.preparando = true; Nativo.prepararGps().then(function (ok) { K.preparando = false; if (ok) contagem(); }, function () { K.preparando = false; }); return; }
     if (!navigator.geolocation) return aviso('Este navegador não tem GPS/localização.');
+    contagem();
+  }
+  function contagem() {
+    if (K.ativa()) return;
     K.st = Geo.novo(); var n = 3, c = document.createElement('div'); c.className = 'contagem'; c.textContent = n; document.body.appendChild(c);
     telaAcesa(true); gpsLigar();
-    var iv = setInterval(function () { n--; if (n > 0) { c.textContent = n; return; } clearInterval(iv); c.remove(); Geo.iniciar(K.st, Date.now()); salvarLocal(true); botoes(); atualizar(); S.tab === 'correr' && U.$$('.tabs .correr').forEach(function (b) { b.classList.add('rodando'); }); try { navigator.vibrate && navigator.vibrate(200); } catch (e) {} }, 1000);
+    var iv = setInterval(function () { n--; if (n > 0) { c.textContent = n; return; } clearInterval(iv); c.remove(); Geo.iniciar(K.st, Date.now()); nativoSync(); salvarLocal(true); botoes(); atualizar(); S.tab === 'correr' && U.$$('.tabs .correr').forEach(function (b) { b.classList.add('rodando'); }); try { navigator.vibrate && navigator.vibrate(200); } catch (e) {} }, 1000);
   }
   /* ---------- fim: salva sozinho (aparelho + fila), recorde, resumo ---------- */
   function melhores() { try { return JSON.parse(SafeLS.getItem('wp-best-' + WP.uid()) || '{}'); } catch (e) { return {}; } }
@@ -129,7 +206,9 @@ var Corrida = (function () {
   };
   function finalizar(auto) {
     var st = K.st; if (!st) return;
+    if (K.nat && !K.finalizando) { K.finalizando = true; try { puxarNativo(); } finally { K.finalizando = false; } if (K.st !== st) return; }
     var rec = Geo.finalizar(st, Date.now());
+    if (window.Nativo && Nativo.gps.disponivel()) { Nativo.gps.parar(); } K.nat = false;
     gpsDesligar(); telaAcesa(false); clearInterval(K.timer);
     var duel = K.duelo; K.duelo = null;
     if (rec.dist_m < 10 && !duel) { K.st = null; limparLocal(); aviso('Corrida muito curta (menos de 10 m): não foi salva.'); abaCorrer(); return; }
@@ -345,7 +424,7 @@ var Corrida = (function () {
       var s = Math.ceil((d.inicioLocal - Date.now()) / 1000);
       if (s > 0) { c.textContent = s; setTimeout(tick, 200); return; }
       c.textContent = 'JÁ!'; setTimeout(function () { c.remove(); }, 700);
-      Geo.iniciar(K.st, Date.now()); salvarLocal(true); botoes(); atualizar(); try { navigator.vibrate && navigator.vibrate(300); } catch (e) {}
+      Geo.iniciar(K.st, Date.now()); nativoSync(); salvarLocal(true); botoes(); atualizar(); try { navigator.vibrate && navigator.vibrate(300); } catch (e) {}
     })();
     if (espera < 0) toast('A largada já foi dada: seu tempo conta desde ela.');
   };

@@ -144,6 +144,9 @@ var Arte = (function () {
     return A.baixar(blob, nome, texto);
   };
   A.baixar = function (blob, nome, texto) {
+    if (window.Nativo && Nativo.tem) {   /* APK: a WebView não baixa blob: -> salva direto na galeria (Imagens › We Pace) */
+      return Nativo.salvarImagem(blob, nome).then(function (ok) { if (ok) toast('Imagem salva na galeria (Imagens › We Pace).'); else aviso('Não consegui salvar a imagem na galeria. Permita o acesso às fotos e tente de novo.'); return ok ? 'salvo' : 'erro'; });
+    }
     var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 30000);
     var link = WP_CFG.curto;
     var m = modal('<p class="dlg-msg">A imagem foi baixada. Abra o Instagram, Facebook ou WhatsApp e escolha a imagem na galeria/arquivos.</p>' +

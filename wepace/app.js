@@ -55,12 +55,28 @@ window.addEventListener('popstate', function () {
   window.wpPerguntarSair();
 });
 window.wpPerguntarSair = function () {
-  dlgMarca({ titulo: 'Sair do aplicativo', msg: 'Deseja realmente sair do We Pace?', ok: 'Sair', cancelar: 'Cancelar' }).then(function (s) {
+  var apkGravando = window.Nativo && Nativo.tem && window.Corrida && Corrida.ativa();
+  dlgMarca({ titulo: 'Sair do aplicativo', msg: 'Deseja realmente sair do We Pace?' + (apkGravando ? ' A corrida continua gravando em segundo plano.' : ''), ok: 'Sair', cancelar: 'Cancelar' }).then(function (s) {
     if (!s) return;
+    if (window.Nativo && Nativo.tem && Nativo.sair()) return;   /* APK: fecha o app (o serviço de GPS segue se houver corrida) */
     if (window.Corrida && Corrida.ativa()) toast('Sua corrida em andamento fica salva no aparelho.');
     try { history.go(-(history.length - 1)); } catch (e) {} setTimeout(function () { try { window.close(); } catch (e) {} }, 300);
   });
   return true;
+};
+/* APK Android: botão Voltar do celular (Main.onBackPressed). true = tratado aqui (inclusive a caixa "Sair"). */
+window.wpVoltarNativo = function () {
+  if (MODAIS.length) { MODAIS[MODAIS.length - 1].fechar(); return true; }
+  if (WP.me && voltarApp()) return true;
+  window.wpPerguntarSair(); return true;
+};
+/* APK: tocar na notificação "We Pace gravando corrida" abre a aba Correr */
+window.wpAbrirAba = function (aba) { if (!WP.me || !/^(feed|grupos|correr|desafios|perfil)$/.test(aba)) return; if (window.Chat) Chat.parar(); S.pilha = []; abrirAba(aba); };
+/* link do APK (navegador no Android / PC) */
+window.baixarApk = function () {
+  dlgMarca({ titulo: 'App Android', msg: 'O app Android do We Pace grava o GPS mesmo com a tela apagada. Toque em Baixar, abra o arquivo WePace.apk e toque em Instalar (se o Android pedir, permita instalar apps desta fonte). A conta é a mesma.', ok: 'Baixar', cancelar: 'Agora não' }).then(function (s) {
+    if (s) location.href = WP_CFG.apk;
+  });
 };
 function abrirAba(t) {
   if (window.Chat) Chat.parar(); S.tab = t;
@@ -547,12 +563,15 @@ function editarPerfil() {
 function menuMais() {
   var cob = WP.set && WP.set.cobranca_ativa;
   var m = modal((cob ? '<button class="b bo" id="mv">★ Planos VIP</button>' : '') + '<button class="b b2" id="mbl">🚫 Bloqueados</button><button class="b b2" id="mrg">📜 Regras e privacidade</button>' +
+    (window.Nativo && Nativo.tem ? '<button class="b b2" id="mupd">🔄 Procurar atualização (app ' + U.esc(Nativo.versao()) + ')</button>' : window.Nativo && Nativo.ios ? '' : '<button class="b neo" id="mapk">📲 Baixar app Android</button>') +
     '<button class="b b2" id="msh">📲 Convidar amigos</button><button class="b b2" id="msai">🚪 Sair da conta</button><button class="b b3" id="mex">Excluir minha conta</button>', { titulo: 'Mais' });
   if (cob) U.$('#mv', m.el).onclick = function () { m.fechar(); telaVip(); };
   U.$('#mbl', m.el).onclick = function () { m.fechar(); irPara(telaBloqueados); };
   U.$('#mrg', m.el).onclick = function () { m.fechar(); modal('<div class="lgpd">' + REGRAS + '</div><div class="lgpd">' + LGPD + '</div><button class="b" data-fechar>OK</button>', { titulo: 'Regras e privacidade' }); };
   U.$('#msh', m.el).onclick = function () { m.fechar(); var t = 'Bora correr junto no We Pace? ' + WP_CFG.curto; if (navigator.share) navigator.share({ title: 'We Pace', text: t }).catch(function () {}); else copiar(t, 'Convite copiado!'); };
   U.$('#msai', m.el).onclick = function () { m.fechar(); sair(); };
+  if (U.$('#mupd', m.el)) U.$('#mupd', m.el).onclick = function () { m.fechar(); Nativo.procurarAtualizacao(); toast('Procurando atualização…'); };
+  if (U.$('#mapk', m.el)) U.$('#mapk', m.el).onclick = function () { m.fechar(); baixarApk(); };
   U.$('#mex', m.el).onclick = function () { m.fechar(); excluirConta(); };
 }
 function sair() {
