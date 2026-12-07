@@ -126,11 +126,12 @@ var FLAudio = (function () {
   };
 
   /* ---------- envio: sobe o arquivo e grava a mensagem ---------- */
-  A.enviar = function (sb, de, para, blob, ms, tipo) {
+  A.enviar = function (sb, de, para, blob, ms, tipo, resp) {   /* 1.7.8: resp = id da mensagem citada (opcional) */
     var tp = A.base(tipo), p = de + '/' + para + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '.' + A.ext(tp);
     return sb.storage.from(A.BUCKET).upload(p, blob, { contentType: tp, upsert: false, cacheControl: '3600' }).then(function (r) {
       if (r.error) throw r.error;
-      return sb.from('fl_messages').insert({ from_id: de, to_id: para, audio: p, audio_ms: Math.round(ms) }).then(function (x) {
+      var ins = { from_id: de, to_id: para, audio: p, audio_ms: Math.round(ms) }; if (resp) ins.reply_to = resp;
+      return sb.from('fl_messages').insert(ins).then(function (x) {
         if (x.error) { sb.storage.from(A.BUCKET).remove([p]).then(function () {}, function () {}); throw x.error; }
         return p;
       });
