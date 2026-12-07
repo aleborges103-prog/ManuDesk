@@ -1,0 +1,10 @@
+{
+ "app": {
+  "versionCode": 1,
+  "versionName": "1.0",
+  "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/wepace/WePace.apk",
+  "size": 303910,
+  "sha256": "f8ccc6b18338bef3b8712ab91c89884297a292541bd20aff5ed209b28159cdeb",
+  "notes": "Primeira versão do app Android: grava o GPS da corrida com a tela apagada."
+ }
+}
