@@ -1213,7 +1213,7 @@
       });
     }).catch(function (e) { mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
   }
-  function pararChat() { if (S.poll) clearInterval(S.poll); S.poll = null; S.chatCom = null; ultimoChat = '';   /* 1.7: sem isso, reabrir a MESMA conversa deixava o chat vazio */ if (S.grav) { S.grav.cancelar(); S.grav = null; } if (window.FLAudio) FLAudio.pararTudo(); var b = U.$('.envio'); if (b) b.remove(); }
+  function pararChat() { if (S.poll) clearInterval(S.poll); S.poll = null; S.chatCom = null; ultimoChat = '';   /* 1.7: sem isso, reabrir a MESMA conversa deixava o chat vazio */ if (S.grav) { S.grav.cancelar(); S.grav = null; } if (window.FLAudio) FLAudio.pararTudo(); S.resp = null; document.body.classList.remove('com-resp'); var b = U.$('.envio'); if (b) b.remove(); }
   function abrirChat(id) {
     pararChat();
     if (!FL.isPremium(S.me)) return travado('chamar');
@@ -1221,7 +1221,7 @@
     sb.from('fl_profiles').select('id,apelido,fotos,premium_until,status').eq('id', id).maybeSingle().then(function (r) {
       var c = r.data;
       if (!c) { mn.innerHTML = '<div class="vazio">Este perfil não está disponível.</div>'; return; }
-      S.chatCom = id;
+      S.chatCom = id; S.citadas = {}; S.resp = null;
       U.$('header h1').textContent = c.apelido;
       var hb = document.createElement('button'); hb.textContent = '⋯'; U.$('header').appendChild(hb);
       hb.onclick = function () {
@@ -1238,7 +1238,8 @@
       /* 1.5: áudio estilo WhatsApp — segure o 🎤 (toque rápido = grava sem segurar) */
       if (window.FLAudio) S.grav = FLAudio.ligar({ barra: bar, botao: U.$('#cm'), enviar: function (blob, ms, tipo) {
         toast('Enviando áudio…');
-        FLAudio.enviar(sb, S.me.id, id, blob, ms, tipo).then(function () { carregarChat(); }).catch(function (e) { aviso(FL.erro(e)); });
+        var rp = S.resp;
+        FLAudio.enviar(sb, S.me.id, id, blob, ms, tipo, rp).then(function () { if (S.resp === rp) cancelarResposta(); carregarChat(); }).catch(function (e) { erroResposta(e); });
       } });
       else U.$('#cm').remove();
       U.$('#ce').onclick = function () {
@@ -1272,13 +1273,16 @@
   }
   function enviar(txt, foto, idade, orig, vid) {
     if (!txt && !foto) return;
-    var id = S.chatCom, pend = FL.filtros.fotos && !!foto && (!idade || idade.status !== 'ok' || !!(vid && vid.motivoRev));
-    sb.from('fl_messages').insert({ from_id: S.me.id, to_id: id, texto: txt || null, foto: foto || null, midia_tipo: foto ? (vid ? 'video' : 'foto') : null, verif: vid ? 2 : null, revisao_motivo: vid && vid.motivoRev || null, revisao: pend ? 'pendente' : 'ok', idade_est: idade && idade.idade != null ? idade.idade : null, revisao_orig: orig || null }).then(function (r) {
+    var id = S.chatCom, pend = FL.filtros.fotos && !!foto && (!idade || idade.status !== 'ok' || !!(vid && vid.motivoRev)), rp = S.resp;
+    var ins = { from_id: S.me.id, to_id: id, texto: txt || null, foto: foto || null, midia_tipo: foto ? (vid ? 'video' : 'foto') : null, verif: vid ? 2 : null, revisao_motivo: vid && vid.motivoRev || null, revisao: pend ? 'pendente' : 'ok', idade_est: idade && idade.idade != null ? idade.idade : null, revisao_orig: orig || null };
+    if (rp) ins.reply_to = rp;   /* 1.7.8: resposta a uma mensagem */
+    sb.from('fl_messages').insert(ins).then(function (r) {
       if (r.error) { if (foto) FL.apagarArquivos([foto]); if (/FL_NUMERO_PROIBIDO/.test(r.error.message || '') && txt) sb.rpc('fl_log_hit', { p_onde: 'chat-servidor', p_trecho: txt.slice(0, 300) }).then(function () {}); throw r.error; }
       if (pend) avisoRevisao(vid ? 'o vídeo' : 'a foto', vid && vid.motivoRev);
-      if (U.$('#ct')) U.$('#ct').value = '';
+      if (U.$('#ct') && txt) U.$('#ct').value = '';
+      if (rp && S.resp === rp) cancelarResposta();
       carregarChat();
-    }).catch(function (e) { aviso(FL.erro(e)); });
+    }).catch(function (e) { erroResposta(e); });
   }
   /* 1.7: prévia antes de enviar no chat, com "⏱ Temporária (some depois de ver)". Igual no iPhone, Android e PC
      (antes não existia foto temporária no FireLove — não era só o iPhone). */
@@ -1304,9 +1308,11 @@
       if (temp) {
         var blob = md.tipo === 'video' ? md.v.blob : b;
         return FL.enviar('tmp', S.me.id, blob, md.tipo === 'video' ? md.v.ext : 'jpg', md.tipo === 'video' ? md.v.ctype : 'image/jpeg').then(function (p) {
-          return sb.rpc('fl_enviar_temp', { p_to: id, p_path: p, p_tipo: md.tipo }).then(function (r) {
+          var rp = S.resp, arg = { p_to: id, p_path: p, p_tipo: md.tipo }; if (rp) arg.p_reply = rp;
+          return sb.rpc('fl_enviar_temp', arg).then(function (r) {
             carregando(false);
             if (r.error) { FL.apagarArquivos([p]); throw r.error; }
+            if (rp && S.resp === rp) cancelarResposta();
             toast('⏱ Enviada como temporária'); carregarChat();
           });
         });
@@ -1316,7 +1322,7 @@
       return (ri.status !== 'ok' ? subirOriginal(ri, b) : Promise.resolve(null)).then(function (orig) {
         return FL.enviarFoto('chat', S.me.id, b).then(function (p) { carregando(false); enviar('', p, ri, orig); });
       });
-    }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+    }).catch(function (e) { carregando(false); erroResposta(e); });
   }
   /* 1.7: abrir mídia temporária (uma vez). O servidor marca "aberta" e só libera o arquivo por 3 min; ao fechar, apaga. */
   function abrirTemp(mid) {
@@ -1349,7 +1355,7 @@
   function menuMsg(mid) {
     var msg = (S.chatMsgs || []).filter(function (x) { return x.id === mid; })[0]; if (!msg) return;
     var minha = msg.from_id === S.me.id;
-    var m = modal((minha && !msg.apagada_em ? '<button class="b b3" id="mt">🗑️ Apagar para todos</button>' : '') + '<button class="b b2" id="mm">🙈 Apagar para mim</button>' +
+    var m = modal((!msg.apagada_em ? '<button class="b b2" id="mr">↩️ Responder</button>' : '') + (minha && !msg.apagada_em ? '<button class="b b3" id="mt">🗑️ Apagar para todos</button>' : '') + '<button class="b b2" id="mm">🙈 Apagar para mim</button>' +
       (msg.texto && !msg.apagada_em ? '<button class="b b2" id="mc">📋 Copiar texto</button>' : '') + '<button class="b b2" data-fechar>Cancelar</button>', { titulo: 'Mensagem' });
     var apagar = function (todos) {
       sb.rpc('fl_apagar_msg', { p_id: mid, p_todos: todos }).then(function (r) {
@@ -1359,41 +1365,106 @@
     };
     if (U.$('#mt', m.el)) U.$('#mt', m.el).onclick = function () { m.fechar(); dlg('Apagar para todos? A mensagem some para os dois (fica "Mensagem apagada") e a foto, vídeo ou áudio é apagado do servidor.', 'Apagar para todos', true).then(function (ok) { if (ok) apagar(true); }); };
     U.$('#mm', m.el).onclick = function () { m.fechar(); apagar(false); };
+    if (U.$('#mr', m.el)) U.$('#mr', m.el).onclick = function () { m.fechar(); iniciarResposta(mid); };
     if (U.$('#mc', m.el)) U.$('#mc', m.el).onclick = function () { m.fechar(); copiar(msg.texto, 'Texto copiado.'); };
   }
   function ligarMenuMsgs(ch) {
     if (!ch || ch.dataset.menu) return; ch.dataset.menu = '1';
-    var t = null, x0 = 0, y0 = 0, disparou = false;
+    var t = null, x0 = 0, y0 = 0, disparou = false, arr = null, dx = 0, horiz = null;
     var parar = function () { if (t) clearTimeout(t); t = null; };
     ch.addEventListener('touchstart', function (e) {
       var b = e.target.closest('.bal[data-mid]'); if (!b || e.target.closest('.aud, video, .bal-m, .tmp-abrir')) return;
       var p = e.touches[0]; x0 = p.clientX; y0 = p.clientY; disparou = false; parar();
+      arr = b.classList.contains('apagada') ? null : b; dx = 0; horiz = null;
       t = setTimeout(function () { t = null; disparou = true; if (navigator.vibrate) try { navigator.vibrate(15); } catch (er) {} menuMsg(b.dataset.mid); }, 550);
     }, { passive: true });
-    ch.addEventListener('touchmove', function (e) { var p = e.touches[0]; if (Math.abs(p.clientX - x0) > 10 || Math.abs(p.clientY - y0) > 10) parar(); }, { passive: true });
-    ch.addEventListener('touchend', function (e) { parar(); if (disparou) { e.preventDefault(); disparou = false; } });
-    ch.addEventListener('touchcancel', parar);
+    ch.addEventListener('touchmove', function (e) {
+      var p = e.touches[0], mx = p.clientX - x0, my = p.clientY - y0;
+      if (Math.abs(mx) > 10 || Math.abs(my) > 10) parar();
+      /* 1.7.8: arrastar a bolha para a direita = Responder (como no WhatsApp) */
+      if (!arr || disparou) return;
+      if (horiz === null && (Math.abs(mx) > 12 || Math.abs(my) > 12)) horiz = Math.abs(mx) > Math.abs(my) * 1.5 && mx > 0;
+      if (!horiz) return;
+      dx = Math.max(0, Math.min(mx, 90)); arr.style.transform = 'translateX(' + dx + 'px)'; arr.classList.toggle('arr-ok', dx > 60);
+    }, { passive: true });
+    var soltar = function () { if (!arr) return; var b = arr, ok = horiz && dx > 60; arr = null; b.style.transform = ''; b.classList.remove('arr-ok'); if (ok) { if (navigator.vibrate) try { navigator.vibrate(10); } catch (er) {} iniciarResposta(b.dataset.mid); } };
+    ch.addEventListener('touchend', function (e) { parar(); soltar(); if (disparou) { e.preventDefault(); disparou = false; } });
+    ch.addEventListener('touchcancel', function () { parar(); soltar(); });
     ch.addEventListener('contextmenu', function (e) { var b = e.target.closest('.bal[data-mid]'); if (!b) return; e.preventDefault(); if (!disparou) menuMsg(b.dataset.mid); });
     ch.addEventListener('click', function (e) {
       var bm = e.target.closest('.bal-m'); if (bm) { e.stopPropagation(); return menuMsg(bm.dataset.mm); }
+      var br = e.target.closest('.bal-r'); if (br) { e.stopPropagation(); return iniciarResposta(br.dataset.mr); }
+      var ci = e.target.closest('.cit'); if (ci) { e.stopPropagation(); e.preventDefault(); return irParaCitada(ci.dataset.cit); }
       var tb = e.target.closest('.tmp-abrir'); if (tb) { e.stopPropagation(); return abrirTemp(tb.dataset.tmp); }
     }, true);
   }
+  /* ================= 1.7.8: RESPONDER UMA MENSAGEM =================
+     Segurar a bolha (celular) / botão direito ou ↩ ao passar o mouse (PC) / arrastar a bolha para a direita -> "Responder".
+     Faixa acima do campo com o trecho (✕ cancela). A resposta grava reply_to; o bloco citado mostra autor + trecho
+     (lido da original pelo RLS — nada é copiado). Apagada, temporária (view-once), em revisão para quem recebe ou sumida
+     do banco = "Mensagem indisponível". Tocar no bloco rola até a original e destaca. */
+  function msgPorId(mid) {
+    var l = S.chatMsgs || [];
+    for (var i = 0; i < l.length; i++) if (l[i].id === mid) return l[i];
+    return S.citadas && S.citadas[mid] || null;
+  }
+  function autorMsg(o) { return o.from_id === S.me.id ? 'Você' : (U.$('header h1') ? U.$('header h1').textContent : ''); }
+  /* resumo da mensagem citada; null = indisponível (nunca mostra nada de temporária) */
+  function resumoMsg(o, faixa) {
+    if (!o || o.apagada_em) return null;
+    if (o.temporaria) return faixa ? '⏱ ' + (o.midia_tipo === 'video' ? 'Vídeo temporário' : 'Foto temporária') : null;
+    if (o.to_id === S.me.id && o.revisao !== 'ok') return null;
+    var t = o.texto ? String(o.texto).replace(/\s+/g, ' ').trim() : '';
+    if (t.length > 110) t = t.slice(0, 110) + '…';
+    var ic = o.audio ? '🎤 Áudio' : o.foto ? (o.midia_tipo === 'video' ? '🎬 Vídeo' : '📷 Foto') : '';
+    return ic && t ? ic + ' · ' + t : ic || t || null;
+  }
+  function citacaoHtml(m) {
+    if (!m.reply_to && !m.eh_resposta) return '';
+    var o = m.reply_to ? msgPorId(m.reply_to) : null, r = resumoMsg(o);
+    if (r === null) return '<div class="cit ind" data-cit="' + U.esc(m.reply_to || '') + '"><i>🚫 Mensagem indisponível</i></div>';
+    return '<div class="cit' + (o.from_id === S.me.id ? ' de-mim' : '') + '" data-cit="' + U.esc(o.id) + '"><b>' + U.esc(autorMsg(o)) + '</b><span>' + U.esc(r) + '</span></div>';
+  }
+  function iniciarResposta(mid) {
+    var o = msgPorId(mid), bar = U.$('.envio');
+    if (!o || o.apagada_em || !bar) return;
+    S.resp = mid; document.body.classList.add('com-resp');
+    var f = U.$('.resp-faixa', bar);
+    if (!f) { f = document.createElement('div'); f.className = 'resp-faixa'; bar.insertBefore(f, bar.firstChild); }
+    var r = resumoMsg(o, true);
+    f.innerHTML = '<div class="rf-t"><b>↩ Respondendo a ' + U.esc(autorMsg(o)) + '</b><span>' + U.esc(r === null ? 'Mensagem indisponível' : r) + '</span></div><button class="rf-x" aria-label="Cancelar resposta">✕</button>';
+    U.$('.rf-x', f).onclick = function (e) { e.preventDefault(); cancelarResposta(); };
+    var ta = U.$('#ct'); if (ta) try { ta.focus(); } catch (e) {}
+  }
+  function cancelarResposta() { S.resp = null; document.body.classList.remove('com-resp'); var f = U.$('.envio .resp-faixa'); if (f) f.remove(); }
+  function erroResposta(e) {
+    if (/FL_RESPOSTA/.test((e && e.message) || '')) { cancelarResposta(); return aviso('A mensagem que você estava respondendo não está mais disponível. Envie de novo sem citar.'); }
+    aviso(FL.erro(e));
+  }
+  function irParaCitada(mid) {
+    var b = mid && U.$('#ch .bal[data-mid="' + mid + '"]');
+    if (!b) return toast(mid && msgPorId(mid) && resumoMsg(msgPorId(mid)) !== null ? 'A mensagem original é antiga e não está carregada.' : 'Mensagem indisponível.');
+    try { b.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { b.scrollIntoView(); }
+    b.classList.remove('pisca'); void b.offsetWidth; b.classList.add('pisca');
+    setTimeout(function () { b.classList.remove('pisca'); }, 1600);
+  }
   function balMsg(m) {
     var eu = m.from_id === S.me.id, menu = '<button class="bal-m" data-mm="' + m.id + '" aria-label="Opções da mensagem">⌄</button>';
+    if (!m.apagada_em) menu += '<button class="bal-r" data-mr="' + m.id + '" aria-label="Responder" title="Responder">↩</button>';   /* 1.7.8: PC, ao passar o mouse */
+    var cit = citacaoHtml(m);
     if (m.apagada_em) return '<div class="bal apagada' + (eu ? ' eu' : '') + '" data-mid="' + m.id + '">' + menu + '<i>🚫 ' + (eu ? 'Você apagou esta mensagem' : 'Mensagem apagada') + '</i><small>' + U.dataHora(m.created_at) + '</small></div>';
     if (m.temporaria) {
       var oq = m.midia_tipo === 'video' ? 'Vídeo temporário' : 'Foto temporária', venceu = Date.now() - new Date(m.created_at).getTime() > 14 * 86400000;
       var corpo = eu ? '<div class="tmp-b">⏱ ' + oq + '<br><span class="sm">' + (m.vista_em ? '✓ Aberta ' + U.dataHora(m.vista_em) : venceu ? 'Expirou sem ser aberta' : 'Ainda não aberta') + '</span></div>'
         : (!m.vista_em && !venceu ? '<button class="tmp-abrir" data-tmp="' + m.id + '">⏱ Toque para ver<br><b>' + oq + '</b><br><span class="sm">Só dá para ver uma vez</span></button>'
           : '<div class="tmp-b">⏱ ' + oq + '<br><span class="sm">' + (m.vista_em ? 'Aberta' : 'Expirou') + '</span></div>');
-      return '<div class="bal' + (eu ? ' eu' : '') + '" data-mid="' + m.id + '">' + menu + corpo + '<small>' + U.dataHora(m.created_at) + '</small></div>';
+      return '<div class="bal' + (eu ? ' eu' : '') + '" data-mid="' + m.id + '">' + menu + cit + corpo + '<small>' + U.dataHora(m.created_at) + '</small></div>';
     }
     var ehVid = m.midia_tipo === 'video', outro = U.$('header h1') ? U.$('header h1').textContent : '';
     var fot = !m.foto ? '' : m.revisao === 'rejeitada' ? '<span class="rev-tag e">🚫 ' + (ehVid ? 'Vídeo recusado' : 'Foto recusada') + ' pela administração</span>'
       : (ehVid ? videoMarcado('<video data-video="' + U.esc(m.foto) + '" controls playsinline preload="metadata" style="max-width:100%;border-radius:10px"></video>', eu ? S.me.apelido : outro, m.from_id) : fotoEsp('<img data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '" data-esp="' + U.esc(m.from_id) + '">', m.from_id)) + (m.revisao === 'pendente' ? '<span class="rev-tag">⏳ Aguardando revisão — o outro casal só vê depois de aprovado</span>' : '');
     var aud = m.audio && window.FLAudio ? FLAudio.bolha(m.audio, m.audio_ms) : '';
-    return '<div class="bal' + (eu ? ' eu' : '') + (aud ? ' com-aud' : '') + '" data-mid="' + m.id + '">' + menu + fot + aud + (m.texto ? U.esc(m.texto) : '') + '<small>' + U.dataHora(m.created_at) + '</small></div>';
+    return '<div class="bal' + (eu ? ' eu' : '') + (aud ? ' com-aud' : '') + '" data-mid="' + m.id + '">' + menu + cit + fot + aud + (m.texto ? U.esc(m.texto) : '') + '<small>' + U.dataHora(m.created_at) + '</small></div>';
   }
   var ultimoChat = '';
   function carregarChat() {
@@ -1401,6 +1472,16 @@
     sb.from('fl_messages').select('*').or('and(from_id.eq.' + S.me.id + ',to_id.eq.' + id + '),and(from_id.eq.' + id + ',to_id.eq.' + S.me.id + ')').order('created_at', { ascending: true }).limit(300).then(function (r) {
       if (r.error || !U.$('#ch') || S.chatCom !== id) return;
       S.chatMsgs = r.data || [];
+      /* 1.7.8: citadas fora da lista carregada (antigas, ou escondidas para mim) — busca uma vez pelo RLS; sem acesso = indisponível */
+      var tem = {}; S.chatMsgs.forEach(function (m) { tem[m.id] = 1; });
+      var falta = S.chatMsgs.filter(function (m) { return m.reply_to && !tem[m.reply_to] && !(m.reply_to in S.citadas); }).map(function (m) { return m.reply_to; });
+      if (falta.length) {
+        return sb.from('fl_messages').select('id,from_id,to_id,texto,foto,midia_tipo,audio,temporaria,apagada_em,revisao').in('id', falta).then(function (rc) {
+          falta.forEach(function (f) { S.citadas[f] = null; });
+          (rc.data || []).forEach(function (o) { S.citadas[o.id] = o; });
+          ultimoChat = ''; carregarChat();
+        });
+      }
       var l = r.data || [], chave = id + ':' + l.length + ':' + (l.length ? l[l.length - 1].id : '') + ':' + l.map(function (m) { return (m.revisao === 'ok' ? '' : m.revisao[0]) + (m.apagada_em ? 'x' : '') + (m.vista_em ? 'v' : ''); }).join('');
       if (chave !== ultimoChat && !(window.FLAudio && FLAudio.ocupado())) {   /* não redesenha no meio de um áudio tocando */
         ultimoChat = chave;
