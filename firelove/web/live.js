@@ -12,7 +12,7 @@ var Live = (function () {
      A transmissão WebRTC não é alterada (nada de canvas/recodificar no aparelho de quem transmite). */
   function tela(titulo, extra, marca) {
     var o = document.createElement('div'); o.className = 'live-tela';
-    o.innerHTML = '<video playsinline autoplay muted></video>' + (marca && window.FL && FL.marcaVideoHtml ? '<div class="wm-v live-wm' + (marca.leve ? ' leve' : '') + '" aria-hidden="true">' + FL.marcaVideoHtml(marca.apelido) + '</div>' : '') + '<div class="live-topo"><span class="live-badge">● AO VIVO</span><span class="live-n">👁 0</span><b class="live-tit"></b><button class="live-x" aria-label="Fechar">✕</button></div>' +
+    o.innerHTML = '<video playsinline autoplay muted></video>' + (marca && !marca.semAutor && window.FL && FL.marcaVideoHtml ? '<div class="wm-v live-wm' + (marca.leve ? ' leve' : '') + '" aria-hidden="true">' + FL.marcaVideoHtml(marca.apelido) + '</div>' : '') + (marca && marca.esp && window.FL && FL.espHtml ? FL.espHtml(marca.esp) + FL.espAvisoHtml(marca.esp) : '') + '<div class="live-topo"><span class="live-badge">● AO VIVO</span><span class="live-n">👁 0</span><b class="live-tit"></b><button class="live-x" aria-label="Fechar">✕</button></div>' +
       '<div class="live-msgs"></div><div class="live-info"></div>' +
       '<div class="live-baixo"><input class="live-in" maxlength="200" placeholder="Comentar…"><button class="live-env">➤</button><button class="live-cor">❤️</button>' + (extra || '') + '</div>';
     U.$('.live-tit', o).textContent = titulo || '';
@@ -162,7 +162,7 @@ var Live = (function () {
   L.assistir = function (sb, me, live, autor, op) {
     if (!L.suportado()) return aviso('Este aparelho/navegador não suporta lives.');
     var pc = null, ch = null, recebeu = false, tent = 0, timer = null, saiu = false;
-    var m = tela((autor ? autor.apelido : 'Live') + (live.titulo ? ' · ' + live.titulo : ''), '<button class="live-som">🔇 Ativar som</button>', op && op.marca ? { apelido: autor ? autor.apelido : 'FireLove' } : null);
+    var m = tela((autor ? autor.apelido : 'Live') + (live.titulo ? ' · ' + live.titulo : ''), '<button class="live-som">🔇 Ativar som</button>', op && (op.marca || op.esp) ? { apelido: autor ? autor.apelido : 'FireLove', esp: op.esp || null, semAutor: !op.marca } : null);   /* 1.7.5: esp = marca de quem assiste */
     var vid = U.$('video', m.el), info = U.$('.live-info', m.el);
     info.textContent = 'Conectando à live…';
     U.$('.live-som', m.el).onclick = function () { vid.muted = !vid.muted; vid.play().catch(function () {}); this.textContent = vid.muted ? '🔇 Ativar som' : '🔊 Som ligado'; };
