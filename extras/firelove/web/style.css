@@ -327,3 +327,27 @@ code{font-size:12px;background:#f6eeeb;padding:1px 4px;border-radius:4px;word-br
 .ctipo{display:block;font-size:12px;color:var(--c2);font-weight:600}
 .tipos .chip{font-size:13.5px}
 .ftipo .chip{font-size:13px;padding:6px 10px}
+/* 1.7: seta voltar maior (iPhone), mensagens apagadas/temporárias, menu da bolha, prévia do chat, marca em vídeo, post temporário */
+header button.hv{min-width:44px;min-height:40px;font-size:24px;line-height:1;padding:4px 12px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;position:relative;z-index:2}
+.chat .bal{position:relative;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;padding-right:26px}
+.bal .bal-m{position:absolute;top:2px;right:2px;width:24px;height:24px;border:0;border-radius:12px;background:rgba(0,0,0,.06);color:inherit;font-size:14px;line-height:1;padding:0;opacity:.75;touch-action:manipulation}
+.bal.eu .bal-m{background:rgba(255,255,255,.18)}
+.bal.apagada{background:#f4eeee;color:#7a6b6b;border-style:dashed}
+.bal.apagada.eu{background:#f4e3e3;color:#7a4b4b;border-color:#e0b5b5}
+.tmp-b{font-weight:600}
+.tmp-abrir{border:2px dashed var(--c);background:#fff4f1;color:var(--c2);border-radius:14px;padding:12px 16px;font-size:15px;line-height:1.35;touch-action:manipulation}
+.tmp-visor .tmp-aviso{position:absolute;top:max(22px,env(safe-area-inset-top));left:14px;color:#fff;background:rgba(0,0,0,.45);border-radius:14px;padding:6px 10px;font-size:13px;z-index:2}
+.tmp-visor video{max-width:100%;max-height:100%}
+.tmp-sw{display:flex;gap:8px;align-items:flex-start;color:var(--tx);margin:12px 0 6px;font-size:15px}
+.tmp-sw input{width:22px;height:22px;flex:0 0 auto;margin-top:2px}
+.prev-ch{display:flex;justify-content:center;background:#1a0b08;border-radius:12px;overflow:hidden}
+.prev-ch img,.prev-ch video{max-width:100%;max-height:46vh;display:block}
+.wm-v{position:relative;display:block}
+.wm-v .wm-txt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-40deg);color:rgba(255,255,255,.42);font-weight:800;font-size:clamp(18px,9vw,64px);white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.45);pointer-events:none}
+.wm-v .wm-site{position:absolute;right:8px;bottom:44px;color:rgba(255,255,255,.78);font-weight:700;font-size:12px;text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none}
+.tmp-tag{display:inline-block;background:#fff1d6;color:#7a4a00;border:1px solid #f0c674;border-radius:10px;padding:3px 9px;font-size:13px;font-weight:700;margin:6px 0}
+.fv .tmp-tag{background:rgba(255,241,214,.15);color:#ffd27a;border-color:rgba(240,198,116,.5)}
+.gf{position:relative}
+.gf .gf-tmp{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:700;border-radius:8px;padding:1px 5px}
+header{z-index:20}
+header button{cursor:pointer;-webkit-tap-highlight-color:rgba(255,255,255,.2)}

@@ -201,6 +201,7 @@
     listar();
   }
   function listar() {
+    var tk = S.lstTk = (S.lstTk || 0) + 1;   /* 1.7: só a busca/filtro mais recente desenha (a lista "Todos" lenta sobrescrevia o filtro) */
     var q = sb.from('fl_profiles').select('*').order('created_at', { ascending: false }).limit(300);
     if (S.filtroCasais === 'premium') q = q.gt('premium_until', new Date().toISOString());
     else if (S.filtroCasais !== 'todos') q = q.eq('status', S.filtroCasais);
@@ -224,7 +225,7 @@
       return Promise.all([perfis(l.map(function (c) { return c.id; })), l.length ? sb.from('fl_cpf').select('user_id,cpf,nascimento').in('user_id', l.map(function (c) { return c.id; })) : { data: [] }]).then(function (rs2) {
         var cp = {}; ((rs2[1] || {}).data || []).forEach(function (x) { cp[x.user_id] = x; });
         l.forEach(function (c) { c.email = S.emails[c.id]; c.cpf = cp[c.id] || null; });
-        var el = U.$('#lst'); if (!el) return;
+        var el = U.$('#lst'); if (!el || tk !== S.lstTk) return;
         el.innerHTML = l.length ? '<div class="lista2">' + l.map(cardCasal).join('') + '</div>' : '<div class="vazio">Nenhum perfil.</div>';
         FL.preencher(el);
         U.$$('[data-ac]', el).forEach(function (bt) { bt.onclick = function () { acao(bt.dataset.ac, l.filter(function (c) { return c.id === bt.dataset.id; })[0]); }; });
@@ -578,9 +579,15 @@
       var l = r.data || [], box = U.$('.mdl-b', m.el);
       box.innerHTML = '<p class="mu sm">Entre <b>' + nm(mp, a) + '</b> (quem denunciou, à direita) e <b>' + nm(mp, b) + '</b>. ' + l.length + ' mensagem(ns).</p><div class="chat" style="padding-bottom:10px">' + (l.length ? l.map(function (x) {
         var fot = !x.foto ? '' : x.midia_tipo === 'video' ? '<video data-video="' + U.esc(x.foto) + '" controls playsinline preload="metadata" style="max-width:100%;border-radius:10px"></video>' : '<img data-foto="' + U.esc(x.foto) + '" data-ver="' + U.esc(x.foto) + '">';
-        return '<div class="bal' + (x.from_id === a ? ' eu' : '') + (x.audio ? ' com-aud' : '') + '">' + fot + (x.audio ? FLAudio.bolha(x.audio, x.audio_ms) : '') + (x.texto ? U.esc(x.texto) : '') + '<small>' + U.dataHora(x.created_at) + '</small></div>';
+        if (x.apagada_em) return '<div class="bal apagada' + (x.from_id === a ? ' eu' : '') + '"><i>🚫 Mensagem apagada ' + (x.apagada_por && x.apagada_por !== x.from_id ? 'pela administração' : 'por quem enviou') + ' em ' + U.dataHora(x.apagada_em) + '</i><small>' + U.dataHora(x.created_at) + '</small></div>';
+        if (x.temporaria) fot = '<button class="s" data-admtmp="' + x.id + '">⏱ ' + (x.midia_tipo === 'video' ? 'Vídeo' : 'Foto') + ' temporária · ' + (x.vista_em ? 'aberta ' + U.dataHora(x.vista_em) : 'não aberta') + ' — ver</button>';
+        var oc = x.oculta_de && x.oculta_de.length ? '<span class="mu sm"> · 🙈 escondida por ' + x.oculta_de.length + '</span>' : '';
+        return '<div class="bal' + (x.from_id === a ? ' eu' : '') + (x.audio ? ' com-aud' : '') + '">' + oc + fot + (x.audio ? FLAudio.bolha(x.audio, x.audio_ms) : '') + (x.texto ? U.esc(x.texto) : '') + '<small>' + U.dataHora(x.created_at) + '</small></div>';
       }).join('') : '<div class="vazio">Sem mensagens (podem ter sido apagadas com a conta).</div>') + '</div>';
       FL.preencher(box); FLAudio.preencher(sb, box);
+      U.$$('[data-admtmp]', box).forEach(function (b) { b.onclick = function () {   /* ADM vê a temporária enquanto o arquivo existir (sem marcar como aberta) */
+        sb.rpc('fl_abrir_temp', { p_id: b.dataset.admtmp }).then(function (r) { if (r.error) return aviso(/FL_TEMP_VISTA/.test(r.error.message || '') ? 'Já foi aberta e o arquivo foi apagado.' : FL.erro(r.error)); if (r.data.tipo === 'video') { var mv = modal('<video data-video="' + U.esc(r.data.path) + '" controls playsinline style="width:100%"></video>', { titulo: 'Vídeo temporário' }); FL.preencher(mv.el); } else FL.verFoto(r.data.path); });
+      }; });
     }).catch(function (e) { U.$('.mdl-b', m.el).innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
   }
 
@@ -927,6 +934,7 @@
         '<div class="card"><h3>🧰 Filtros automáticos</h3><p class="mu sm">Desligados = tudo publica normalmente. Ligue só se quiser voltar a bloquear automaticamente. Vale para o app (iPhone, Android e PC) e para o servidor.</p>' +
         '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="fnum"' + (c.filtro_numeros ? ' checked' : '') + '>Filtro de números (texto: chat, postagens, comentários, bio e lives)</label>' +
         '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="ffot"' + (c.filtro_fotos ? ' checked' : '') + '>Filtro de fotos (números/crianças: borra números e estima idade em fotos, vídeos e lives; dúvida vai para Revisão)</label></div>' +
+        '<div class="card"><h3>🔏 Marca d\'água</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="mdg"' + (c.marca_dagua !== false ? ' checked' : '') + '>Marca d\'água nas fotos</label><p class="mu sm">Ligada: as fotos postadas no feed e enviadas no chat saem com "@perfil" grande na diagonal e "FireLove · is.gd/firelove" no canto (gravado na própria foto, no aparelho, antes de enviar). Vídeos mostram o "@perfil" por cima no app (não fica gravado no arquivo). Vale para fotos novas.</p></div>' +
         '<div class="card"><h3>✅ Aprovação de novos perfis</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="aa"' + (c.auto_aprovar ? ' checked' : '') + '>Aprovar automaticamente quem cadastrar CPF válido (18+)</label><p class="mu sm">Desligado: o casal fica "pendente" até você aprovar em Casais. Não há selfie nem reconhecimento facial.</p></div>' +
         '<div class="card"><h3>🔴 Lives</h3><label>Máximo de espectadores por live</label><div class="row"><input id="lm" type="number" min="1" max="20" value="' + (c.live_max || 6) + '"><button class="s p" id="lms" style="flex:0 0 auto">Salvar</button></div><p class="mu sm">Sem servidor pago, cada espectador recebe o vídeo direto do celular de quem transmite. Acima de 5–8 a live fica travando em celular/4G.</p></div>' +
         '<div class="card"><h3>🔐 Sua conta</h3><p class="mu">' + U.esc(S.user.email) + ' · FireLove ' + U.esc(FL_CFG.versao) + '</p><button class="b b2" id="ts">Trocar senha</button><button class="b b3" id="sa">Sair</button></div></div>';
@@ -952,6 +960,7 @@
       ligarCardAvisos();
       U.$('#aa').onchange = function () { sb.from('fl_settings').update({ auto_aprovar: U.$('#aa').checked }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Salvo.'); }); };
       var salvarFiltro = function (campo, el) { var d = {}; d[campo] = el.checked; sb.from('fl_settings').update(d).eq('id', 1).then(function (x) { if (x.error) { el.checked = !el.checked; return aviso(FL.erro(x.error)); } FL.filtros[campo === 'filtro_numeros' ? 'numeros' : 'fotos'] = el.checked; toast(el.checked ? 'Filtro ligado.' : 'Filtro desligado.'); }); };
+      U.$('#mdg').onchange = function () { var el = U.$('#mdg'); sb.from('fl_settings').update({ marca_dagua: el.checked }).eq('id', 1).then(function (x) { if (x.error) { el.checked = !el.checked; return aviso(FL.erro(x.error)); } toast(el.checked ? 'Marca d\'água ligada.' : 'Marca d\'água desligada.'); }); };
       U.$('#fnum').onchange = function () { salvarFiltro('filtro_numeros', U.$('#fnum')); };
       U.$('#ffot').onchange = function () { salvarFiltro('filtro_fotos', U.$('#ffot')); };
       U.$('#lms').onclick = function () { var v = parseInt(U.$('#lm').value, 10); if (!(v >= 1 && v <= 20)) return aviso('Use de 1 a 20.'); sb.from('fl_settings').update({ live_max: v }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Salvo.'); }); };

@@ -117,7 +117,7 @@ var FL = (function () {
   };
   /* Apaga tudo das pastas perfil|posts|chat/<dono> (pela API de Storage) */
   D.apagarPastas = function (dono) {
-    return Promise.all(['perfil', 'posts', 'chat'].map(function (pa) {
+    return Promise.all(['perfil', 'posts', 'chat', 'tmp'].map(function (pa) {
       return D.sb.storage.from(FL_CFG.bucket).list(pa + '/' + dono, { limit: 1000 }).then(function (r) {
         return D.apagarArquivos((r.data || []).map(function (f) { return pa + '/' + dono + '/' + f.name; }));
       }).catch(function () {});
@@ -564,6 +564,48 @@ var FL = (function () {
       im.onerror = function () { URL.revokeObjectURL(u); res(null); };
       im.src = u;
     });
+  };
+
+  /* 1.7: MARCA D'ÁGUA (como no d4swing): "@perfil" grande na diagonal (-40°), branco ~40%, sombra leve, no centro;
+     + "FireLove · is.gd/firelove" pequeno no canto. Queimada na imagem no aparelho, antes do envio (feed e chat).
+     Liga/desliga em ADM › Ajustes (fl_settings.marca_dagua, padrão ligado). */
+  D.marcaOn = function (cfg) { return !cfg || cfg.marca_dagua !== false; };
+  D.marcaDagua = function (blob, apelido) {
+    return new Promise(function (res) {
+      if (!blob) return res(blob);
+      var u = URL.createObjectURL(blob), im = new Image();
+      im.onload = function () {
+        try {
+          var W = im.naturalWidth, H = im.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H;
+          var x = c.getContext('2d'); x.drawImage(im, 0, 0);
+          var nome = '@' + String(apelido || 'FireLove').trim().replace(/\s+/g, '_');
+          var ang = -40 * Math.PI / 180, ca = Math.cos(-ang), sa = Math.sin(-ang);
+          var L = Math.min(0.86 * W / ca, 0.86 * H / sa, Math.hypot(W, H) * 0.8);   /* comprimento do texto na diagonal */
+          var fam = '"Helvetica Neue", Arial, "Segoe UI", sans-serif', fs = 100;
+          x.font = '800 ' + fs + 'px ' + fam; var tw = x.measureText(nome).width || 1;
+          fs = Math.max(14, Math.min(fs * L / tw, H * 0.2, W * 0.2));
+          x.save(); x.translate(W / 2, H / 2); x.rotate(ang);
+          x.font = '800 ' + Math.round(fs) + 'px ' + fam; x.textAlign = 'center'; x.textBaseline = 'middle';
+          x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = Math.max(2, fs * 0.08); x.shadowOffsetX = x.shadowOffsetY = Math.max(1, fs * 0.03);
+          x.fillStyle = 'rgba(255,255,255,.42)'; x.fillText(nome, 0, 0);
+          x.shadowColor = 'transparent'; x.lineWidth = Math.max(1, fs * 0.02); x.strokeStyle = 'rgba(0,0,0,.18)'; x.strokeText(nome, 0, 0);
+          x.restore();
+          var fs2 = Math.max(12, Math.round(Math.min(W, H) * 0.032)), pad = Math.round(fs2 * 0.8);
+          x.font = '700 ' + fs2 + 'px ' + fam; x.textAlign = 'right'; x.textBaseline = 'bottom';
+          x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = Math.max(2, fs2 * 0.25);
+          x.fillStyle = 'rgba(255,255,255,.78)'; x.fillText('FireLove · is.gd/firelove', W - pad, H - pad);
+          URL.revokeObjectURL(u);
+          c.toBlob(function (b) { if (b && blob.flIdade) b.flIdade = blob.flIdade; res(b || blob); }, 'image/jpeg', 0.9);
+        } catch (e) { URL.revokeObjectURL(u); res(blob); }
+      };
+      im.onerror = function () { URL.revokeObjectURL(u); res(blob); };
+      im.src = u;
+    });
+  };
+  /* tempo restante de um post temporário: "23 h", "45 min", "6 d" */
+  D.resta = function (ate) {
+    var s = (new Date(ate).getTime() - Date.now()) / 1000; if (s <= 0) return 'expirando';
+    if (s < 3600) return Math.max(1, Math.ceil(s / 60)) + ' min'; if (s < 86400) return Math.ceil(s / 3600) + ' h'; return Math.ceil(s / 86400) + ' d';
   };
   D.MOTIVO_MENOR = 'Menor de idade (criança ou adolescente na foto ou no perfil)';
   D.MOTIVOS = ['Perfil falso', 'Foto imprópria ou nudez pública', 'Número de telefone / contato escondido', 'Assédio ou ofensa', D.MOTIVO_MENOR, 'Golpe / pede dinheiro', 'Print ou vazamento de conversa', 'Spam', 'Outro'];
