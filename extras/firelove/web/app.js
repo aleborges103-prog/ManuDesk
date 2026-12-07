@@ -618,10 +618,10 @@
       });
     }).catch(function (e) { el.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
   }
-  /* 1.7: vídeo não recebe marca queimada (recodificar no aparelho é pesado); mostra "@perfil" por cima no visualizador */
+  /* 1.7: vídeo não recebe marca queimada (recodificar no aparelho é pesado); mostra logo + "@perfil" por cima no visualizador */
   function videoMarcado(html, apelido) {
     if (!FL.marcaOn(S.cfg)) return html;
-    return '<div class="wm-v">' + html + '<span class="wm-txt">@' + U.esc(String(apelido || '').trim().replace(/\s+/g, '_')) + '</span><span class="wm-site">FireLove</span></div>';
+    return '<div class="wm-v">' + html + FL.marcaVideoHtml(apelido) + '</div>';   /* 1.7.1: com a logo */
   }
   function postCard(p, euCurti) {
     var a = p.autor, nc = (p.fl_comments[0] || {}).count || 0, nl = (p.fl_post_likes[0] || {}).count || 0;
@@ -694,13 +694,17 @@
     var m = modal('<textarea id="nt" maxlength="2000" placeholder="O que vocês querem contar?"></textarea><div id="nf" style="margin-top:8px"></div>' +
       '<div class="row" style="margin-top:8px"><button class="s" id="n1">📷 Câmera</button><button class="s" id="n2">🖼️ Foto</button><button class="s" id="n3">🎬 Vídeo' + (prem ? '' : ' 🔒') + '</button></div>' +
       '<label>Quem pode ver</label><div class="seg"><button class="on" data-vis="todos">🌎 Todos</button><button data-vis="seguidos">👥 Só quem eu sigo</button></div>' +
-      '<label class="tmp-sw"><input type="checkbox" id="ntmp"><span><b>⏱ Temporária</b> — some sozinha do feed, do perfil e de Fotos para todos</span></label>' +
-      '<div class="seg" id="nth" hidden><button data-th="1">1 h</button><button data-th="6">6 h</button><button class="on" data-th="24">24 h</button><button data-th="168">7 dias</button></div>' +
+      /* 1.7.1: sem caixinha; uma fileira de chips, nenhum marcado = postagem fixa. Tocar marca; tocar de novo desmarca. */
+      '<div class="tmp-row" id="nth"><span class="tmp-lbl">⏱ Some em:</span><button type="button" class="chip" data-th="1">1 h</button><button type="button" class="chip" data-th="6">6 h</button><button type="button" class="chip" data-th="24">24 h</button><button type="button" class="chip" data-th="168">7 dias</button></div>' +
+      '<p class="mu sm tmp-dica" id="nthd">Sem marcar, a foto fica fixa.</p>' +
       (FL.marcaOn(S.cfg) ? '<p class="mu sm">🔏 As fotos saem com a marca d\'água <b>@' + U.esc(String(S.me.apelido || '').trim().replace(/\s+/g, '_')) + '</b> · FireLove (contra vazamento).</p>' : '') +
       '<p class="mu sm">Sem nudez e <b>sem crianças ou menores de idade</b> na imagem. Ao escolher a foto, dá para pintar, pôr figurinhas e cobrir rostos antes de publicar.</p><button class="b" id="np">Publicar</button>', { titulo: 'Nova postagem' });
-    var vis = 'todos', th = 24;
-    U.$('#ntmp', m.el).onchange = function () { U.$('#nth', m.el).hidden = !this.checked; };
-    U.$$('[data-th]', m.el).forEach(function (b) { b.onclick = function () { th = +b.dataset.th; U.$$('[data-th]', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
+    var vis = 'todos', th = null;   /* null = fixa (sem expira_em no servidor) */
+    U.$$('[data-th]', m.el).forEach(function (b) { b.onclick = function () {
+      th = th === +b.dataset.th ? null : +b.dataset.th;
+      U.$$('[data-th]', m.el).forEach(function (x) { x.classList.toggle('on', th !== null && +x.dataset.th === th); x.setAttribute('aria-pressed', String(th !== null && +x.dataset.th === th)); });
+      U.$('#nthd', m.el).textContent = th === null ? 'Sem marcar, a foto fica fixa.' : 'Some sozinha do feed, do perfil e de Fotos em ' + (th === 168 ? '7 dias' : th + ' h') + '. Toque de novo para deixar fixa.';
+    }; });
     U.$$('[data-vis]', m.el).forEach(function (b) { b.onclick = function () { vis = b.dataset.vis; U.$$('[data-vis]', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
     var mostra = function () {
       var nf = U.$('#nf', m.el);
@@ -725,7 +729,7 @@
       if (t && !FL.textoOk(t, 'post')) return;
       var ri = midia ? (midia.idade || midia.blob.flIdade || { status: FL.filtros.fotos ? 'revisao' : 'ok', idade: null }) : null, pend = FL.filtros.fotos && !!ri && (ri.status !== 'ok' || !!midia.motivoRev);
       carregando(true, midia && midia.tipo === 'video' ? 'Enviando o vídeo...' : 'Publicando...');
-      var orig = null, temp = U.$('#ntmp', m.el).checked ? th : null;
+      var orig = null, temp = th || null;
       (pend && midia.tipo === 'foto' ? subirOriginal(ri, midia.blob) : Promise.resolve(null)).then(function (o) {
         orig = o;
         /* 1.7: marca d'água "@perfil" queimada na foto antes do envio (a miniatura sai da foto já marcada) */
@@ -1138,7 +1142,7 @@
         var v = document.createElement('div'); v.className = 'visor tmp-visor';
         var wm = FL.marcaOn(S.cfg) && info.tipo === 'video';
         v.innerHTML = '<button class="visor-x" aria-label="Fechar">✕</button><div class="tmp-aviso">⏱ Temporária — ao fechar, some</div><div class="visor-c">' +
-          (info.tipo === 'video' ? '<div class="wm-v">' + '<video src="' + u.data.signedUrl + '" autoplay playsinline controls controlslist="nodownload"></video>' + (wm ? '<span class="wm-txt">' + U.esc(U.$('header h1') ? '@' + U.$('header h1').textContent.trim().replace(/\s+/g, '_') : '') + '</span><span class="wm-site">FireLove</span>' : '') + '</div>'
+          (info.tipo === 'video' ? '<div class="wm-v">' + '<video src="' + u.data.signedUrl + '" autoplay playsinline controls controlslist="nodownload"></video>' + (wm ? FL.marcaVideoHtml(U.$('header h1') ? U.$('header h1').textContent : '') : '') + '</div>'
             : '<img src="' + u.data.signedUrl + '" alt="">') + '</div>';
         document.body.appendChild(v);
         var fechado = false;

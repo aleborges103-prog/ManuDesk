@@ -343,11 +343,21 @@ header button.hv{min-width:44px;min-height:40px;font-size:24px;line-height:1;pad
 .prev-ch{display:flex;justify-content:center;background:#1a0b08;border-radius:12px;overflow:hidden}
 .prev-ch img,.prev-ch video{max-width:100%;max-height:46vh;display:block}
 .wm-v{position:relative;display:block}
-.wm-v .wm-txt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-40deg);color:rgba(255,255,255,.42);font-weight:800;font-size:clamp(18px,9vw,64px);white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.45);pointer-events:none}
-.wm-v .wm-site{position:absolute;right:8px;bottom:44px;color:rgba(255,255,255,.78);font-weight:700;font-size:12px;text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none}
+.wm-v .wm-txt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-40deg);display:flex;align-items:center;gap:.28em;line-height:1;color:rgba(255,255,255,.42);font-weight:800;font-size:clamp(18px,9vw,64px);white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.45);pointer-events:none}
+.wm-v .wm-site{position:absolute;right:8px;bottom:44px;display:flex;align-items:center;gap:4px;color:rgba(255,255,255,.78);font-weight:700;font-size:12px;text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none}
 .tmp-tag{display:inline-block;background:#fff1d6;color:#7a4a00;border:1px solid #f0c674;border-radius:10px;padding:3px 9px;font-size:13px;font-weight:700;margin:6px 0}
 .fv .tmp-tag{background:rgba(255,241,214,.15);color:#ffd27a;border-color:rgba(240,198,116,.5)}
 .gf{position:relative}
 .gf .gf-tmp{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:700;border-radius:8px;padding:1px 5px}
 header{z-index:20}
 header button{cursor:pointer;-webkit-tap-highlight-color:rgba(255,255,255,.2)}
+
+/* 1.7.1: chips de post temporário (nenhum marcado = fixa) */
+.tmp-row{display:flex;flex-wrap:nowrap;gap:5px;align-items:center;margin:12px 0 2px}
+.tmp-row .tmp-lbl{font-weight:700;color:var(--tx);font-size:14px;margin-right:1px;white-space:nowrap}
+.tmp-row .chip{padding:6px 9px;font-size:13.5px;white-space:nowrap;flex:0 0 auto}
+@media (max-width:360px){.tmp-row{gap:3px}.tmp-row .chip{padding:5px 5px;font-size:12px}.tmp-row .tmp-lbl{font-size:12.5px}}
+.tmp-dica{margin:4px 0 8px}
+.wm-v .wm-txt .wm-logo{height:.92em;width:auto;opacity:.42;filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}
+.wm-v .wm-site .wm-logo{height:1.15em;width:auto;opacity:.78;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.wm-v .wm-txt>span{display:block}
