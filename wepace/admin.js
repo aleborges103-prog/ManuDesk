@@ -1,0 +1,265 @@
+/* We Pace — painel ADM (mesmo login do ADM do FireLove). Monitorar usuários, corridas, posts, lives, grupos, denúncias;
+   banir/remover; eventos (Corridas do mês), anúncios, planos/recursos, pedidos VIP, ajustes (Cobrança ativa, Pix, WhatsApp…). */
+var sb = WP.sb, A = { aba: 'inicio' };
+var ABAS_ADM = [['inicio', '📊 Início'], ['usuarios', '👤 Usuários'], ['denuncias', '⚠️ Denúncias'], ['posts', '📰 Posts'], ['corridas', '🏃 Corridas'], ['lives', '🔴 Lives'], ['grupos', '👥 Grupos'],
+  ['encontros', '📍 Encontros'], ['eventos', '🗓️ Corridas do mês'], ['anuncios', '📣 Anúncios'], ['planos', '★ Planos'], ['pedidos', '💳 Pedidos'], ['ajustes', '⚙️ Ajustes']];
+function app(h) { var a = document.getElementById('app'); a.innerHTML = h; window.scrollTo(0, 0); }
+function login() {
+  app('<div class="login"><img class="logo" src="logo-512.jpg" style="width:150px;height:150px"><h2>Painel ADM</h2><p class="sub">We Pace</p><div class="card"><label>E-mail</label><input id="em" type="email" autocapitalize="none"><label>Senha</label><input id="pw" type="password"><button class="b" id="go">Entrar</button><p class="mu xs">Mesmo login do ADM do FireLove.</p></div></div>');
+  U.$('#go').onclick = function () { carregando(true); sb.auth.signInWithPassword({ email: U.$('#em').value.trim(), password: U.$('#pw').value }).then(function (r) { carregando(false); if (r.error) return aviso(WP.erro(r.error)); iniciar(); }); };
+}
+function iniciar() {
+  sb.auth.getSession().then(function (r) {
+    if (!r.data.session) return login();
+    sb.from('admins').select('user_id').eq('user_id', r.data.session.user.id).maybeSingle().then(function (x) {
+      if (!x.data) { app('<div class="login"><div class="card"><p>Esta conta não é ADM do We Pace.</p><button class="b" id="sai">Sair</button></div></div>'); U.$('#sai').onclick = function () { sb.auth.signOut().then(login); }; return; }
+      WP.admin = true; WP.me = { id: r.data.session.user.id, email: r.data.session.user.email };
+      WP.carregarAjustes().then(function () { abrir(A.aba); });
+    });
+  });
+}
+function casca(corpo) {
+  app('<header><h1><img src="icon-96.png" alt=""><span><span class="we">We</span> <span class="pace">Pace</span> ADM</span></h1><button id="sair" title="Sair">🚪</button></header><main id="mn"><div class="seg" style="flex-wrap:wrap">' +
+    ABAS_ADM.map(function (a) { return '<button data-a="' + a[0] + '" class="' + (A.aba === a[0] ? 'on' : '') + '">' + a[1] + '</button>'; }).join('') + '</div>' + corpo + '</main>');
+  document.body.classList.add('semtabs');
+  U.$$('[data-a]').forEach(function (b) { b.onclick = function () { abrir(b.dataset.a); }; });
+  U.$('#sair').onclick = function () { dlgMarca({ titulo: 'Sair do painel', msg: 'Deseja realmente sair do painel do We Pace?', ok: 'Sair' }).then(function (s) { if (s) sb.auth.signOut().then(login); }); };
+  return U.$('#mn');
+}
+function abrir(a) { A.aba = a; casca('<div id="cx"><div class="vazio"><span class="spin"></span></div></div>'); (window['adm_' + a] || adm_inicio)(U.$('#cx')); }
+function perf(p) { return p ? '<b>' + U.esc(p.nome) + '</b> <span class="mu sm">@' + U.esc(p.apelido) + '</span>' : '<span class="mu">—</span>'; }
+var SELP = 'id,nome,apelido,foto,cidade,uf,status,vip_until,created_at,visto_em,ban_motivo';
+/* ---------- INÍCIO ---------- */
+function adm_inicio(el) {
+  sb.rpc('admin_stats').then(function (r) {
+    if (r.error) { el.innerHTML = '<div class="vazio">' + U.esc(WP.erro(r.error)) + '</div>'; return; }
+    var s = r.data, d = s.novos_por_dia || [], mx = Math.max.apply(null, d.map(function (x) { return x.n; }).concat([1]));
+    function k(v, t, a) { return '<div' + (a ? ' data-ir="' + a + '" style="cursor:pointer"' : '') + '><b>' + v + '</b><span>' + t + '</span></div>'; }
+    el.innerHTML = (s.denuncias_abertas ? '<div class="fila" data-ir="denuncias" style="cursor:pointer">⚠️ ' + s.denuncias_abertas + ' denúncia(s) aguardando</div>' : '') + (s.pedidos_pendentes && WP.set.cobranca_ativa ? '<div class="fila" data-ir="pedidos" style="cursor:pointer">💳 ' + s.pedidos_pendentes + ' pedido(s) VIP pendente(s)</div>' : '') +
+      '<div class="card"><h3>Usuários</h3><div class="kpis">' + k(s.usuarios, 'cadastrados', 'usuarios') + k(s.novos_hoje, 'novos hoje') + k(s.ativos_24h, 'ativos 24 h') + k(s.ativos_7d, 'ativos 7 dias') + k(s.banidos, 'banidos') + k(s.lives_ao_vivo, 'lives agora', 'lives') + '</div>' +
+      '<div style="display:flex;align-items:flex-end;gap:4px;height:90px;margin-top:14px">' + d.map(function (x) { return '<div style="flex:1;text-align:center"><div class="mu xs">' + x.n + '</div><div style="height:' + Math.round(60 * x.n / mx) + 'px;background:var(--lar);border-radius:4px 4px 0 0;min-height:2px"></div><div class="mu xs">' + x.dia.slice(8, 10) + '</div></div>'; }).join('') + '</div><div class="mu xs" style="text-align:center">novos por dia (14 dias)</div></div>' +
+      '<div class="card"><h3>Atividade</h3><div class="kpis">' + k(s.corridas, 'corridas', 'corridas') + k(s.corridas_hoje, 'corridas 24 h') + k(String(s.km_total).replace('.', ','), 'km no total') + k(s.corridas_invalidas, 'inválidas') + k(s.posts, 'posts', 'posts') + k(s.posts_hoje, 'posts 24 h') +
+      k(s.grupos, 'grupos', 'grupos') + k(s.encontros_futuros, 'encontros futuros', 'encontros') + k(s.duelos, 'desafios 1x1') + k(s.eventos, 'corridas do mês', 'eventos') + '</div></div>' +
+      '<div class="card"><h3>Situação</h3><p class="sm">Cobrança: <b>' + (WP.set.cobranca_ativa ? '<span class="lar">ATIVA</span>' : '<span class="neon">desligada (tudo grátis)</span>') + '</b> · Anúncios: <b>' + (WP.set.anuncio_ativo ? 'ligados' : 'desligados') + '</b> · Destaque de eventos no feed: <b>' + (WP.set.evento_ativo ? 'ligado' : 'desligado') + '</b></p><p class="mu xs">App: <a href="' + WP_CFG.appUrl + '" target="_blank">' + WP_CFG.appUrl + '</a> · ' + WP_CFG.curto + '</p></div>';
+    U.$$('[data-ir]', el).forEach(function (x) { x.onclick = function () { abrir(x.dataset.ir); }; });
+  });
+}
+/* ---------- USUÁRIOS ---------- */
+function adm_usuarios(el) {
+  el.innerHTML = '<input id="uq" placeholder="Buscar nome, @ ou cidade"><div class="seg" style="margin-top:10px"><button class="on" data-uf="">Todos</button><button data-uf="banido">Banidos</button><button data-uf="vip">VIP</button></div><div id="ul"></div>';
+  var f = '', tm;
+  function carregar() {
+    var t = U.$('#uq').value.trim(), q = sb.from('profiles').select(SELP).order('created_at', { ascending: false }).limit(100);
+    if (t) q = q.or('nome.ilike.%' + t + '%,apelido.ilike.%' + t + '%,cidade.ilike.%' + t + '%');
+    if (f === 'banido') q = q.eq('status', 'banido'); if (f === 'vip') q = q.gt('vip_until', new Date().toISOString());
+    q.then(function (r) {
+      var l = r.data || [];
+      U.$('#ul').innerHTML = l.length ? l.map(function (p) {
+        return '<div class="card"><div class="between">' + '<div style="display:flex;gap:10px;align-items:center">' + WP.avatar(p) + '<div>' + perf(p) + '<div class="mu xs">' + U.esc(WP.cidade(p)) + ' · desde ' + U.data(p.created_at) + (p.visto_em ? ' · visto ' + U.quando(p.visto_em) : '') + '</div></div></div>' + (p.status === 'banido' ? '<span class="tag e">banido</span>' : '') + (WP.isVip(p) ? '<span class="tag o">VIP</span>' : '') + '</div>' +
+          (p.ban_motivo ? '<p class="sm" style="color:var(--err)">Motivo: ' + U.esc(p.ban_motivo) + '</p>' : '') +
+          '<div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="s" data-cpf="' + p.id + '">🪪 CPF</button><button class="s" data-vip="' + p.id + '">★ VIP</button>' + (p.status === 'banido' ? '<button class="s n" data-unb="' + p.id + '">Desbanir</button>' : '<button class="s r" data-ban="' + p.id + '">⛔ Banir</button>') + '</div></div>';
+      }).join('') : '<div class="vazio">Ninguém encontrado.</div>';
+      U.$$('[data-cpf]').forEach(function (b) { b.onclick = function () { sb.from('cpf').select('cpf').eq('user_id', b.dataset.cpf).maybeSingle().then(function (x) { var c = x.data && x.data.cpf; b.textContent = c ? c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : 'sem CPF'; }); }; });
+      U.$$('[data-ban]').forEach(function (b) { b.onclick = function () { banir(b.dataset.ban, carregar); }; });
+      U.$$('[data-unb]').forEach(function (b) { b.onclick = function () { sb.rpc('admin_unban', { p_user: b.dataset.unb }).then(function (x) { if (x.error) aviso(WP.erro(x.error)); carregar(); }); }; });
+      U.$$('[data-vip]').forEach(function (b) { b.onclick = function () { perguntar('VIP até', [{ id: 'd', rotulo: 'Data final (vazio = remover VIP)', tipo: 'date' }], 'Salvar').then(function (v) { if (!v) return; sb.rpc('admin_set_vip', { p_user: b.dataset.vip, p_until: v.d ? new Date(v.d + 'T23:59:00').toISOString() : null }).then(function (x) { if (x.error) aviso(WP.erro(x.error)); carregar(); }); }); }; });
+    });
+  }
+  U.$('#uq').oninput = function () { clearTimeout(tm); tm = setTimeout(carregar, 250); };
+  U.$$('[data-uf]').forEach(function (b) { b.onclick = function () { f = b.dataset.uf; U.$$('[data-uf]').forEach(function (x) { x.classList.toggle('on', x === b); }); carregar(); }; });
+  carregar();
+}
+function banir(uid, depois) {
+  perguntar('Banir usuário', [{ id: 'm', rotulo: 'Motivo', valor: 'Violação das regras do We Pace' }, { id: 'c', rotulo: 'Bloquear o CPF também?', tipo: 'select', valor: 's', opcoes: [['s', 'Sim (não pode criar outra conta)'], ['n', 'Não']] }], 'Banir').then(function (v) {
+    if (!v) return; sb.rpc('admin_ban', { p_user: uid, p_motivo: v.m, p_cpf: v.c === 's' }).then(function (x) { if (x.error) return aviso(WP.erro(x.error)); toast('Banido.'); if (depois) depois(); });
+  });
+}
+/* ---------- DENÚNCIAS ---------- */
+function adm_denuncias(el) {
+  el.innerHTML = '<div class="seg"><button class="on" data-rs="aberta">Abertas</button><button data-rs="resolvida">Resolvidas</button><button data-rs="descartada">Descartadas</button></div><div id="rl"></div>';
+  var st = 'aberta';
+  function carregar() {
+    sb.from('reports').select('*,autor_p:profiles!reports_autor_fkey(' + SELP + '),alvo_p:profiles!reports_alvo_user_fkey(' + SELP + ')').eq('status', st).order('created_at', { ascending: false }).limit(100).then(function (r) {
+      var l = r.data || [];
+      U.$('#rl').innerHTML = l.length ? l.map(function (d) {
+        return '<div class="card"><div class="between"><b>' + U.esc(d.motivo) + '</b><span class="tag">' + d.tipo + '</span></div><div class="sm">Denunciado: ' + perf(d.alvo_p) + (d.alvo_p && d.alvo_p.status === 'banido' ? ' <span class="tag e">banido</span>' : '') + '</div><div class="mu xs">por ' + (d.autor_p ? '@' + U.esc(d.autor_p.apelido) : '?') + ' · ' + U.dataHora(d.created_at) + '</div>' + (d.detalhe ? '<p class="sm">' + U.esc(d.detalhe) + '</p>' : '') +
+          '<div id="rv_' + d.id + '"></div><div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="s" data-ver="' + d.id + '">👁️ Ver conteúdo</button>' + (d.tipo !== 'perfil' && d.alvo_id ? '<button class="s r" data-rem="' + d.id + '">🗑️ Remover</button>' : '') + (d.alvo_user ? '<button class="s r" data-ban="' + d.alvo_user + '" data-rid="' + d.id + '">⛔ Banir</button>' : '') +
+          (st === 'aberta' ? '<button class="s n" data-ok="' + d.id + '">✓ Resolvida</button><button class="s" data-desc="' + d.id + '">Descartar</button>' : '') + '</div></div>';
+      }).join('') : '<div class="vazio">Nada aqui.</div>';
+      var por = {}; l.forEach(function (d) { por[d.id] = d; });
+      function marcar(id, s) { return sb.from('reports').update({ status: s, resolvida_em: new Date().toISOString() }).eq('id', id).then(carregar); }
+      U.$$('[data-ok]').forEach(function (b) { b.onclick = function () { marcar(b.dataset.ok, 'resolvida'); }; });
+      U.$$('[data-desc]').forEach(function (b) { b.onclick = function () { marcar(b.dataset.desc, 'descartada'); }; });
+      U.$$('[data-ban]').forEach(function (b) { b.onclick = function () { banir(b.dataset.ban, function () { marcar(b.dataset.rid, 'resolvida'); }); }; });
+      U.$$('[data-ver]').forEach(function (b) { b.onclick = function () { verAlvo(por[b.dataset.ver], U.$('#rv_' + b.dataset.ver)); }; });
+      U.$$('[data-rem]').forEach(function (b) { b.onclick = function () { var d = por[b.dataset.rem]; dlg('Remover este conteúdo?', 'Remover', true).then(function (ok) { if (ok) removerAlvo(d).then(function (e) { if (e) return aviso(WP.erro(e)); marcar(d.id, 'resolvida'); toast('Removido.'); }); }); }; });
+    });
+  }
+  U.$$('[data-rs]').forEach(function (b) { b.onclick = function () { st = b.dataset.rs; U.$$('[data-rs]').forEach(function (x) { x.classList.toggle('on', x === b); }); carregar(); }; });
+  carregar();
+}
+var TAB_ALVO = { post: 'posts', comentario: 'comments', mensagem: 'messages', encontro: 'encontros', grupo: 'grupos', live: 'lives' };
+function verAlvo(d, box) {
+  if (d.tipo === 'perfil') { box.innerHTML = '<p class="sm">Perfil: ' + perf(d.alvo_p) + (d.alvo_p && d.alvo_p.foto ? '<br><img src="' + WP.pub(d.alvo_p.foto) + '" style="max-width:160px;border-radius:10px">' : '') + '</p>'; return; }
+  var t = TAB_ALVO[d.tipo]; if (!t) return;
+  var p = sb.from(t).select('*').eq('id', d.alvo_id).maybeSingle();
+  if (d.tipo === 'mensagem') p = p.then(function (r) { if (r.data) return r; return sb.from('grupo_msgs').select('*').eq('id', d.alvo_id).maybeSingle(); });
+  p.then(function (r) {
+    var x = r.data; if (!x) { box.innerHTML = '<p class="mu sm">Conteúdo já não existe.</p>'; return; }
+    var h = '<div class="card" style="background:var(--bg2)">' + (x.texto ? '<p style="white-space:pre-wrap">' + U.esc(x.texto) + '</p>' : '') + (x.titulo ? '<b>' + U.esc(x.titulo) + '</b>' : '') + (x.nome ? '<b>' + U.esc(x.nome) + '</b>' : '');
+    if (x.midia && (d.tipo === 'post')) h += x.midia_tipo === 'video' ? '<video src="' + WP.pub(x.midia) + '" controls style="width:100%"></video>' : '<img src="' + WP.pub(x.midia) + '" style="width:100%;border-radius:10px">';
+    box.innerHTML = h + '</div>';
+    if (x.midia && d.tipo === 'mensagem') sb.storage.from(WP_CFG.chat).createSignedUrl(x.midia, 600).then(function (s) { if (s.data) box.querySelector('.card').insertAdjacentHTML('beforeend', x.midia_tipo === 'video' ? '<video src="' + s.data.signedUrl + '" controls style="width:100%"></video>' : '<img src="' + s.data.signedUrl + '" style="width:100%;border-radius:10px">'); });
+  });
+}
+function removerAlvo(d) {
+  var t = TAB_ALVO[d.tipo]; if (!t) return Promise.resolve(null);
+  if (d.tipo === 'mensagem') return sb.rpc('apagar_msg', { p_id: d.alvo_id, p_todos: true }).then(function (r) { if (r.error && /não encontrada/.test(r.error.message)) return sb.from('grupo_msgs').delete().eq('id', d.alvo_id).then(function (x) { return x.error; }); if (r.data && r.data.arquivo) WP.apagarArquivos([r.data.arquivo], WP_CFG.chat); return r.error; });
+  if (d.tipo === 'live') return sb.from('lives').update({ status: 'fim', ended_at: new Date().toISOString() }).eq('id', d.alvo_id).then(function (x) { return x.error; });
+  if (d.tipo === 'encontro') return sb.from('encontros').update({ cancelado: true }).eq('id', d.alvo_id).then(function (x) { return x.error; });
+  return sb.from(t).select('*').eq('id', d.alvo_id).maybeSingle().then(function (r) {
+    var x = r.data; return sb.from(t).delete().eq('id', d.alvo_id).then(function (y) { if (!y.error && x) WP.apagarArquivos([x.midia, x.thumb, x.foto]); return y.error; });
+  });
+}
+/* ---------- POSTS ---------- */
+function adm_posts(el) {
+  sb.from('posts').select('*,autor:profiles!posts_user_id_fkey(' + SELP + ')').order('created_at', { ascending: false }).limit(60).then(function (r) {
+    var l = r.data || [];
+    el.innerHTML = l.length ? l.map(function (p) {
+      return '<div class="card"><div class="between">' + perf(p.autor) + '<span class="mu xs">' + U.dataHora(p.created_at) + '</span></div>' + (p.texto ? '<p class="sm" style="white-space:pre-wrap">' + U.esc(p.texto) + '</p>' : '') +
+        (p.midia ? (p.midia_tipo === 'video' ? '<video src="' + WP.pub(p.midia) + '" controls preload="metadata" style="width:100%;max-height:300px"></video>' : '<img src="' + WP.pub(p.thumb || p.midia) + '" style="max-width:100%;max-height:300px;border-radius:10px">') : '') +
+        '<div class="row" style="margin-top:8px"><button class="s r" data-del="' + p.id + '">🗑️ Remover</button><button class="s r" data-ban="' + p.user_id + '">⛔ Banir autor</button></div></div>';
+    }).join('') : '<div class="vazio">Nenhum post.</div>';
+    var por = {}; l.forEach(function (p) { por[p.id] = p; });
+    U.$$('[data-del]', el).forEach(function (b) { b.onclick = function () { dlg('Remover este post?', 'Remover', true).then(function (ok) { if (!ok) return; var p = por[b.dataset.del]; sb.from('posts').delete().eq('id', p.id).then(function (x) { if (x.error) return aviso(WP.erro(x.error)); WP.apagarArquivos([p.midia, p.thumb]); adm_posts(el); }); }); }; });
+    U.$$('[data-ban]', el).forEach(function (b) { b.onclick = function () { banir(b.dataset.ban, function () { adm_posts(el); }); }; });
+  });
+}
+/* ---------- CORRIDAS ---------- */
+function adm_corridas(el) {
+  el.innerHTML = '<div class="seg"><button class="on" data-cf="">Recentes</button><button data-cf="inv">Inválidas (anti-trapaça)</button></div><div id="crl"></div>';
+  var f = '';
+  function carregar() {
+    var q = sb.from('runs').select('id,user_id,started_at,dur_s,dist_m,pace_s_km,valido,invalido_motivo,autor:profiles!runs_user_id_fkey(' + SELP + ')').order('started_at', { ascending: false }).limit(100);
+    if (f === 'inv') q = q.eq('valido', false);
+    q.then(function (r) {
+      var l = r.data || [];
+      U.$('#crl').innerHTML = '<div class="card">' + (l.length ? l.map(function (x) { return '<div class="conv"><div class="t"><b>' + Geo.fmtKm(x.dist_m) + ' km · ' + Geo.fmtTempo(x.dur_s) + ' · ' + Geo.fmtPace(x.pace_s_km) + '/km</b><span>' + (x.autor ? '@' + U.esc(x.autor.apelido) : '') + ' · ' + U.dataHora(x.started_at) + (x.valido ? '' : ' · ⚠️ ' + U.esc(x.invalido_motivo || '')) + '</span></div><button class="s r" data-del="' + x.id + '">🗑️</button></div>'; }).join('') : '<div class="vazio">Nenhuma.</div>') + '</div>';
+      U.$$('[data-del]').forEach(function (b) { b.onclick = function () { dlg('Apagar esta corrida?', 'Apagar', true).then(function (ok) { if (ok) sb.from('runs').delete().eq('id', b.dataset.del).then(carregar); }); }; });
+    });
+  }
+  U.$$('[data-cf]').forEach(function (b) { b.onclick = function () { f = b.dataset.cf; U.$$('[data-cf]').forEach(function (x) { x.classList.toggle('on', x === b); }); carregar(); }; });
+  carregar();
+}
+/* ---------- LIVES ---------- */
+function adm_lives(el) {
+  sb.from('lives').select('*,autor:profiles!lives_user_id_fkey(' + SELP + ')').order('created_at', { ascending: false }).limit(50).then(function (r) {
+    var l = r.data || [];
+    el.innerHTML = '<div class="card">' + (l.length ? l.map(function (x) { var on = x.status === 'ao_vivo' && new Date(x.visto_em) > new Date(Date.now() - 120000); return '<div class="conv"><div class="t"><b>' + (on ? '🔴 AO VIVO · ' : '') + perf(x.autor) + '</b><span>' + U.esc(x.titulo || '') + ' · ' + U.dataHora(x.created_at) + (x.ended_at ? ' até ' + U.hora(x.ended_at) : '') + '</span></div>' + (x.status === 'ao_vivo' ? '<button class="s" data-ass="' + x.id + '">👁️</button><button class="s r" data-fim="' + x.id + '">Encerrar</button>' : '') + '<button class="s r" data-ban="' + x.user_id + '">⛔</button></div>'; }).join('') : '<div class="vazio">Nenhuma live ainda.</div>') + '</div>';
+    U.$$('[data-fim]', el).forEach(function (b) { b.onclick = function () { sb.from('lives').update({ status: 'fim', ended_at: new Date().toISOString() }).eq('id', b.dataset.fim).then(function () { adm_lives(el); }); }; });
+    U.$$('[data-ass]', el).forEach(function (b) { b.onclick = function () { window.open(WP_CFG.appUrl, '_blank'); }; });
+    U.$$('[data-ban]', el).forEach(function (b) { b.onclick = function () { banir(b.dataset.ban, function () { adm_lives(el); }); }; });
+  });
+}
+/* ---------- GRUPOS / ENCONTROS ---------- */
+function adm_grupos(el) {
+  sb.from('grupos').select('*,grupo_membros(count),dono_p:profiles!grupos_dono_fkey(' + SELP + ')').order('created_at', { ascending: false }).limit(100).then(function (r) {
+    var l = r.data || [];
+    el.innerHTML = '<div class="card">' + (l.length ? l.map(function (g) { return '<div class="conv"><div class="t"><b>' + U.esc(g.nome) + '</b><span>' + (g.publico ? 'público' : 'privado') + ' · ' + ((g.grupo_membros[0] || {}).count || 0) + ' membros · dono @' + U.esc(g.dono_p ? g.dono_p.apelido : '?') + ' · ' + U.esc(g.cidade || '') + '</span></div><button class="s r" data-del="' + g.id + '">🗑️</button></div>'; }).join('') : '<div class="vazio">Nenhum grupo.</div>') + '</div>';
+    U.$$('[data-del]', el).forEach(function (b) { b.onclick = function () { dlg('Apagar o grupo inteiro (posts, chat, encontros)?', 'Apagar', true).then(function (ok) { if (ok) sb.from('grupos').delete().eq('id', b.dataset.del).then(function () { adm_grupos(el); }); }); }; });
+  });
+}
+function adm_encontros(el) {
+  sb.from('encontros').select('*,criador_p:profiles!encontros_criador_fkey(' + SELP + '),encontro_part(count)').order('quando', { ascending: false }).limit(100).then(function (r) {
+    var l = r.data || [];
+    el.innerHTML = '<div class="card">' + (l.length ? l.map(function (e) { return '<div class="conv"><div class="t"><b>' + (e.cancelado ? '❌ ' : '') + U.esc(e.titulo) + '</b><span>' + U.dataHora(e.quando) + ' · ' + U.esc(e.cidade || '') + ' · ' + ((e.encontro_part[0] || {}).count || 0) + ' pessoas · @' + U.esc(e.criador_p ? e.criador_p.apelido : '?') + '</span></div>' + (!e.cancelado ? '<button class="s r" data-can="' + e.id + '">Cancelar</button>' : '') + '</div>'; }).join('') : '<div class="vazio">Nenhum encontro.</div>') + '</div>';
+    U.$$('[data-can]', el).forEach(function (b) { b.onclick = function () { sb.from('encontros').update({ cancelado: true }).eq('id', b.dataset.can).then(function () { adm_encontros(el); }); }; });
+  });
+}
+/* ---------- CORRIDAS DO MÊS (eventos) ---------- */
+function adm_eventos(el) {
+  sb.from('eventos').select('*').order('data', { ascending: false }).limit(200).then(function (r) {
+    var l = r.data || [];
+    el.innerHTML = '<button class="b" id="evn" style="margin-top:0">➕ Cadastrar corrida</button><p class="mu xs">Cadastre só eventos reais, com o link oficial de inscrição. O feed mostra um evento em destaque a cada N posts (Ajustes).</p>' +
+      (l.length ? l.map(function (e) { return '<div class="card"><div class="between"><b>' + (e.destaque ? '⭐ ' : '') + U.esc(e.nome) + '</b>' + (e.ativo ? '<span class="tag ok">ativo</span>' : '<span class="tag">inativo</span>') + '</div><div class="mu sm">' + U.data(e.data + 'T12:00') + ' · ' + U.esc([e.cidade, e.uf].filter(Boolean).join('/')) + ' · ' + U.esc(e.distancias || '') + '</div><div class="row" style="margin-top:8px"><button class="s" data-ed="' + e.id + '">✏️ Editar</button><button class="s" data-at="' + e.id + '">' + (e.ativo ? 'Desativar' : 'Ativar') + '</button><button class="s" data-de="' + e.id + '">' + (e.destaque ? 'Tirar destaque' : '⭐ Destacar') + '</button><button class="s r" data-del="' + e.id + '">🗑️</button></div></div>'; }).join('') : '<div class="vazio">Nenhuma corrida cadastrada.</div>');
+    var por = {}; l.forEach(function (e) { por[e.id] = e; });
+    U.$('#evn').onclick = function () { editarEvento({}, function () { adm_eventos(el); }); };
+    U.$$('[data-ed]', el).forEach(function (b) { b.onclick = function () { editarEvento(por[b.dataset.ed], function () { adm_eventos(el); }); }; });
+    U.$$('[data-at]', el).forEach(function (b) { b.onclick = function () { var e = por[b.dataset.at]; sb.from('eventos').update({ ativo: !e.ativo }).eq('id', e.id).then(function () { adm_eventos(el); }); }; });
+    U.$$('[data-de]', el).forEach(function (b) { b.onclick = function () { var e = por[b.dataset.de]; sb.from('eventos').update({ destaque: !e.destaque }).eq('id', e.id).then(function () { adm_eventos(el); }); }; });
+    U.$$('[data-del]', el).forEach(function (b) { b.onclick = function () { dlg('Apagar este evento?', 'Apagar', true).then(function (ok) { if (ok) sb.from('eventos').delete().eq('id', b.dataset.del).then(function () { adm_eventos(el); }); }); }; });
+  });
+}
+function imagemAdm(pasta) {
+  return escolherFoto().then(function (fs) { if (!fs[0]) return null; return WP.arquivoImg(fs[0]).then(function (i) { return WP.redimensionar(i, 1400, 0.86); }).then(function (b) { return WP.subir(pasta + '/adm/' + Date.now().toString(36) + '.jpg', b); }); });
+}
+function editarEvento(e, depois) {
+  var img = e.imagem || null;
+  var m = modal('<label>Nome</label><input id="n" value="' + U.esc(e.nome || '') + '"><div class="row"><div><label>Data</label><input id="d" type="date" value="' + (e.data || '') + '"></div><div><label>Hora</label><input id="h" value="' + U.esc(e.hora || '') + '" placeholder="06:00"></div></div>' +
+    '<div class="row"><div><label>Cidade</label><input id="c" value="' + U.esc(e.cidade || '') + '"></div><div style="flex:0 0 92px"><label>UF</label>' + ufSelect('u', e.uf) + '</div></div><label>Local</label><input id="l" value="' + U.esc(e.local_nome || '') + '">' +
+    '<label>Distâncias</label><input id="ds" value="' + U.esc(e.distancias || '') + '" placeholder="5 km · 10 km · 21 km"><label>Link de inscrição (https://…)</label><input id="k" value="' + U.esc(e.link || '') + '"><label>Descrição</label><textarea id="de">' + U.esc(e.descricao || '') + '</textarea>' +
+    '<button class="s" id="im" style="margin-top:10px">🖼️ Imagem</button> <span id="imok" class="mu sm">' + (img ? '✓' : '') + '</span><label class="chk"><input type="checkbox" id="dq"' + (e.destaque ? ' checked' : '') + '> Destaque</label><label class="chk"><input type="checkbox" id="at"' + (e.ativo !== false ? ' checked' : '') + '> Ativo</label><button class="b" id="sv">Salvar</button>', { titulo: e.id ? 'Editar corrida' : 'Nova corrida' });
+  U.$('#im', m.el).onclick = function () { imagemAdm('eventos').then(function (p) { if (p) { img = p; U.$('#imok', m.el).textContent = '✓ imagem enviada'; } }, function (er) { aviso(WP.erro(er)); }); };
+  U.$('#sv', m.el).onclick = function () {
+    var row = { nome: U.$('#n', m.el).value.trim(), data: U.$('#d', m.el).value, hora: U.$('#h', m.el).value.trim() || null, cidade: U.$('#c', m.el).value.trim() || null, uf: U.$('#u', m.el).value || null, local_nome: U.$('#l', m.el).value.trim() || null,
+      distancias: U.$('#ds', m.el).value.trim() || null, link: U.$('#k', m.el).value.trim() || null, descricao: U.$('#de', m.el).value.trim() || null, imagem: img, destaque: U.$('#dq', m.el).checked, ativo: U.$('#at', m.el).checked };
+    if (!row.nome || !row.data) return aviso('Nome e data são obrigatórios.'); if (row.link && !/^https?:\/\//.test(row.link)) return aviso('O link deve começar com https://');
+    (e.id ? sb.from('eventos').update(row).eq('id', e.id) : sb.from('eventos').insert(row)).then(function (x) { if (x.error) return aviso(WP.erro(x.error)); m.fechar(); depois(); });
+  };
+}
+/* ---------- ANÚNCIOS ---------- */
+function adm_anuncios(el) {
+  sb.from('anuncios').select('*').order('created_at', { ascending: false }).then(function (r) {
+    var l = r.data || [];
+    el.innerHTML = '<div class="card sm">Espaço de anúncio no feed (a cada N posts, em Ajustes). <b>' + (WP.set.anuncio_ativo ? 'Ligado' : 'Desligado') + '</b> no momento.</div><button class="b" id="an">➕ Novo anúncio</button>' +
+      l.map(function (a) { return '<div class="card"><img src="' + WP.pub(a.imagem) + '" style="width:100%;max-height:180px;object-fit:cover;border-radius:10px"><div class="between" style="margin-top:6px"><b>' + U.esc(a.titulo || '') + '</b>' + (a.ativo ? '<span class="tag ok">ativo</span>' : '<span class="tag">inativo</span>') + '</div><div class="mu xs">' + U.esc(a.link || '') + '</div><div class="row" style="margin-top:8px"><button class="s" data-at="' + a.id + '">' + (a.ativo ? 'Desativar' : 'Ativar') + '</button><button class="s r" data-del="' + a.id + '">🗑️</button></div></div>'; }).join('');
+    var por = {}; l.forEach(function (a) { por[a.id] = a; });
+    U.$('#an').onclick = function () {
+      var img = null, m = modal('<button class="s" id="im">🖼️ Imagem</button> <span id="imok" class="mu sm"></span><label>Título</label><input id="t"><label>Link (https://…)</label><input id="k"><label class="chk"><input type="checkbox" id="at"> Ativo</label><button class="b" id="sv">Salvar</button>', { titulo: 'Novo anúncio' });
+      U.$('#im', m.el).onclick = function () { imagemAdm('anuncios').then(function (p) { if (p) { img = p; U.$('#imok', m.el).textContent = '✓'; } }); };
+      U.$('#sv', m.el).onclick = function () { if (!img) return aviso('Escolha a imagem.'); var k = U.$('#k', m.el).value.trim(); if (k && !/^https?:\/\//.test(k)) return aviso('Link deve começar com https://'); sb.from('anuncios').insert({ imagem: img, titulo: U.$('#t', m.el).value.trim() || null, link: k || null, ativo: U.$('#at', m.el).checked }).then(function (x) { if (x.error) return aviso(WP.erro(x.error)); m.fechar(); adm_anuncios(el); }); };
+    };
+    U.$$('[data-at]', el).forEach(function (b) { b.onclick = function () { var a = por[b.dataset.at]; sb.from('anuncios').update({ ativo: !a.ativo }).eq('id', a.id).then(function () { adm_anuncios(el); }); }; });
+    U.$$('[data-del]', el).forEach(function (b) { b.onclick = function () { var a = por[b.dataset.del]; sb.from('anuncios').delete().eq('id', a.id).then(function () { WP.apagarArquivos([a.imagem]); adm_anuncios(el); }); }; });
+  });
+}
+/* ---------- PLANOS (valores + recursos por plano) ---------- */
+function adm_planos(el) {
+  Promise.all([sb.from('planos').select('*').order('ordem'), sb.from('recursos').select('*').order('ordem'), sb.from('plano_recursos').select('*')]).then(function (r) {
+    var pl = r[0].data || [], rc = r[1].data || [], pr = {}; (r[2].data || []).forEach(function (x) { pr[x.plano + ':' + x.recurso] = x.permitido; });
+    el.innerHTML = '<div class="card ' + (WP.set.cobranca_ativa ? '' : 'sm') + '">' + (WP.set.cobranca_ativa ? '⚠️ Cobrança <b>ATIVA</b>: as regras abaixo valem agora.' : 'Cobrança <b>desligada</b>: hoje tudo é grátis para todos. Estas regras só passam a valer quando você ligar "Cobrança ativa" em Ajustes.') + '</div>' +
+      '<div class="card"><h3>Valores</h3>' + pl.map(function (p) { return '<div class="row" style="margin-bottom:8px"><input data-pn="' + p.id + '" value="' + U.esc(p.nome) + '"><input data-pd="' + p.id + '" type="number" value="' + p.dias + '" style="flex:0 0 80px" title="dias"><input data-pp="' + p.id + '" inputmode="decimal" value="' + String(p.preco).replace('.', ',') + '" style="flex:0 0 100px" title="R$"><label class="chk" style="flex:0 0 auto;margin:0"><input type="checkbox" data-pa="' + p.id + '"' + (p.ativo ? ' checked' : '') + '>ativo</label></div>'; }).join('') + '<p class="mu xs">nome · dias · preço (R$)</p><button class="b" id="psv">Salvar valores</button></div>' +
+      '<div class="card"><h3>O que cada plano pode fazer</h3><table class="splits"><tr><th>Recurso</th><th>Grátis</th><th>VIP</th></tr>' + rc.map(function (x) { return '<tr><td>' + U.esc(x.nome) + '</td><td><input type="checkbox" data-r="gratis:' + x.id + '"' + (pr['gratis:' + x.id] ? ' checked' : '') + '></td><td><input type="checkbox" data-r="vip:' + x.id + '"' + (pr['vip:' + x.id] ? ' checked' : '') + '></td></tr>'; }).join('') + '</table><p class="mu xs">Muda na hora (servidor e app).</p></div>';
+    U.$$('[data-r]', el).forEach(function (c) { c.onchange = function () { var k = c.dataset.r.split(':'); sb.from('plano_recursos').update({ permitido: c.checked }).eq('plano', k[0]).eq('recurso', k[1]).then(function (x) { toast(x.error ? WP.erro(x.error) : 'Salvo.'); }); }; });
+    U.$('#psv').onclick = function () {
+      Promise.all(pl.map(function (p) { return sb.from('planos').update({ nome: U.$('[data-pn="' + p.id + '"]').value.trim(), dias: +U.$('[data-pd="' + p.id + '"]').value, preco: parseFloat(U.$('[data-pp="' + p.id + '"]').value.replace(',', '.')), ativo: U.$('[data-pa="' + p.id + '"]').checked }).eq('id', p.id); })).then(function (rs) { var e = rs.filter(function (x) { return x.error; })[0]; toast(e ? WP.erro(e.error) : 'Valores salvos.'); });
+    };
+  });
+}
+function adm_pedidos(el) {
+  sb.from('pedidos').select('*,p:profiles!pedidos_user_id_fkey(' + SELP + ')').order('created_at', { ascending: false }).limit(100).then(function (r) {
+    var l = r.data || [];
+    el.innerHTML = (WP.set.cobranca_ativa ? '' : '<div class="card sm">Cobrança desligada: ninguém precisa pagar agora.</div>') + '<div class="card">' + (l.length ? l.map(function (o) { return '<div class="conv"><div class="t"><b>' + perf(o.p) + '</b><span>' + U.esc(o.plano_id) + ' · ' + U.money(o.valor) + ' · ' + U.dataHora(o.created_at) + ' · ' + o.status + '</span></div>' + (o.status === 'pendente' ? '<button class="s n" data-ok="' + o.id + '">Pago ✓</button><button class="s r" data-no="' + o.id + '">✕</button>' : '') + '</div>'; }).join('') : '<div class="vazio">Nenhum pedido.</div>') + '</div>';
+    U.$$('[data-ok]', el).forEach(function (b) { b.onclick = function () { sb.rpc('admin_pedido', { p_id: b.dataset.ok, p_pago: true }).then(function (x) { if (x.error) aviso(WP.erro(x.error)); adm_pedidos(el); }); }; });
+    U.$$('[data-no]', el).forEach(function (b) { b.onclick = function () { sb.rpc('admin_pedido', { p_id: b.dataset.no, p_pago: false }).then(function () { adm_pedidos(el); }); }; });
+  });
+}
+/* ---------- AJUSTES ---------- */
+function adm_ajustes(el) {
+  var s = WP.set;
+  el.innerHTML = '<div class="card"><h3>Cobrança</h3><label class="chk"><input type="checkbox" id="cob"' + (s.cobranca_ativa ? ' checked' : '') + '> <b>Cobrança ativa</b> (desligado = tudo grátis para todos, inclusive live)</label>' +
+    '<label>Tipo da chave Pix</label><select id="pt"><option value="">—</option><option>CPF</option><option>CNPJ</option><option>E-mail</option><option>Telefone</option><option>Aleatória</option></select><label>Chave Pix</label><input id="pc" value="' + U.esc(s.pix_chave) + '" placeholder="(não informada)"><label>Nome do recebedor</label><input id="pn" value="' + U.esc(s.pix_nome) + '"><label>Cidade do recebedor</label><input id="pci" value="' + U.esc(s.pix_cidade) + '"><label>WhatsApp para comprovantes</label><input id="wa" value="' + U.esc(s.whatsapp) + '" placeholder="(não informado)"></div>' +
+    '<div class="card"><h3>Feed</h3><label class="chk"><input type="checkbox" id="ana"' + (s.anuncio_ativo ? ' checked' : '') + '> Mostrar anúncios</label><label>Anúncio a cada N posts</label><input id="anc" type="number" min="2" max="100" value="' + s.anuncio_cada + '">' +
+    '<label class="chk"><input type="checkbox" id="eva"' + (s.evento_ativo ? ' checked' : '') + '> Mostrar corrida em destaque (só aparece se houver eventos cadastrados)</label><label>Evento a cada N posts</label><input id="evc" type="number" min="2" max="100" value="' + s.evento_cada + '"></div>' +
+    '<div class="card"><h3>Lives e moderação</h3><label>Máximo de espectadores por live</label><input id="lm" type="number" min="1" max="20" value="' + s.live_max + '"><label>Sensibilidade do detector de nudez (0,20 = muito rígido · 0,95 = permissivo)</label><input id="nl" inputmode="decimal" value="' + String(s.nsfw_limite).replace('.', ',') + '"></div><button class="b" id="sv">Salvar ajustes</button>';
+  U.$('#pt').value = s.pix_tipo || '';
+  U.$('#sv').onclick = function () {
+    var up = { cobranca_ativa: U.$('#cob').checked, pix_tipo: U.$('#pt').value, pix_chave: U.$('#pc').value.trim(), pix_nome: U.$('#pn').value.trim(), pix_cidade: U.$('#pci').value.trim(), whatsapp: U.$('#wa').value.trim(),
+      anuncio_ativo: U.$('#ana').checked, anuncio_cada: +U.$('#anc').value, evento_ativo: U.$('#eva').checked, evento_cada: +U.$('#evc').value, live_max: +U.$('#lm').value, nsfw_limite: parseFloat(U.$('#nl').value.replace(',', '.')), updated_at: new Date().toISOString() };
+    var conf = up.cobranca_ativa && !s.cobranca_ativa ? dlg('Ligar a cobrança? Quem não é VIP passa a ter os limites do plano Grátis.', 'Ligar cobrança', true) : Promise.resolve(true);
+    conf.then(function (ok) { if (!ok) return; sb.from('settings').update(up).eq('id', 1).select().single().then(function (r) { if (r.error) return aviso(WP.erro(r.error)); WP.set = r.data; toast('Ajustes salvos.'); }); });
+  };
+}
+var UFS = UFS || [];
+function ufSelect(id, v) { return '<select id="' + id + '"><option value="">UF</option>' + UFS.map(function (u) { return '<option' + (u === v ? ' selected' : '') + '>' + u + '</option>'; }).join('') + '</select>'; }
+document.addEventListener('DOMContentLoaded', iniciar);
