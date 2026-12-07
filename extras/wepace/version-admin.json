@@ -1,0 +1,11 @@
+{
+ "admin": {
+  "package": "br.wepace.admin",
+  "versionCode": 1,
+  "versionName": "1.0",
+  "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/wepace/WePaceADM.apk",
+  "size": 262869,
+  "sha256": "6e3e0dc106cc7496a5688e795ba091e268edd7a7be1a1b8b831a734f1a88b0d2",
+  "notes": "We Pace ADM 1.0: painel ADM do We Pace no Android (login normal do ADM), envio de imagens, downloads, links externos no navegador e atualizador próprio."
+ }
+}
