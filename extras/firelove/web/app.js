@@ -10,7 +10,9 @@
     return '<div class="termos">' +
       '<h4>1. Só para maiores de 18 anos</h4><p>O FireLove é uma rede social liberal para casais e solteiros +18. Todas as pessoas do perfil (a pessoa solteira ou as duas pessoas do casal) precisam ter 18 anos ou mais. Perfis com sinais de menores de idade são excluídos. No cadastro pedimos o CPF e a data de nascimento do titular da conta: menores de 18 não podem se cadastrar, e cada CPF vale para uma conta só.</p>' +
       '<h4>2. Consentimento e respeito</h4><p>Perfil de casal: os dois concordam em participar. Respeite os limites de todos — casais e solteiros. "Não" encerra a conversa. Assédio, ofensa e pressão levam a banimento.</p>' +
-      '<h4>3. Fotos, vídeos e lives</h4><p>Proibido nudez ou conteúdo sexual explícito no perfil, nas postagens e nas lives. Use só fotos e vídeos de vocês. Não publique imagens de outras pessoas sem autorização.</p>' +
+      '<h4>3. Fotos, vídeos e lives (conteúdo adulto)</h4><p>Nudez e sexo <b>são permitidos quando o conteúdo é de vocês</b>: só aparecem as pessoas donas do perfil, todas com 18 anos ou mais e de acordo em aparecer. Vale para postagens, chat e lives. As fotos do perfil (as que aparecem no Explorar) continuam sem nudez.</p>' +
+      '<p><b>Proibido:</b> conteúdo de outras pessoas ou de terceiros; pornografia profissional ou baixada da internet; qualquer imagem sem o consentimento de todos que aparecem; e qualquer coisa com menores de idade.</p>' +
+      '<p>Divulgar foto, vídeo ou registro íntimo de alguém sem consentimento é crime (art. 218-C do Código Penal). Leva ao banimento da conta e do CPF, e a administração pode remover o conteúdo e colaborar com as autoridades.</p>' +
       '<p><b>🧒 Proibido imagens de crianças ou menores de 18 anos</b> — em fotos, vídeos, áudios, chat e lives, mesmo vestidos, de rosto coberto ou sendo filhos de vocês. Qualquer perfil pode denunciar (🧒 Menor de idade) e a administração analisa com prioridade. Quem publicar imagens de menores tem a conta e o CPF banidos.</p>' +
       (FL.filtros.numeros ? '<h4>4. Proibido números e contatos</h4><p>Não é permitido escrever números (telefone, WhatsApp, valores, códigos) em textos, comentários, bio e conversas — nem por extenso, separados por símbolos ou em emoji. O FireLove bloqueia automaticamente e registra as tentativas.</p>'
         : '<h4>4. Contatos e segurança</h4><p>Cuidado ao passar telefone, endereço e dados pessoais: compartilhem só com quem vocês confiam. Nunca enviem dinheiro, códigos ou senhas. Golpes e pedidos de dinheiro podem ser denunciados e levam a banimento.</p>') +
@@ -698,7 +700,7 @@
       '<div class="tmp-row" id="nth"><span class="tmp-lbl">⏱ Some em:</span><button type="button" class="chip" data-th="1">1 h</button><button type="button" class="chip" data-th="6">6 h</button><button type="button" class="chip" data-th="24">24 h</button><button type="button" class="chip" data-th="168">7 dias</button></div>' +
       '<p class="mu sm tmp-dica" id="nthd">Sem marcar, a foto fica fixa.</p>' +
       (FL.marcaOn(S.cfg) ? '<p class="mu sm">🔏 As fotos saem com a marca d\'água <b>@' + U.esc(String(S.me.apelido || '').trim().replace(/\s+/g, '_')) + '</b> · FireLove (contra vazamento).</p>' : '') +
-      '<p class="mu sm">Sem nudez e <b>sem crianças ou menores de idade</b> na imagem. Ao escolher a foto, dá para pintar, pôr figurinhas e cobrir rostos antes de publicar.</p><button class="b" id="np">Publicar</button>', { titulo: 'Nova postagem' });
+      '<p class="mu sm">Só conteúdo de vocês, todos 18+ e de acordo. <b>Proibido menores de idade</b> e conteúdo de outras pessoas. Ao escolher a foto, dá para pintar, pôr figurinhas e cobrir rostos antes de publicar.</p><button class="b" id="np">Publicar</button>', { titulo: 'Nova postagem' });
     var vis = 'todos', th = null;   /* null = fixa (sem expira_em no servidor) */
     U.$$('[data-th]', m.el).forEach(function (b) { b.onclick = function () {
       th = th === +b.dataset.th ? null : +b.dataset.th;
@@ -709,7 +711,7 @@
     var mostra = function () {
       var nf = U.$('#nf', m.el);
       if (!midia) { nf.innerHTML = ''; return; }
-      nf.innerHTML = '<div class="miniat"><div class="m">' + (midia.tipo === 'video' ? '<video src="' + midia.url + '" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>' : '<img src="' + midia.url + '">' + (window.Editor ? '<button class="ed-edit" id="ned" aria-label="Editar">✏️</button>' : '')) + '<button id="nx">✕</button></div></div>';
+      nf.innerHTML = '<div class="miniat"><div class="m">' + (midia.tipo === 'video' ? '<video src="' + midia.url + '" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>' : '<img src="' + midia.url + '">' + (window.Editor ? '<button class="ed-edit" id="ned" aria-label="Editar">✏️</button>' : '')) + '<button id="nx">✕</button></div></div>' + (midia.tipo === 'video' ? avisoCorteHtml(midia) : '');
       U.$('#nx', m.el).onclick = function () { midia = null; mostra(); };
       if (U.$('#ned', m.el)) U.$('#ned', m.el).onclick = function () { var atual = midia; prepararFoto(atual.blob, 'post', atual.blob.flIdade).then(function (f) { if (f && midia === atual) { midia = { tipo: 'foto', blob: f, url: URL.createObjectURL(f) }; mostra(); } }); };
     };
@@ -727,6 +729,8 @@
     U.$('#np', m.el).onclick = function () {
       var t = U.$('#nt', m.el).value.trim(); if (!t && !midia) return toast('Escreva algo ou escolha uma foto.');
       if (t && !FL.textoOk(t, 'post')) return;
+      /* 1.7.3: vídeo > 60 s que o corte rápido não conseguiu: corta agora em tempo real (precisa ser no toque) e publica */
+      if (midia && midia.gravar) { var mm = midia, bt = this; return gravarCorteUI(mm).then(function (v) { if (v && midia === mm && document.body.contains(bt)) bt.click(); }); }
       var ri = midia ? (midia.idade || midia.blob.flIdade || { status: FL.filtros.fotos ? 'revisao' : 'ok', idade: null }) : null, pend = FL.filtros.fotos && !!ri && (ri.status !== 'ok' || !!midia.motivoRev);
       carregando(true, midia && midia.tipo === 'video' ? 'Enviando o vídeo...' : 'Publicando...');
       var orig = null, temp = th || null;
@@ -748,29 +752,64 @@
   }
 
   /* Vídeo (feed e chat, mesmas regras): até 50 MB e 60 s. 1.5: sem checagem de fala (vosk removido).
+     1.7.3: mais de 60 s NÃO é mais recusado: fica com os primeiros 60 s (FL.cortarVideo: corte rápido sem recodificar,
+     MP4/MOV; se não der, marca gravar=true e o plano B FL.gravarCorte roda no toque de Postar/Enviar; aparelho sem
+     gravação -> mensagem antiga). Até 60 s: caminho de sempre. Aviso na tela: "O máximo é 60 segundos. Pode postar...".
      Só com o "Filtro de fotos" ligado no ADM: números escritos (OCR em 4 quadros) -> recusa; criança/menor nos quadros
      -> recusa (dúvida -> revisão). Resolve {tipo:'video',...} ou null. */
   function validarVideo(f, onde) {
-    if (f.size > 50 * 1024 * 1024) { aviso('Vídeo grande demais (máximo 50 MB). Grave um vídeo mais curto.'); return Promise.resolve(null); }
     carregando(true, 'Lendo o vídeo...');
     return FL.infoVideo(f).then(function (info) {
-      if (info.dur > FL.VIDEO_MAX_S + 0.5) { carregando(false); aviso('O vídeo pode ter no máximo ' + FL.VIDEO_MAX_S + ' segundos.'); return null; }
-      var ext = (f.name.match(/\.(mp4|mov|m4v|webm)$/i) || [0, 'mp4'])[1].toLowerCase(); if (ext === 'm4v') ext = 'mp4';
+      var longo = info.dur > FL.VIDEO_MAX_S + 0.5;
+      if (!longo && f.size > FL.VIDEO_MAX_B) { carregando(false); FL.soltarVideo(info, true); aviso('Vídeo grande demais (máximo 50 MB). Grave um vídeo mais curto.'); return null; }
+      var ext = (f.name.match(/\.(mp4|mov|m4v|webm)$/i) || [0, /webm/.test(f.type) ? 'webm' : /quicktime/.test(f.type) ? 'mov' : 'mp4'])[1].toLowerCase(); if (ext === 'm4v') ext = 'mp4';
       var tipo = ext === 'mov' ? 'video/quicktime' : ext === 'webm' ? 'video/webm' : 'video/mp4';
-      var pronto = function (ri) { return { tipo: 'video', blob: f, url: info.url, ext: ext, ctype: tipo, idade: ri, motivoRev: ri.status !== 'ok' ? 'idade incerta' : null }; };
-      if (!FL.filtros.fotos) { carregando(false); return pronto({ status: 'ok', idade: null }); }
-      carregando(true, 'Verificando o vídeo...');
-      return FL.videoTemNumero(info).then(function (tem) {
-        if (tem) { carregando(false); sb.rpc('fl_log_hit', { p_onde: 'video-' + onde, p_trecho: '[vídeo com números escritos]' }).then(function () {}); aviso('Encontramos números escritos neste vídeo. Vídeos com números/contatos não são permitidos.', '🚫 Vídeo recusado'); return null; }
-        return FL.videoIdade(info).then(function (ri) {
-          carregando(false);
-          if (ri.status === 'bloqueio') { bloquearMenor('video-' + onde, ri); return null; }
-          return pronto(ri);
+      if (longo) FL.soltarVideo(info);   /* libera o decodificador antes de abrir o cortado */
+      var corte = !longo ? Promise.resolve(null) : (carregando(true, 'Cortando para os primeiros ' + FL.VIDEO_MAX_S + ' s...'), FL.cortarVideo(f));
+      return corte.then(function (c) {
+        var extra = {}, blob = f;
+        if (longo && c) {   /* corte rápido deu certo */
+          URL.revokeObjectURL(info.url); info = c.info; blob = c.blob;
+          extra = { cortado: true, durCorte: Math.round(c.dur), msCorte: c.ms, bytesAntes: c.antes };
+          try { console.log('[corte] ' + c.ms + ' ms, ' + (c.antes / 1048576).toFixed(1) + ' MB -> ' + (c.depois / 1048576).toFixed(1) + ' MB, ' + c.dur.toFixed(1) + ' s'); } catch (e) {}
+        } else if (longo) {   /* plano B no toque de Postar/Enviar (ou mensagem antiga) */
+          if (!FL.mimeGravacao()) { carregando(false); FL.soltarVideo(info, true); aviso('O vídeo pode ter no máximo ' + FL.VIDEO_MAX_S + ' segundos.'); return null; }
+          extra = { gravar: true }; try { info.v.src = info.url; } catch (e) {}   /* volta o original (filtros/prévia) */
+        }
+        var pronto = function (ri) { var o = { tipo: 'video', blob: blob, url: info.url, ext: ext, ctype: tipo, idade: ri, motivoRev: ri.status !== 'ok' ? 'idade incerta' : null }; for (var k in extra) o[k] = extra[k]; return o; };
+        if (!FL.filtros.fotos) { carregando(false); return pronto({ status: 'ok', idade: null }); }
+        carregando(true, 'Verificando o vídeo...');
+        var inf2 = extra.gravar ? { v: info.v, url: info.url, dur: Math.min(info.dur, FL.VIDEO_MAX_S), w: info.w, h: info.h } : info;
+        return FL.videoTemNumero(inf2).then(function (tem) {
+          if (tem) { carregando(false); sb.rpc('fl_log_hit', { p_onde: 'video-' + onde, p_trecho: '[vídeo com números escritos]' }).then(function () {}); aviso('Encontramos números escritos neste vídeo. Vídeos com números/contatos não são permitidos.', '🚫 Vídeo recusado'); return null; }
+          return FL.videoIdade(inf2).then(function (ri) {
+            carregando(false);
+            if (ri.status === 'bloqueio') { bloquearMenor('video-' + onde, ri); return null; }
+            return pronto(ri);
+          });
         });
       });
     }).catch(function (e) { carregando(false); aviso(FL.erro(e)); return null; });
   }
-
+  /* texto do aviso de corte (prévia do feed e do chat) */
+  function avisoCorteHtml(v) {
+    if (!v || (!v.cortado && !v.gravar)) return '';
+    var s = v.cortado ? v.durCorte : FL.VIDEO_MAX_S;
+    return '<p class="aviso-corte" id="avcorte">✂️ O máximo é ' + FL.VIDEO_MAX_S + ' segundos. Pode postar: o vídeo será cortado nos primeiros ' + s + ' s' +
+      (v.cortado && s < FL.VIDEO_MAX_S - 1 ? ' (limite de 50 MB)' : '') + '.' + (v.gravar ? '<br><span class="mu sm">Ao enviar, o corte leva cerca de 1 minuto: deixe a tela ligada.</span>' : '') + '</p>';
+  }
+  /* plano B (tempo real) com barra de progresso e Cancelar. TEM que ser chamado direto no toque (som no iPhone).
+     Resolve o vídeo já cortado (mesmo objeto, blob/ext/ctype trocados) ou null se cancelou/falhou. */
+  function gravarCorteUI(v) {
+    var m = modal('<p class="dlg-msg">Preparando vídeo (cortando para ' + FL.VIDEO_MAX_S + ' s)…</p><div class="barra-corte"><i id="bcp"></i></div><p class="mu sm" id="bct">0%</p><p class="mu sm">Leva o tempo do trecho (até 1 min). Deixe a tela ligada e o app aberto.</p><button class="b b2" id="bcx">Cancelar</button>', { fixo: true, titulo: 'Preparando vídeo' });
+    var g = FL.gravarCorte(v.blob, FL.VIDEO_MAX_S, function (fr) { var p = Math.round(fr * 100), b = U.$('#bcp', m.el); if (b) { b.style.width = p + '%'; U.$('#bct', m.el).textContent = p + '%'; } });
+    if (!g) { m.fechar(); aviso('O vídeo pode ter no máximo ' + FL.VIDEO_MAX_S + ' segundos.'); return Promise.resolve(null); }
+    U.$('#bcx', m.el).onclick = function () { g.cancelar(); };
+    U.$('[data-fechar]', m.el).onclick = function () { g.cancelar(); };
+    return g.p.then(function (r) {
+      m.fechar(); v.blob = r.blob; v.ext = r.ext; v.ctype = r.ctype; v.gravar = false; v.cortado = true; v.durCorte = Math.round(r.dur); return v;
+    }, function (e) { m.fechar(); if (!e || !e.cancelado) aviso(FL.erro(e)); else toast('Envio cancelado.'); return null; });
+  }
   /* ================= EXPLORAR ================= */
   function abaExplorar() {
     casca('Explorar', '<div class="card"><div class="row"><input id="fc" placeholder="Filtrar por cidade" value="' + U.esc(S.filtro.cidade) + '"><select id="fu" style="flex:0 0 90px"><option value="">UF</option>' + UFS.map(function (u) { return '<option' + (S.filtro.uf === u ? ' selected' : '') + '>' + u + '</option>'; }).join('') + '</select><button class="s p" id="fb" style="flex:0 0 auto">Buscar</button></div><div class="wrap ftipo" style="margin-top:10px">' + FL.GRUPOS.map(function (g) { return '<button class="chip' + ((S.filtro.tipo || '') === g[0] ? ' on' : '') + '" data-ft="' + g[0] + '">' + g[1] + '</button>'; }).join('') + '</div></div><div id="lst"><div class="vazio"><span class="spin"></span></div></div>');
@@ -1066,7 +1105,7 @@
         enviar(t, null);
       };
       U.$('#cf').onclick = function () {
-        var m = modal('<button class="b b2" id="x1">📷 Câmera</button><button class="b b2" id="x2">🖼️ Galeria</button><button class="b b2" id="x3">🎬 Vídeo</button><p class="mu sm">Depois de escolher aparece a prévia com a opção <b>⏱ Temporária</b> (a pessoa vê uma vez e some). Sem crianças ou menores de idade. Dá para pintar, pôr figurinhas e cobrir rostos. Vídeo até ' + FL.VIDEO_MAX_S + ' s.</p>', { titulo: 'Enviar foto ou vídeo' });
+        var m = modal('<button class="b b2" id="x1">📷 Câmera</button><button class="b b2" id="x2">🖼️ Galeria</button><button class="b b2" id="x3">🎬 Vídeo</button><p class="mu sm">Depois de escolher aparece a prévia com a opção <b>⏱ Temporária</b> (a pessoa vê uma vez e some). Só conteúdo de vocês, todos 18+ e de acordo. Proibido menores e conteúdo de outras pessoas. Dá para pintar, pôr figurinhas e cobrir rostos. Vídeo até ' + FL.VIDEO_MAX_S + ' s.</p>', { titulo: 'Enviar foto ou vídeo' });
         var go = function (b) {
           if (!b) return;
           prepararFoto(b, 'chat').then(function (f) { if (f) previaChat({ tipo: 'foto', blob: f }); }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
@@ -1101,12 +1140,17 @@
      (antes não existia foto temporária no FireLove — não era só o iPhone). */
   function previaChat(md) {
     var url = URL.createObjectURL(md.tipo === 'video' ? md.v.blob : md.blob);
-    var m = modal('<div class="prev-ch">' + (md.tipo === 'video' ? '<video src="' + url + '" controls playsinline muted></video>' : '<img src="' + url + '" alt="">') + '</div>' +
+    var m = modal('<div class="prev-ch">' + (md.tipo === 'video' ? '<video src="' + url + '" controls playsinline muted></video>' : '<img src="' + url + '" alt="">') + '</div>' + (md.tipo === 'video' ? avisoCorteHtml(md.v) : '') +
       '<label class="tmp-sw"><input type="checkbox" id="pctmp"><span><b>⏱ Temporária</b> (some depois de ver)<br><span class="mu sm">A pessoa abre uma vez só; depois o arquivo é apagado do servidor.</span></span></label>' +
       (md.tipo === 'foto' && FL.marcaOn(S.cfg) ? '<p class="mu sm">🔏 A foto vai com a marca d\'água <b>@' + U.esc(String(S.me.apelido || '').trim().replace(/\s+/g, '_')) + '</b>.</p>' : '') +
       '<div class="row"><button class="s" id="pcx">Cancelar</button><button class="s p" id="pcok"><b>Enviar ➤</b></button></div>', { titulo: md.tipo === 'video' ? 'Enviar vídeo' : 'Enviar foto', aoFechar: function () { setTimeout(function () { URL.revokeObjectURL(url); }, 1000); } });
     U.$('#pcx', m.el).onclick = function () { m.fechar(); };
-    U.$('#pcok', m.el).onclick = function () { var temp = U.$('#pctmp', m.el).checked; m.fechar(); enviarMidiaChat(md, temp); };
+    U.$('#pcok', m.el).onclick = function () {
+      var temp = U.$('#pctmp', m.el).checked; m.fechar();
+      /* 1.7.3: plano B do corte (tempo real) começa aqui, dentro do toque */
+      if (md.tipo === 'video' && md.v.gravar) return gravarCorteUI(md.v).then(function (v) { if (v) enviarMidiaChat(md, temp); });
+      enviarMidiaChat(md, temp);
+    };
   }
   function enviarMidiaChat(md, temp) {
     var id = S.chatCom; if (!id) return;
@@ -1239,7 +1283,7 @@
     }
     sb.from('fl_lives').select('id,user_id,titulo,started_at,autor:fl_profiles!fl_lives_user_id_fkey(id,apelido,fotos,premium_until,status)').eq('status', 'ao_vivo').order('started_at', { ascending: false }).limit(50).then(function (r) {
       var l = (r.data || []).filter(function (x) { return x.autor && x.user_id !== S.me.id; });
-      mn.innerHTML = '<div class="card"><button class="b" id="li" style="margin-top:0">🔴 Iniciar minha live</button><p class="mu sm">O vídeo vai direto do seu aparelho para cada espectador (sem servidor pago): até ' + (S.cfg.live_max || 6) + ' espectadores por live. Use Wi-Fi. Proibido nudez e menores de idade.</p></div>' +
+      mn.innerHTML = '<div class="card"><button class="b" id="li" style="margin-top:0">🔴 Iniciar minha live</button><p class="mu sm">O vídeo vai direto do seu aparelho para cada espectador (sem servidor pago): até ' + (S.cfg.live_max || 6) + ' espectadores por live. Use Wi-Fi. Só conteúdo de vocês, todos 18+ e de acordo. Proibido menores e conteúdo de outras pessoas.</p></div>' +
         '<h3 class="sec">Ao vivo agora</h3>' + (l.length ? l.map(function (x) {
           return '<div class="card conv" data-live="' + x.id + '">' + avatar(x.autor) + '<div class="t"><b>' + U.esc(x.autor.apelido) + FL.estrela(x.autor) + '</b><span>' + U.esc(x.titulo || 'Ao vivo') + ' · desde ' + U.hora(x.started_at) + '</span></div><span class="live-badge">● AO VIVO</span></div>';
         }).join('') : '<div class="vazio">Nenhuma live agora.</div>') + '<button class="b b2" id="lr">↻ Atualizar</button>';
@@ -1249,10 +1293,10 @@
         perguntar('Iniciar live', [{ id: 't', rotulo: 'Título (opcional)', ph: 'Ex.: Bate-papo de sábado' }], 'Começar').then(function (v) {
           if (!v) return; var t = (v.t || '').trim();
           if (t && !FL.textoOk(t, 'live-titulo')) return;
-          Live.transmitir(sb, S.me, t, S.cfg.live_max || 6);
+          Live.transmitir(sb, S.me, t, S.cfg.live_max || 6, { marca: FL.marcaOn(S.cfg) });
         });
       };
-      U.$$('[data-live]', mn).forEach(function (d) { d.onclick = function () { var x = l.filter(function (y) { return y.id === d.dataset.live; })[0]; Live.assistir(sb, S.me, x, x.autor); }; });
+      U.$$('[data-live]', mn).forEach(function (d) { d.onclick = function () { var x = l.filter(function (y) { return y.id === d.dataset.live; })[0]; Live.assistir(sb, S.me, x, x.autor, { marca: FL.marcaOn(S.cfg) }); }; });
     });
   }
 
@@ -1285,7 +1329,7 @@
     U.$('#a3').onclick = function () { irPara(bloqueados); };
     U.$('#a4').onclick = verTermos;
     U.$('#a8').onclick = function () { irPara(abrirSuporte); };
-    U.$('#a5').onclick = function () { dlg('Sair da conta?', 'Sair').then(function (ok) { if (ok) sair(); }); };
+    U.$('#a5').onclick = function () { dlgMarca({ titulo: 'Sair da conta', msg: 'Tem certeza que quer sair do FireLove?', ok: 'Sair', cancelar: 'Cancelar' }).then(function (ok) { if (ok) sair(); }); };   /* 1.7.3: caixa bonita */
     U.$('#a6').onclick = excluirConta;
   }
   function listaSeguir(tipo) {

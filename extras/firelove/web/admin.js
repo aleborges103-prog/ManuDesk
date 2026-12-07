@@ -1032,7 +1032,7 @@
       U.$('#ffot').onchange = function () { salvarFiltro('filtro_fotos', U.$('#ffot')); };
       U.$('#lms').onclick = function () { var v = parseInt(U.$('#lm').value, 10); if (!(v >= 1 && v <= 20)) return aviso('Use de 1 a 20.'); sb.from('fl_settings').update({ live_max: v }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Salvo.'); }); };
       U.$('#ts').onclick = novaSenha;
-      U.$('#sa').onclick = function () { dlg('Sair do painel? (os avisos de pagamento neste celular também param)', 'Sair').then(function (ok) { if (ok) desativarAvisosAparelho().then(function () { return sb.auth.signOut(); }).finally(function () { location.reload(); }); }); };
+      U.$('#sa').onclick = function () { dlgMarca({ titulo: 'Sair do painel', msg: 'Tem certeza que quer sair? Os avisos de pagamento neste celular também param.', ok: 'Sair', icone: 'icon-admin-192.png' }).then(function (ok) { if (ok) desativarAvisosAparelho().then(function () { return sb.auth.signOut(); }).finally(function () { location.reload(); }); }); };
     }).catch(falha(mn));
   }
   function novaSenha() {

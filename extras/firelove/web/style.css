@@ -361,3 +361,27 @@ header button{cursor:pointer;-webkit-tap-highlight-color:rgba(255,255,255,.2)}
 .wm-v .wm-txt .wm-logo{height:.92em;width:auto;opacity:.42;filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}
 .wm-v .wm-site .wm-logo{height:1.15em;width:auto;opacity:.78;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
 .wm-v .wm-txt>span{display:block}
+/* 1.7.3: aviso de corte do vídeo (> 60 s) e barra do plano B */
+.aviso-corte{background:rgba(255,170,0,.14);border:1px solid rgba(255,170,0,.45);border-radius:10px;padding:8px 10px;font-size:13.5px;margin:8px 0 0;line-height:1.35}
+.barra-corte{height:10px;border-radius:6px;background:rgba(127,127,127,.25);overflow:hidden;margin:10px 0 4px}
+.barra-corte i{display:block;height:100%;width:0;background:var(--c,#e0281e);transition:width .3s}
+/* 1.7.3: marca d'água na LIVE (só na tela, por cima do vídeo; a transmissão não muda) */
+.live-tela .live-wm{position:absolute;inset:0;pointer-events:none;overflow:hidden;display:block;z-index:1}
+.live-tela .live-wm .wm-site{bottom:auto;top:calc(max(12px,env(safe-area-inset-top)) + 58px);right:10px}
+.live-tela .live-wm.leve{opacity:.55}
+.live-tela .live-topo,.live-tela .live-msgs,.live-tela .live-info,.live-tela .live-baixo{z-index:2}
+/* 1.7.3: confirmação com a cara do FireLove (Sair da conta) */
+.ov.ov-marca{background:rgba(12,3,2,.78);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+.ov-marca .mdl{max-width:340px;border-radius:22px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.ov-marca .mdl-b{padding:0}
+.dlg-marca .dm-top{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 20px 6px;background:linear-gradient(160deg,var(--c2),var(--c) 60%,var(--fogo));color:#fff;text-align:center}
+.dlg-marca .dm-logo{width:64px;height:64px;border-radius:18px;box-shadow:0 4px 14px rgba(0,0,0,.35);background:#fff}
+.dlg-marca .dm-fogo{font-size:52px;line-height:1}
+.dlg-marca h3{margin:0 0 12px;font-size:20px;font-weight:800;letter-spacing:.2px}
+.dlg-marca .dm-msg{margin:18px 20px 6px;text-align:center;font-size:16px;color:var(--tx)}
+.dlg-marca .dm-bt{padding:14px 18px 18px;gap:10px}
+.dlg-marca .dm-bt button{padding:12px 10px;font-size:15.5px;border-radius:12px}
+.dlg-marca .dm-bt button.p{box-shadow:0 3px 10px rgba(224,40,30,.35)}
+/* 1.7.3: logo COLORIDA na marca (D.MARCA_COLORIDA); sem a classe .cor vale o estilo branco da 1.7.1 */
+.wm-v .wm-txt .wm-logo.cor{height:1em;opacity:.8;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.wm-v .wm-site .wm-logo.cor{height:1.3em;opacity:.78;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}

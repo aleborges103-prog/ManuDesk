@@ -7,9 +7,12 @@ var Live = (function () {
   var ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }] };
   L.suportado = function () { return !!(window.RTCPeerConnection && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); };
 
-  function tela(titulo, extra) {
+  /* 1.7.3: marca = {apelido, leve}: marca d'água só na TELA (logo + @ de quem transmite na diagonal + FireLove no canto),
+     por cima do vídeo e sem toques (pointer-events none), para aparecer em gravação/print de quem assiste.
+     A transmissão WebRTC não é alterada (nada de canvas/recodificar no aparelho de quem transmite). */
+  function tela(titulo, extra, marca) {
     var o = document.createElement('div'); o.className = 'live-tela';
-    o.innerHTML = '<video playsinline autoplay muted></video><div class="live-topo"><span class="live-badge">● AO VIVO</span><span class="live-n">👁 0</span><b class="live-tit"></b><button class="live-x" aria-label="Fechar">✕</button></div>' +
+    o.innerHTML = '<video playsinline autoplay muted></video>' + (marca && window.FL && FL.marcaVideoHtml ? '<div class="wm-v live-wm' + (marca.leve ? ' leve' : '') + '" aria-hidden="true">' + FL.marcaVideoHtml(marca.apelido) + '</div>' : '') + '<div class="live-topo"><span class="live-badge">● AO VIVO</span><span class="live-n">👁 0</span><b class="live-tit"></b><button class="live-x" aria-label="Fechar">✕</button></div>' +
       '<div class="live-msgs"></div><div class="live-info"></div>' +
       '<div class="live-baixo"><input class="live-in" maxlength="200" placeholder="Comentar…"><button class="live-env">➤</button><button class="live-cor">❤️</button>' + (extra || '') + '</div>';
     U.$('.live-tit', o).textContent = titulo || '';
@@ -52,11 +55,11 @@ var Live = (function () {
   }
 
   /* ---------- Transmitir ---------- */
-  L.transmitir = function (sb, me, titulo, maxViewers) {
+  L.transmitir = function (sb, me, titulo, maxViewers, op) {
     if (!L.suportado()) return aviso('Este aparelho/navegador não suporta lives.');
     maxViewers = maxViewers || 6;
     var stream = null, live = null, ch = null, peers = {}, frente = true, encerrado = false;
-    var m = tela(titulo, '<button class="live-vira">🔄</button>');
+    var m = tela(titulo, '<button class="live-vira">🔄</button>', op && op.marca ? { apelido: me.apelido, leve: true } : null);   /* 1.7.3: versão leve na própria prévia */
     var vid = U.$('video', m.el); vid.classList.add('espelho');
     var info = U.$('.live-info', m.el);
     info.textContent = 'Abrindo câmera e microfone…';
@@ -156,10 +159,10 @@ var Live = (function () {
   };
 
   /* ---------- Assistir ---------- */
-  L.assistir = function (sb, me, live, autor) {
+  L.assistir = function (sb, me, live, autor, op) {
     if (!L.suportado()) return aviso('Este aparelho/navegador não suporta lives.');
     var pc = null, ch = null, recebeu = false, tent = 0, timer = null, saiu = false;
-    var m = tela((autor ? autor.apelido : 'Live') + (live.titulo ? ' · ' + live.titulo : ''), '<button class="live-som">🔇 Ativar som</button>');
+    var m = tela((autor ? autor.apelido : 'Live') + (live.titulo ? ' · ' + live.titulo : ''), '<button class="live-som">🔇 Ativar som</button>', op && op.marca ? { apelido: autor ? autor.apelido : 'FireLove' } : null);
     var vid = U.$('video', m.el), info = U.$('.live-info', m.el);
     info.textContent = 'Conectando à live…';
     U.$('.live-som', m.el).onclick = function () { vid.muted = !vid.muted; vid.play().catch(function () {}); this.textContent = vid.muted ? '🔇 Ativar som' : '🔊 Som ligado'; };
