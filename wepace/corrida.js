@@ -386,7 +386,7 @@ var Corrida = (function () {
     if (r.cadencia) l.push('👟 Cadência média <b>' + r.cadencia + '</b> passos/min');
     return l.length ? '<div class="rb-mini" style="margin-top:10px" id="sauto">' + l.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' : '';
   }
-  K.detalheAuto = detalheAuto;
+  K.detalheAuto = detalheAuto; K._telaResumo = function (rec) { telaResumo(rec, null); };
   function tabelaParciais(sp, rec) {
     sp = sp || []; if (!sp.length) return '<p class="mu sm">Menos de 1 km: sem parciais.</p>';
     var mx = Math.max.apply(null, sp.map(function (x) { return x.s; })), mn = Math.min.apply(null, sp.map(function (x) { return x.s; }));
