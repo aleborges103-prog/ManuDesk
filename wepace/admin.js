@@ -441,21 +441,75 @@ function editarEvento(e, depois) {
     (e.id ? sb.from('eventos').update(row).eq('id', e.id) : sb.from('eventos').insert(row)).then(function (x) { if (x.error) return aviso(WP.erro(x.error)); m.fechar(); depois(); });
   };
 }
-/* ---------- ANÚNCIOS ---------- */
+/* ---------- ANÚNCIOS (espaço próprio: imagem ou vídeo, botão, frequência, contagem) ---------- */
 function adm_anuncios(el) {
-  sb.from('anuncios').select('*').order('created_at', { ascending: false }).then(function (r) {
-    var l = r.data || [];
-    el.innerHTML = '<div class="card sm">Espaço de anúncio no feed (a cada N posts, em Ajustes). <b>' + (WP.set.anuncio_ativo ? 'Ligado' : 'Desligado') + '</b> no momento.</div><button class="b" id="an">➕ Novo anúncio</button>' +
-      l.map(function (a) { return '<div class="card"><img src="' + WP.pub(a.imagem) + '" style="width:100%;max-height:180px;object-fit:cover;border-radius:10px"><div class="between" style="margin-top:6px"><b>' + U.esc(a.titulo || '') + '</b>' + (a.ativo ? '<span class="tag ok">ativo</span>' : '<span class="tag">inativo</span>') + '</div><div class="mu xs">' + U.esc(a.link || '') + '</div><div class="row" style="margin-top:8px"><button class="s" data-at="' + a.id + '">' + (a.ativo ? 'Desativar' : 'Ativar') + '</button><button class="s r" data-del="' + a.id + '">🗑️</button></div></div>'; }).join('');
+  Promise.all([sb.from('anuncios').select('*').order('created_at', { ascending: false }), sb.rpc('anuncio_stats')]).then(function (rr) {
+    if (!el.isConnected) return;
+    var l = rr[0].data || [], st = {}, s = WP.set;
+    (rr[1].data || []).forEach(function (x) { st[x.anuncio_id] = x; });
+    var pct = function (c, i) { return i ? (100 * c / i).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—'; };
+    el.innerHTML = '<div class="card" id="anesp"><h3>📣 Espaço de anúncio</h3><label class="chk"><input type="checkbox" id="ana"' + (s.anuncio_ativo ? ' checked' : '') + '> <b>Espaço de anúncio ligado</b></label>' +
+      '<label>No feed: 1 anúncio a cada N posts</label><input id="anc" type="number" min="2" max="100" value="' + s.anuncio_cada + '">' +
+      '<label class="chk"><input type="checkbox" id="anr"' + (s.anuncio_resumo !== false ? ' checked' : '') + '> Mostrar também (pequeno) no resumo, depois de finalizar a corrida</label>' +
+      '<p class="mu xs">Nunca aparece com a corrida gravando. Aparece como "Patrocinado" e a pessoa pode fechar. Vídeo: mudo, toca sozinho quando aparece na tela; tocar no vídeo liga o som.</p>' +
+      '<button class="b" id="ansv" style="margin:0">Salvar</button><div class="mu xs" style="margin-top:6px">Situação: <b id="ansit">' + (s.anuncio_ativo ? '<span class="neon">LIGADO</span>' : 'desligado') + '</b></div></div>' +
+      '<button class="b" id="an">➕ Novo anúncio</button>' +
+      (l.length ? '' : '<div class="vazio">Nenhum anúncio cadastrado.</div>') +
+      l.map(function (a) {
+        var x = st[a.id] || {}, im = +x.impressoes || 0, cl = +x.cliques || 0;
+        var prev = a.tipo === 'video' ? '<video src="' + U.esc(Anuncio.url(a.video)) + '"' + (a.imagem ? ' poster="' + U.esc(Anuncio.url(a.imagem)) + '"' : '') + ' controls playsinline preload="none" style="width:100%;max-height:200px;border-radius:10px;background:#000"></video>'
+          : '<img src="' + U.esc(Anuncio.url(a.imagem)) + '" style="width:100%;max-height:180px;object-fit:cover;border-radius:10px">';
+        return '<div class="card" data-anc="' + a.id + '">' + prev + '<div class="between" style="margin-top:6px"><b>' + U.esc(a.titulo || '(sem título)') + '</b>' + (a.ativo ? '<span class="tag ok">ativo</span>' : '<span class="tag">inativo</span>') + '</div>' +
+          '<div class="mu xs">' + (a.tipo === 'video' ? '🎬 Vídeo' : '🖼️ Imagem') + ' · botão "' + U.esc(a.botao || 'Saiba mais') + '" → ' + U.esc(a.link || '(sem link)') + '<br>Onde: ' + [a.no_feed !== false ? 'feed' : '', a.no_resumo !== false ? 'resumo da corrida' : ''].filter(Boolean).join(' + ') + ' · peso ' + (a.peso || 1) + '</div>' +
+          '<div class="kpis an-st" style="margin-top:8px"><div><b data-imp>' + im + '</b><span>impressões</span></div><div><b data-cli>' + cl + '</b><span>cliques</span></div><div><b>' + pct(cl, im) + '</b><span>CTR</span></div></div>' +
+          '<div class="mu xs">Pessoas: ' + (+x.pessoas || 0) + ' · feed ' + (+x.imp_feed || 0) + ' / resumo ' + (+x.imp_resumo || 0) + ' · 7 dias: ' + (+x.imp_7d || 0) + ' imp., ' + (+x.cli_7d || 0) + ' cliques · fecharam ' + (+x.fechou || 0) + ' · ligaram o som ' + (+x.som || 0) + '</div>' +
+          '<div class="row" style="margin-top:8px"><button class="s" data-ed="' + a.id + '">✏️ Editar</button><button class="s" data-at="' + a.id + '">' + (a.ativo ? 'Desativar' : 'Ativar') + '</button><button class="s" data-zr="' + a.id + '">Zerar contagem</button><button class="s r" data-del="' + a.id + '">🗑️</button></div></div>';
+      }).join('');
     var por = {}; l.forEach(function (a) { por[a.id] = a; });
-    U.$('#an').onclick = function () {
-      var img = null, m = modal('<button class="s" id="im">🖼️ Imagem</button> <span id="imok" class="mu sm"></span><label>Título</label><input id="t"><label>Link (https://…)</label><input id="k"><label class="chk"><input type="checkbox" id="at"> Ativo</label><button class="b" id="sv">Salvar</button>', { titulo: 'Novo anúncio' });
-      U.$('#im', m.el).onclick = function () { imagemAdm('anuncios').then(function (p) { if (p) { img = p; U.$('#imok', m.el).textContent = '✓'; } }); };
-      U.$('#sv', m.el).onclick = function () { if (!img) return aviso('Escolha a imagem.'); var k = U.$('#k', m.el).value.trim(); if (k && !/^https?:\/\//.test(k)) return aviso('Link deve começar com https://'); sb.from('anuncios').insert({ imagem: img, titulo: U.$('#t', m.el).value.trim() || null, link: k || null, ativo: U.$('#at', m.el).checked }).then(function (x) { if (x.error) return aviso(WP.erro(x.error)); m.fechar(); adm_anuncios(el); }); };
+    U.$('#ansv').onclick = function () {
+      var up = { anuncio_ativo: U.$('#ana').checked, anuncio_cada: Math.max(2, Math.min(100, +U.$('#anc').value || 8)), anuncio_resumo: U.$('#anr').checked, updated_at: new Date().toISOString() };
+      sb.from('settings').update(up).eq('id', 1).select().single().then(function (r) { if (r.error) return aviso(WP.erro(r.error)); WP.set = r.data; toast(up.anuncio_ativo ? 'Espaço de anúncio LIGADO.' : 'Espaço de anúncio desligado.'); adm_anuncios(el); });
     };
-    U.$$('[data-at]', el).forEach(function (b) { b.onclick = function () { var a = por[b.dataset.at]; sb.from('anuncios').update({ ativo: !a.ativo }).eq('id', a.id).then(function () { adm_anuncios(el); }); }; });
-    U.$$('[data-del]', el).forEach(function (b) { b.onclick = function () { var a = por[b.dataset.del]; sb.from('anuncios').delete().eq('id', a.id).then(function () { WP.apagarArquivos([a.imagem]); adm_anuncios(el); }); }; });
+    U.$('#an').onclick = function () { editarAnuncio({}, function () { adm_anuncios(el); }); };
+    U.$$('[data-ed]', el).forEach(function (b) { b.onclick = function () { editarAnuncio(por[b.dataset.ed], function () { adm_anuncios(el); }); }; });
+    U.$$('[data-at]', el).forEach(function (b) { b.onclick = function () { var a = por[b.dataset.at]; sb.from('anuncios').update({ ativo: !a.ativo, updated_at: new Date().toISOString() }).eq('id', a.id).then(function () { adm_anuncios(el); }); }; });
+    U.$$('[data-zr]', el).forEach(function (b) { b.onclick = function () { dlg('Zerar impressões e cliques deste anúncio?', 'Zerar', true).then(function (ok) { if (ok) sb.from('anuncio_eventos').delete().eq('anuncio_id', b.dataset.zr).then(function () { adm_anuncios(el); }); }); }; });
+    U.$$('[data-del]', el).forEach(function (b) { b.onclick = function () { var a = por[b.dataset.del]; dlg('Apagar este anúncio (e a contagem dele)?', 'Apagar', true).then(function (ok) { if (!ok) return; sb.from('anuncios').delete().eq('id', a.id).then(function () { WP.apagarArquivos([a.imagem, a.video].filter(function (p) { return p && !/^https?:/.test(p); })); adm_anuncios(el); }); }); }; });
   });
+}
+function editarAnuncio(a, depois) {
+  var img = a.imagem || null, vid = a.video || null, tipo = a.tipo || 'imagem';
+  var m = modal('<label>Tipo</label><select id="tp"><option value="imagem">🖼️ Imagem</option><option value="video">🎬 Vídeo</option></select>' +
+    '<div id="bvid"><label>Vídeo (link https://… .mp4) ou envie um arquivo MP4</label><input id="vu" value="' + U.esc(vid && /^https?:/.test(vid) ? vid : '') + '" placeholder="https://…/video.mp4"><button class="s" id="vf" style="margin-top:6px">📤 Enviar vídeo (MP4 até 50 MB)</button> <span id="vok" class="mu sm">' + (vid && !/^https?:/.test(vid) ? '✓ vídeo enviado' : '') + '</span></div>' +
+    '<label id="limg">Imagem</label><input id="iu" value="' + U.esc(img && /^https?:/.test(img) ? img : '') + '" placeholder="https://…/imagem.jpg (ou envie)"><button class="s" id="im" style="margin-top:6px">🖼️ Enviar imagem</button> <span id="imok" class="mu sm">' + (img && !/^https?:/.test(img) ? '✓ imagem enviada' : '') + '</span>' +
+    '<label>Título</label><input id="t" maxlength="80" value="' + U.esc(a.titulo || '') + '"><label>Texto do botão</label><input id="bt" maxlength="20" value="' + U.esc(a.botao || 'Saiba mais') + '">' +
+    '<label>Link do botão (https://…)</label><input id="k" value="' + U.esc(a.link || '') + '">' +
+    '<label class="chk"><input type="checkbox" id="nf"' + (a.no_feed !== false ? ' checked' : '') + '> No feed</label><label class="chk"><input type="checkbox" id="nr"' + (a.no_resumo !== false ? ' checked' : '') + '> No resumo da corrida (pequeno)</label>' +
+    '<label>Peso (1–10: com vários anúncios, peso maior aparece mais vezes)</label><input id="pe" type="number" min="1" max="10" value="' + (a.peso || 1) + '">' +
+    '<label class="chk"><input type="checkbox" id="at"' + (a.ativo ? ' checked' : '') + '> Ativo</label><button class="b" id="sv">Salvar</button>', { titulo: a.id ? 'Editar anúncio' : 'Novo anúncio' });
+  var tp = U.$('#tp', m.el); tp.value = tipo;
+  var mostra = function () { var v = tp.value === 'video'; U.$('#bvid', m.el).style.display = v ? '' : 'none'; U.$('#limg', m.el).textContent = v ? 'Capa do vídeo (pôster) — recomendado' : 'Imagem'; };
+  tp.onchange = mostra; mostra();
+  U.$('#im', m.el).onclick = function () { imagemAdm('anuncios').then(function (p) { if (p) { img = p; U.$('#iu', m.el).value = ''; U.$('#imok', m.el).textContent = '✓ imagem enviada'; } }, function (er) { aviso(WP.erro(er)); }); };
+  U.$('#vf', m.el).onclick = function () {
+    escolherFoto(false, false, true).then(function (fs) {
+      var f = fs[0]; if (!f) return; if (!/^video\/(mp4|webm|quicktime)$/.test(f.type) && !/\.(mp4|webm|mov)$/i.test(f.name)) return aviso('Escolha um vídeo MP4.');
+      if (f.size > 50 * 1024 * 1024) return aviso('Vídeo maior que 50 MB.');
+      U.$('#vok', m.el).textContent = '⏳ enviando…';
+      var ext = (/\.(webm|mov)$/i.exec(f.name) || [0, 'mp4'])[1].toLowerCase();
+      WP.subir('anuncios/adm/' + Date.now().toString(36) + '.' + ext, f).then(function (p) { vid = p; U.$('#vu', m.el).value = ''; U.$('#vok', m.el).textContent = '✓ vídeo enviado'; }, function (er) { U.$('#vok', m.el).textContent = ''; aviso(WP.erro(er)); });
+    });
+  };
+  U.$('#sv', m.el).onclick = function () {
+    var iu = U.$('#iu', m.el).value.trim(), vu = U.$('#vu', m.el).value.trim(), k = U.$('#k', m.el).value.trim(), t = tp.value;
+    if (iu) { if (!/^https:\/\/\S+$/.test(iu)) return aviso('O link da imagem deve começar com https://'); img = iu; }
+    if (t === 'video' && vu) { if (!/^https:\/\/\S+$/.test(vu)) return aviso('O link do vídeo deve começar com https://'); vid = vu; }
+    if (t === 'imagem' && !img) return aviso('Escolha a imagem.'); if (t === 'video' && !vid) return aviso('Informe o vídeo (link ou arquivo).');
+    if (k && !/^https?:\/\//.test(k)) return aviso('Link deve começar com https://');
+    var row = { tipo: t, imagem: img, video: t === 'video' ? vid : null, titulo: U.$('#t', m.el).value.trim() || null, botao: U.$('#bt', m.el).value.trim() || null, link: k || null,
+      no_feed: U.$('#nf', m.el).checked, no_resumo: U.$('#nr', m.el).checked, peso: Math.max(1, Math.min(10, +U.$('#pe', m.el).value || 1)), ativo: U.$('#at', m.el).checked, updated_at: new Date().toISOString() };
+    (a.id ? sb.from('anuncios').update(row).eq('id', a.id) : sb.from('anuncios').insert(row)).then(function (x) { if (x.error) return aviso(WP.erro(x.error)); m.fechar(); if (window.Anuncio) Anuncio.limpar(); depois(); });
+  };
 }
 /* ---------- PLANOS (valores + recursos por plano) ---------- */
 function adm_planos(el) {

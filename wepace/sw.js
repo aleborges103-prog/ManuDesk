@@ -1,7 +1,7 @@
 /* We Pace — service worker: app abre sem internet (cache do app), blocos do mapa já vistos ficam guardados,
    modelo do detector de imagens fica em cache depois do 1º uso. Supabase nunca é cacheado. */
-var VERSAO = 'wp-9e41f26c60';
-var APP = ['./', 'index.html', 'admin.html', 'style.css', 'supabase.js', 'store.js', 'config.js', 'ui.js', 'nativo.js', 'geo.js', 'auto.js', 'musica.js', 'wp.js', 'corte.js', 'arte.js', 'app.js', 'chat.js', 'corrida.js',
+var VERSAO = 'wp-0a45732e5d';
+var APP = ['./', 'index.html', 'admin.html', 'style.css', 'supabase.js', 'store.js', 'config.js', 'ui.js', 'nativo.js', 'geo.js', 'auto.js', 'musica.js', 'wp.js', 'corte.js', 'arte.js', 'anuncio.js', 'app.js', 'chat.js', 'corrida.js',
   'comunidade.js', 'desafios.js', 'live.js', 'abertura.js', 'abertura/casal.webp', 'abertura/arv_esq.webp', 'abertura/arv_dir.webp', 'abertura/marca.webp', 'manifest.json', 'icon-96.png', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'logo-512.jpg',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png'];
 var TILES = 'wp-tiles', MAX_TILES = 1500;
@@ -26,6 +26,7 @@ self.addEventListener('fetch', function (e) {
     return;
   }
   if (u.origin !== location.origin) return;
+  if (r.headers.get('range') || /\.(mp4|webm|m4v)$/i.test(u.pathname)) return;   /* vídeos (anúncio etc.): direto da rede, sem cache */
   if (/\/vendor\/nsfw\//.test(u.pathname)) {   /* modelo do detector (~4 MB): baixa uma vez */
     e.respondWith(caches.open('wp-modelo').then(function (c) { return c.match(r).then(function (hit) { return hit || fetch(r).then(function (res) { if (res.ok) c.put(r, res.clone()); return res; }); }); }));
     return;

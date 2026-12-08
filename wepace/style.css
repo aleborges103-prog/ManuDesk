@@ -281,3 +281,17 @@ label.chk input{width:auto;margin:0}
 .niveis{display:grid;gap:8px;margin-top:6px}.niveis label{display:flex;gap:10px;align-items:flex-start;background:var(--bg2);border:2px solid var(--bd);border-radius:14px;padding:10px 12px;margin:0}
 .niveis label.on{border-color:var(--lar)}.niveis input{width:auto;margin:3px 0 0}.niveis small{display:block;color:var(--mu);font-size:12.5px;margin-top:2px}
 .adsbox{margin:12px 0;min-height:60px}
+/* anúncio próprio (imagem/vídeo) */
+.anuncio .rot{z-index:2}
+.anuncio .adx{position:absolute;top:8px;right:8px;z-index:3;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:15px;line-height:30px;padding:0;cursor:pointer}
+.anuncio .advid{position:relative;background:#000}
+.anuncio video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;cursor:pointer}
+.anuncio .adsom{position:absolute;bottom:8px;left:8px;border:0;border-radius:14px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;padding:5px 10px;cursor:pointer}
+.anuncio .adpt{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.anuncio .adbtn{flex:none;background:var(--lar);color:#fff;font-weight:700;text-decoration:none;padding:9px 14px;border-radius:12px;font-size:14px}
+.anuncio.peq{margin-top:12px}
+.anuncio.peq .advid,.anuncio.peq img{max-height:150px}
+.anuncio.peq video{max-height:150px}
+.anuncio.peq .adpt{padding:8px 12px}
+.anuncio.peq .adpt b{font-size:13px}
+.anuncio.peq .adbtn{padding:7px 12px;font-size:13px}

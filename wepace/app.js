@@ -229,16 +229,17 @@ var PROMOS = null;
 function carregarPromos() {
   if (PROMOS) return Promise.resolve(PROMOS);
   var hoje = new Date(); hoje = hoje.getFullYear() + '-' + ('0' + (hoje.getMonth() + 1)).slice(-2) + '-' + ('0' + hoje.getDate()).slice(-2);
-  return Promise.all([sb.from('anuncios').select('*').eq('ativo', true).limit(20), sb.from('eventos').select('*').eq('ativo', true).gte('data', hoje).order('destaque', { ascending: false }).order('data').limit(20)]).then(function (r) {
+  return Promise.all([Anuncio.carregar().then(function (l) { return { data: l }; }), sb.from('eventos').select('*').eq('ativo', true).gte('data', hoje).order('destaque', { ascending: false }).order('data').limit(20)]).then(function (r) {
     PROMOS = { ads: r[0].data || [], ev: r[1].data || [] }; setTimeout(function () { PROMOS = null; }, 600000); return PROMOS;
   }, function () { return { ads: [], ev: [] }; });
 }
 function promoHtml(k) {
   var s = WP.set || {}, out = '';
   if (!PROMOS) return '';
-  if (s.anuncio_ativo && PROMOS.ads.length && (k + 1) % (s.anuncio_cada || 8) === 0) {
-    var a = PROMOS.ads[Math.floor((k + 1) / (s.anuncio_cada || 8) - 1) % PROMOS.ads.length];
-    out += '<div class="card promo"><span class="rot">PUBLICIDADE</span>' + (a.link ? '<a href="' + U.esc(a.link) + '" target="_blank" rel="noopener sponsored">' : '') + '<img src="' + U.esc(WP.pub(a.imagem)) + '" alt="">' + (a.titulo ? '<div class="pt"><b>' + U.esc(a.titulo) + '</b></div>' : '') + (a.link ? '</a>' : '') + '</div>';
+  if (s.anuncio_ativo && PROMOS.ads.length && (k + 1) % (s.anuncio_cada || 8) === 0 && !Anuncio.gravando()) {
+    /* espaço de anúncio próprio (imagem ou vídeo), nunca com corrida gravando */
+    var a = Anuncio.escolher('feed', Math.floor((k + 1) / (s.anuncio_cada || 8)) - 1);
+    if (a) out += Anuncio.html(a, 'feed');
   }
   if (s.evento_ativo !== false && PROMOS.ev.length && (k + 1) % (s.evento_cada || 6) === 0) {
     var e = PROMOS.ev[Math.floor((k + 1) / (s.evento_cada || 6) - 1) % PROMOS.ev.length];
@@ -279,7 +280,7 @@ function carregarFeed(el, o) {
     if (ordem) { var pos = {}; ordem.forEach(function (id, k) { pos[id] = k; }); ps.sort(function (a, b) { return pos[a.id] - pos[b.id]; }); }
     if (!ps.length) {
       el.innerHTML = '<div class="vazio">' + (/^post:/.test(modo) ? 'Esta postagem não está mais disponível.' : /^user:/.test(modo) ? 'Nenhuma postagem ainda.' : /^grupo:/.test(modo) ? 'Nada no grupo ainda. Poste o primeiro treino! 🏃' :
-        modo === 'seguindo' ? 'Nada aqui ainda. Siga corredores para ver as postagens deles — veja sugestões em <b>Para você</b> ou busque em Perfil › 🔎 Encontrar pessoas.' : 'Nada no feed ainda. Grave uma corrida e poste! 🏃') + '</div>' + (PROMOS ? promoHtml(-1 + (WP.set && WP.set.evento_cada || 6)) : '');
+        modo === 'seguindo' ? 'Nada aqui ainda. Siga corredores para ver as postagens deles — veja sugestões em <b>Para você</b> ou busque em Perfil › 🔎 Encontrar pessoas.' : 'Nada no feed ainda. Grave uma corrida e poste! 🏃') + '</div>' + (PROMOS ? promoHtml(-1 + (WP.set && WP.set.evento_cada || 6)) + adPoucos(0) : '');
       ligarPromos(el); return;
     }
     var runIds = ps.map(function (p) { return p.run_id; }).filter(Boolean);
@@ -287,7 +288,7 @@ function carregarFeed(el, o) {
       runIds.length ? sb.from('run_pub').select('run_id,dist_m,dur_s,pace_s_km,recorde,started_at,titulo').in('run_id', runIds) : Promise.resolve({ data: [] })]).then(function (x) {
       var curti = {}; (x[0].data || []).forEach(function (l) { curti[l.post_id] = 1; });
       var runs = {}; (x[1].data || []).forEach(function (q) { runs[q.run_id] = q; });
-      el.innerHTML = ps.map(function (p, k) { return postCard(p, curti[p.id], runs[p.run_id]) + promoHtml(k); }).join('') +
+      el.innerHTML = ps.map(function (p, k) { return postCard(p, curti[p.id], runs[p.run_id]) + promoHtml(k); }).join('') + (PROMOS && /^(todos|seguindo|paravoce)$/.test(modo) ? adPoucos(ps.length) : '') +
         (ps.length >= lim && !/^post:/.test(modo) ? '<button class="b b2" id="mais">Carregar mais</button>' : '');
       ligarPosts(el, ps, curti, runs, function () { carregarFeed(el, o); });
       ligarPromos(el);
@@ -296,7 +297,12 @@ function carregarFeed(el, o) {
     });
   }).catch(function (e) { el.innerHTML = '<div class="vazio">' + U.esc(WP.erro(e)) + '</div>'; });
 }
-function ligarPromos(el) { U.$$('[data-eventos]', el).forEach(function (b) { b.onclick = function () { if (window.telaEventos) irPara(telaEventos); }; }); }
+/* feed com menos posts que o intervalo: o anúncio aparece 1 vez no fim (senão nunca apareceria) */
+function adPoucos(n) {
+  var s = WP.set || {}; if (!s.anuncio_ativo || !PROMOS || !PROMOS.ads.length || n >= (s.anuncio_cada || 8) || Anuncio.gravando()) return '';
+  var a = Anuncio.escolher('feed', 0); return a ? Anuncio.html(a, 'feed') : '';
+}
+function ligarPromos(el) { if (window.Anuncio) Anuncio.ligar(el); U.$$('[data-eventos]', el).forEach(function (b) { b.onclick = function () { if (window.telaEventos) irPara(telaEventos); }; }); }
 /* menções @apelido (apelido é único no We Pace) */
 function mencoesHtml(txt, mens) {
   var mapa = {}; (mens || []).forEach(function (m) { mapa[String(m.token).toLowerCase()] = m.alvo; });

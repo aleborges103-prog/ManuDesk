@@ -366,7 +366,8 @@ var Corrida = (function () {
       detalheAuto(rec) + (recorde ? '<div class="selo" style="margin:12px 0 0">🏆 Novo recorde! ' + U.esc(recordeTxt(recorde)) + '</div>' : '') + '</div>' +
       '<div class="mapa peq" id="smapa"></div><div class="row" style="margin-top:12px"><button class="b" id="spost" style="margin:0">📸 Postar foto</button><button class="b neo" id="sshr" style="margin:0">↗️ Compartilhar</button></div>' +
       '<div class="row" style="margin-top:8px"><button class="b b2" id="svid" style="margin:0">🎬 Vídeo do percurso</button><button class="b b2" id="stodos" style="margin:0">🚀 Postar em todos</button></div>' +
-      '<div class="card" style="margin-top:12px"><h3>Parciais</h3>' + tabelaParciais(rec.splits, rec) + '</div><button class="b b2" id="shist">📈 Histórico e recordes</button>', { voltar: false });
+      '<div id="sad"></div><div class="card" style="margin-top:12px"><h3>Parciais</h3>' + tabelaParciais(rec.splits, rec) + '</div><button class="b b2" id="shist">📈 Histórico e recordes</button>', { voltar: false });
+    if (window.Anuncio) setTimeout(function () { Anuncio.resumo(U.$('#sad')); }, recorde ? 1500 : 300);
     var m = K.mapa(U.$('#smapa')); if (m) K.desenhar(m, rec.track);
     U.$('#spost').onclick = function () { postarCorrida(rec, recorde); };
     U.$('#sshr').onclick = function () { compartilharCorrida(rec, recorde); };
