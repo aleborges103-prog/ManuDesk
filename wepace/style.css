@@ -29,6 +29,8 @@ button{font-family:inherit;cursor:pointer;color:var(--tx)}
 button.b{display:block;width:100%;padding:15px;border:0;border-radius:16px;background:var(--lar);color:#fff;font-size:16px;font-weight:800;margin-top:12px}
 button.b.neo{background:var(--neon);color:#132000}
 button.b2{background:transparent;color:var(--lar);border:1.5px solid var(--lar)}
+a.b{display:block;box-sizing:border-box;padding:15px;border-radius:16px;background:var(--lar);color:#fff;font-size:16px;font-weight:800;text-align:center;text-decoration:none}
+a.b.neo{background:var(--neon);color:#132000}
 button.b3{background:var(--err)}
 button.bo{background:linear-gradient(135deg,#ffe07a,var(--ouro));color:#3a2600}
 button.s{padding:9px 13px;border-radius:12px;border:1px solid var(--bd);background:var(--card2);font-size:14px}

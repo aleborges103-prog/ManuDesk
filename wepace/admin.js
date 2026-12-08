@@ -58,8 +58,8 @@ function adm_inicio(el) {
       '<div class="row"><a class="b neo" id="aapk" href="' + U.esc(WP_CFG.apk) + '" style="margin:0;text-align:center;text-decoration:none">📲 Baixar app Android</a><button class="b b2" id="capk" style="margin:0">📋 Copiar link</button></div></div>' +
       '<div class="card" id="admapkadm"><h3>🛡️ App do Painel ADM (Android)</h3><p class="sm">APK "We Pace ADM" só para administradores (abre este painel com o login normal do ADM). Link: <b>' + U.esc(WP_CFG.apkAdm) + '</b></p>' +
       '<div class="row"><a class="b neo" id="aapkadm" href="' + U.esc(WP_CFG.apkAdm) + '" style="margin:0;text-align:center;text-decoration:none">🛡️ Baixar APK do ADM</a><button class="b b2" id="capkadm" style="margin:0">📋 Copiar link</button></div></div>';
-    el.insertAdjacentHTML('beforeend', cardComercial() + cardSite() + cardLinks());
-    ligarComercial(el); ligarSite(el); ligarLinks(el);
+    el.insertAdjacentHTML('beforeend', cardComercial() + cardVideos() + cardSite() + cardLinks());
+    ligarComercial(el); ligarVideos(el); ligarSite(el); ligarLinks(el);
     sb.from('site_comentarios').select('id', { count: 'exact', head: true }).eq('aprovado', false).then(function (x) {
       if (x.count > 0 && el.isConnected && A.aba === 'inicio' && !U.$('#stpend')) el.insertAdjacentHTML('afterbegin', '<div class="fila" data-ir="site" id="stpend" style="cursor:pointer">🌐 ' + x.count + ' comentário(s) do site aguardando</div>'), U.$('#stpend').onclick = function () { abrir('site'); };
     });
@@ -134,19 +134,110 @@ function ligarComercial(el) {
     baixar(); setTimeout(function () { aviso('O vídeo foi baixado. Agora vamos abrir o WhatsApp com a mensagem: anexe o vídeo baixado (📎 › Galeria/Arquivos).').then(function () { window.open('https://wa.me/?text=' + encodeURIComponent(MSG_DIV), '_blank'); }); }, 600);
   };
 }
+/* ---------- 🎥 VÍDEOS DO WE PACE (prontos, 720x1280, jsDelivr do ManuDesk main c71fce0) ---------- */
+var VID_BASE = 'https://cdn.jsdelivr.net/gh/aleborges103-prog/ManuDesk@c71fce0/extras/wepace/videos/';
+var VIDEOS = [
+  { id: 'comercial', t: '🎬 Comercial', d: '55 s · o We Pace em um minuto', arq: 'comercial-wepace.mp4', poster: 'poster-comercial.jpg', curto: 'https://is.gd/wepacevidcomercial' },
+  { id: 'tutorial', t: '📘 Como usar o We Pace', d: '65 s · passo a passo', arq: 'tutorial-wepace.mp4', poster: 'poster-tutorial.jpg', curto: 'https://is.gd/wepacevidtutorial' },
+  { id: 'regras', t: '📜 Regras do We Pace', d: '37 s · pode e não pode', arq: 'regras-wepace.mp4', poster: 'poster-regras.jpg', curto: 'https://is.gd/wepacevidregras' }
+];
+var VID_BLOB = {};
+function vidMsg(v) { return v.t.replace(/^\S+\s/, '') + ' 🏃 We Pace, app de corrida grátis. Assista: ' + v.curto + ' · Android: ' + WP_CFG.apk + ' · iPhone: ' + WP_CFG.curto + ' · Site: ' + WP_CFG.site; }
+function cardVideos() {
+  return '<div class="card" id="cVid"><h3>🎥 Vídeos do We Pace</h3><p class="sm" style="margin:6px 0 10px">Os 3 vídeos prontos (720p, vertical). Toque na capa para assistir; baixe, compartilhe ou mande no WhatsApp.</p>' +
+    VIDEOS.map(function (v) {
+      return '<div class="vidit" data-vid="' + v.id + '" style="display:flex;gap:12px;padding:10px 0;border-top:1px solid #2a2d30;align-items:stretch">' +
+        '<div class="vidprev" data-vp="' + v.id + '" style="position:relative;flex:0 0 104px;width:104px;aspect-ratio:9/16;border-radius:10px;overflow:hidden;background:#000;cursor:pointer">' +
+        '<img src="' + VID_BASE + v.poster + '" alt="' + U.esc(v.t) + '" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">' +
+        '<span style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:42px;height:42px;border-radius:50%;background:rgba(255,106,26,.92);color:#fff;font-size:19px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.5)">▶</span></div>' +
+        '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><div><b>' + U.esc(v.t) + '</b><div class="mu xs">' + U.esc(v.d) + '</div>' +
+        '<a href="' + v.curto + '" data-vl="' + v.id + '" target="_blank" rel="noopener" class="xs" style="color:var(--lar);word-break:break-all">' + v.curto.replace('https://', '') + '</a>' +
+        '<div class="mu xs vidst" data-vs="' + v.id + '"></div></div>' +
+        '<button class="b" data-vdl="' + v.id + '" style="margin:0;padding:8px 10px;font-size:14px">⬇️ Baixar</button><button class="b b2" data-vsh="' + v.id + '" style="margin:0;padding:8px 10px;font-size:14px">↗️ Compartilhar</button><button class="b neo" data-vwa="' + v.id + '" style="margin:0;padding:8px 10px;font-size:14px">💬 WhatsApp</button></div></div>';
+    }).join('') + '</div>';
+}
+function ligarVideos(el) {
+  function V(id) { return VIDEOS.filter(function (v) { return v.id === id; })[0]; }
+  function st(v, m) { var x = U.$('[data-vs="' + v.id + '"]', el); if (x) x.textContent = m || ''; }
+  function pegar(v) {   /* baixa o MP4 uma vez (CORS liberado no jsDelivr) e guarda */
+    if (VID_BLOB[v.id]) return Promise.resolve(VID_BLOB[v.id]);
+    st(v, 'Baixando o vídeo…');
+    return fetch(VID_BASE + v.arq).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); }).then(function (b) {
+      VID_BLOB[v.id] = b.type ? b : new Blob([b], { type: 'video/mp4' }); st(v, ''); return VID_BLOB[v.id];
+    }).catch(function (e) { st(v, ''); throw e; });
+  }
+  function arquivo(v, b) { try { return new File([b], v.arq, { type: 'video/mp4' }); } catch (e) { return null; } }
+  function baixar(v) {
+    return pegar(v).then(function (b) {
+      if (APKADM && WPNative.salvarArquivo) { st(v, 'Salvando na pasta Download…'); return blobB64(b).then(function (b64) { var ok = WPNative.salvarArquivo(b64, 'video/mp4', v.arq); st(v, ok ? 'Salvo na pasta Download ✔' : ''); if (!ok) aviso('Não consegui salvar. Abra o link ' + v.curto.replace('https://', '') + ' no navegador.'); }); }
+      var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = v.arq; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000); toast('Baixando ' + v.arq);
+    }).catch(function () { aviso('Não consegui baixar o vídeo agora. Confira a internet.'); });
+  }
+  function nativo(v, pacote) {   /* ponte do APK ADM (a mesma do 🎬 Gerar comercial) */
+    return pegar(v).then(blobB64).then(function (b64) {
+      if (!WPNative.compartilharArquivo(b64, 'video/mp4', v.arq, vidMsg(v), pacote || '')) {
+        if (pacote) { aviso('WhatsApp não encontrado neste celular. Vou abrir o link com a mensagem.').then(function () { WPNative.abrir('https://wa.me/?text=' + encodeURIComponent(vidMsg(v))); }); }
+        else aviso('Não consegui compartilhar o arquivo.');
+      }
+    }).catch(function () { if (pacote) WPNative.abrir('https://wa.me/?text=' + encodeURIComponent(vidMsg(v))); else if (WPNative.compartilharTexto) WPNative.compartilharTexto('We Pace', vidMsg(v)); });
+  }
+  function webShare(v, texto) {
+    var tinha = !!VID_BLOB[v.id];
+    if (!(window.File && navigator.canShare)) return Promise.resolve(false);
+    return pegar(v).then(function (b) {
+      var f = arquivo(v, b);
+      if (!tinha && f && navigator.canShare({ files: [f] })) return aviso('Vídeo pronto. Toque em OK para ' + (texto ? 'enviar no WhatsApp.' : 'compartilhar.')).then(function () { return f; });
+      return f;
+    }).then(function (f) {
+      if (f === false) return false;
+      if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share(texto ? { files: [f], title: 'We Pace', text: vidMsg(v) } : { files: [f], title: 'We Pace' }).then(function () { return true; }, function (e) { return !(e && e.name === 'NotAllowedError'); });
+      return false;
+    }).catch(function () { return false; });
+  }
+  U.$$('[data-vp]', el).forEach(function (box) {
+    box.onclick = function () {
+      var v = V(box.dataset.vp); if (box.querySelector('video')) return;
+      box.style.flex = '0 0 100%'; box.style.width = '100%'; box.style.maxWidth = '260px'; box.style.margin = '0 auto'; box.parentNode.style.flexWrap = 'wrap';
+      box.innerHTML = '<video controls playsinline autoplay preload="auto" poster="' + VID_BASE + v.poster + '" src="' + VID_BASE + v.arq + '" style="width:100%;height:100%;object-fit:contain;background:#000;display:block"></video>';
+      var vd = box.querySelector('video'), pp = vd.play(); if (pp && pp.catch) pp.catch(function () {});
+    };
+  });
+  if (APKADM) U.$$('[data-vl]', el).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); WPNative.abrir(a.href); }; });
+  U.$$('[data-vdl]', el).forEach(function (b) { b.onclick = function () { baixar(V(b.dataset.vdl)); }; });
+  U.$$('[data-vsh]', el).forEach(function (b) {
+    b.onclick = function () {
+      var v = V(b.dataset.vsh);
+      if (APKADM && WPNative.compartilharArquivo) return nativo(v, '');
+      if (APKADM && WPNative.compartilharTexto) return WPNative.compartilharTexto('We Pace', vidMsg(v));
+      webShare(v, false).then(function (ok) {
+        if (ok) return;
+        if (navigator.share) return navigator.share({ title: 'We Pace', text: vidMsg(v) }).catch(function () {});
+        copiar(vidMsg(v), 'Mensagem com o link do vídeo copiada!');
+      });
+    };
+  });
+  U.$$('[data-vwa]', el).forEach(function (b) {
+    b.onclick = function () {
+      var v = V(b.dataset.vwa), wa = 'https://wa.me/?text=' + encodeURIComponent(vidMsg(v));
+      if (APKADM && WPNative.compartilharArquivo) return nativo(v, 'com.whatsapp');
+      if (APKADM) return WPNative.abrir(wa);
+      webShare(v, true).then(function (ok) { if (!ok) window.open(wa, '_blank'); });
+    };
+  });
+}
 /* ---------- 🌐 SITE DO WE PACE + LINKS ---------- */
 var MSG_SITE = 'Conheça o We Pace 🏃 app de corrida grátis. Veja como funciona, os vídeos e deixe seu comentário: ' + WP_CFG.site;
 function cardSite() {
-  return '<div class="card" id="cSite"><h3>🌐 Site do We Pace</h3><p class="sm">Página pública com tudo sobre o app, os vídeos (comercial, tutorial, regras), Pode/Não pode, FAQ e comentários (só aparecem depois que você aprova em <b>🌐 Site</b>). Link: <b>' + U.esc(WP_CFG.site) + '</b></p>' +
-    '<div class="row" style="flex-wrap:wrap"><a class="b neo" id="stab" href="' + U.esc(WP_CFG.site) + '" target="_blank" rel="noopener" style="margin:0;text-align:center;text-decoration:none;flex:1">🔗 Abrir</a><button class="b b2" id="stcp" style="margin:0;flex:1">📋 Copiar</button></div>' +
-    '<div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="b b2" id="stsh" style="margin:0;flex:1">↗️ Compartilhar</button><button class="b b2" id="stwa" style="margin:0;flex:1">💬 WhatsApp</button><button class="b b2" id="stcm" style="margin:0;flex:1">💬 Comentários</button></div></div>';
+  return '<div class="card" id="cSite"><h3>🌐 Site do We Pace</h3><p class="sm">Página pública com tudo sobre o app, os vídeos (comercial, tutorial, regras), Pode/Não pode, FAQ e comentários (só aparecem depois que você aprova em <b>🌐 Site</b>). Link: <a id="stlk" href="' + U.esc(WP_CFG.site) + '" target="_blank" rel="noopener" style="color:var(--lar);font-weight:700;word-break:break-all">' + U.esc(WP_CFG.site.replace('https://', '')) + '</a></p>' +
+    '<div class="row" style="flex-wrap:wrap;align-items:stretch"><a class="b neo" id="stab" href="' + U.esc(WP_CFG.site) + '" target="_blank" rel="noopener" style="margin:0;text-align:center;text-decoration:none;flex:1">🔗 Abrir</a><button class="b b2" id="stcp" style="margin:0;flex:1">📋 Copiar</button></div>' +
+    '<div class="row" style="flex-wrap:wrap;margin-top:8px;align-items:stretch"><button class="b b2" id="stsh" style="margin:0;flex:1;white-space:nowrap">↗️ Compartilhar</button><button class="b b2" id="stwa" style="margin:0;flex:1">💬 WhatsApp</button><button class="b b2" id="stcm" style="margin:0;flex:1">💬 Comentários</button></div></div>';
 }
 function ligarSite(el) {
   U.$('#stcp', el).onclick = function () { copiar(WP_CFG.site, 'Link do site copiado!'); };
   U.$('#stsh', el).onclick = function () { if (APKADM && WPNative.compartilharTexto) return WPNative.compartilharTexto('We Pace', MSG_SITE); if (navigator.share) return navigator.share({ title: 'We Pace', text: MSG_SITE }).catch(function () {}); copiar(MSG_SITE, 'Mensagem com o link copiada!'); };
   U.$('#stwa', el).onclick = function () { var u = 'https://wa.me/?text=' + encodeURIComponent(MSG_SITE); if (APKADM) WPNative.abrir(u); else window.open(u, '_blank'); };
   U.$('#stcm', el).onclick = function () { abrir('site'); };
-  if (APKADM) U.$('#stab', el).onclick = function (e) { e.preventDefault(); WPNative.abrir(WP_CFG.site); };
+  if (APKADM) ['#stab', '#stlk'].forEach(function (q) { U.$(q, el).onclick = function (e) { e.preventDefault(); WPNative.abrir(WP_CFG.site); }; });
 }
 function cardLinks() {
   var L = [['📱 App (iPhone/PC/Android)', WP_CFG.curto], ['📲 APK Android', WP_CFG.apk], ['🛡️ APK do ADM', WP_CFG.apkAdm], ['🌐 Site', WP_CFG.site], ['🔐 Painel ADM (navegador)', WP_CFG.adm]];
