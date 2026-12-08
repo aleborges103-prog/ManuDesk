@@ -625,6 +625,19 @@ var FL = (function () {
     var s = (Date.now() - new Date(c.visto_em).getTime()) / 1000;
     return s < D.ONLINE_S ? 'Online agora' : 'Visto ' + (s < 86400 * 7 ? 'há ' + U.quando(c.visto_em) : 'em ' + U.data(c.visto_em));
   };
+  /* 1.8.2: último online no topo do chat: "Hoje, 21:40" / "Ontem, 21:40" / "Segunda-feira, 21:40" (até 6 dias) / "05/11/2026, 21:40" */
+  var DSEM = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+  D.vistoUltimo = function (c, agora) {
+    if (!c || !c.visto_em) return '';
+    var d = new Date(c.visto_em), n = agora ? new Date(agora) : new Date();
+    var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    var dia = function (x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+    var dd = Math.round((dia(n) - dia(d)) / 86400000);
+    if (dd <= 0) return 'Hoje, ' + hm;
+    if (dd === 1) return 'Ontem, ' + hm;
+    if (dd < 7) return DSEM[d.getDay()] + ', ' + hm;
+    return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear() + ', ' + hm;
+  };
   /* "Tipo · Cidade/UF" (cabeçalho das postagens) */
   D.linhaTipo = function (c) { return U.esc(D.tipoInfo(c.tipo).curto) + (c.cidade ? ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) : ''); };
   /* miniatura quadrada (grade "Fotos"): corta o centro, ~360 px, JPEG leve */

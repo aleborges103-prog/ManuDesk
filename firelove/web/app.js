@@ -1012,7 +1012,7 @@
   function numCurto(n) { n = n || 0; return n >= 1e6 ? (Math.round(n / 1e5) / 10 + ' mi').replace('.', ',') : n >= 1000 ? (Math.floor(n / 100) / 10 + ' mil').replace('.', ',').replace(',0 ', ' ') : String(n); }
   function perfilTopo(c, fi, vis) {
     var t = FL.tipoInfo(c.tipo), on = FL.online(c);
-    return '<div class="pstats"><div><b id="pvis">' + (vis == null ? '…' : numCurto(vis)) + '</b><span>visualizações</span></div><div><b id="pseg">' + numCurto(fi.seguindo) + '</b><span>seguindo</span></div><div><b id="psdr">' + numCurto(fi.seguidores) + '</b><span>seguidores</span></div></div>' +
+    return '<div class="pstats"><div data-st="visitas"><b id="pvis">' + (vis == null ? '…' : numCurto(vis)) + '</b><span>visualizações</span></div><div data-st="seguindo"><b id="pseg">' + numCurto(fi.seguindo) + '</b><span>seguindo</span></div><div data-st="seguidores"><b id="psdr">' + numCurto(fi.seguidores) + '</b><span>seguidores</span></div></div>' +
       '<div class="pinfo"><div><span class="pt-ic">' + t.ic + '</span> <span data-tipo="' + t.id + '">' + U.esc(t.nome) + '</span><span>🏠 ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</span></div>' +
       '<div><span>🎂 ' + FL.idades(c) + '</span>' + (c.orientacao ? '<span>💞 ' + U.esc(c.orientacao) + '</span>' : '') + '</div>' +
       (c.busca && c.busca.length ? '<div>🔍 Busca ' + c.busca.map(U.esc).join(', ') + '</div>' : '') +
@@ -1251,8 +1251,7 @@
       var c = r.data;
       if (!c) { mn.innerHTML = '<div class="vazio">Este perfil não está disponível.</div>'; return; }
       S.chatCom = id; S.citadas = {}; S.resp = null;
-      U.$('header h1').textContent = c.apelido;
-      chatOnline(c);
+      chatTopo(c);
       var hb = document.createElement('button'); hb.textContent = '⋯'; U.$('header').appendChild(hb);
       hb.onclick = function () {
         var m = modal('<button class="b b2" id="o1">👤 Ver perfil</button><button class="b b2" id="o2">🚫 Bloquear</button><button class="b b3" id="o3">⚠️ Denunciar conversa</button>', { titulo: c.apelido });
@@ -1301,11 +1300,22 @@
       S.poll = setInterval(carregarChat, 8000);
     });
   }
-  /* 1.8: bolinha + "Online agora" no topo do chat (confere de novo a cada ~60 s junto com o poll) */
+  /* 1.8.2: topo do chat como no d4swing: foto redonda, apelido + ★ e, embaixo, "Online agora" / "Hoje, 21:40" / "Ontem, 21:40" / "Segunda-feira, 21:40" / "05/11/2026, 21:40" */
+  function chatTopo(c) {
+    var h = U.$('header'), h1 = U.$('h1', h); if (!h || !h1) return;
+    var w = document.createElement('div'); w.className = 'chat-tit'; w.id = 'chtit';
+    w.innerHTML = avatar0(c, 'av ch-av') + '<div class="ch-tx"><div class="ch-nm"><span class="ch-ap">' + U.esc(c.apelido) + '</span>' + FL.estrela(c) + '</div><div class="chat-on" id="chon"></div></div>';
+    h1.parentNode.replaceChild(w, h1);
+    var t = document.createElement('h1'); t.hidden = true; t.textContent = c.apelido; w.appendChild(t);   /* outras partes ainda procuram header h1 */
+    FL.preencher(w);
+    w.onclick = function () { pararChat(); irPara(function () { verCasal(c.id); }); };
+    chatOnline(c);
+  }
   function chatOnline(c) {
-    var h = U.$('header'); if (!h) return;
-    var e = U.$('.chat-on', h); if (!e) { e = document.createElement('span'); e.className = 'chat-on'; var h1 = U.$('h1', h); h1.parentNode.insertBefore(e, h1.nextSibling); }
-    e.innerHTML = FL.estaOnline(c) ? '<i class="on-dot"></i> Online agora' : '';
+    var e = U.$('#chon'); if (!e) return;
+    var on = FL.estaOnline(c);
+    e.classList.toggle('on', on);
+    e.innerHTML = on ? '<i class="on-dot"></i> Online agora' : U.esc(FL.vistoUltimo(c));
     if (S.chatOnT) clearTimeout(S.chatOnT);
     S.chatOnT = setTimeout(function () { if (S.chatCom !== c.id) return; sb.from('fl_profiles').select('id,visto_em').eq('id', c.id).maybeSingle().then(function (r) { if (r.data && S.chatCom === c.id) chatOnline(r.data); }); }, 60000);
   }
@@ -1641,7 +1651,7 @@
       '<p>' + (prem ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + '</span>' : '<span class="tag g">Conta Free</span>') + '</p>' +
       bioHTML(c) +
       '<div class="row" style="margin-top:12px"><button class="s" id="pe">✏️ Editar perfil</button><button class="s p" id="pn">➕ Postar</button></div>' +
-      '<div class="row" style="margin-top:8px"><button class="s" id="psg">👥 Seguidores' + (prem ? '' : ' 🔒') + '</button><button class="s" id="psq">➡️ Seguindo</button></div></div>' +
+      '<div class="row" style="margin-top:8px"><button class="s" id="psg">👥 Seguidores</button><button class="s" id="psq">➡️ Seguindo</button></div></div>' +
       '<div id="mp"></div>' +
       '<div class="card"><h3>Ajustes</h3>' +
       '<button class="b bo" id="a1">👑 ' + (prem ? 'Renovar Premium' : 'Planos Premium') + '</button>' +
@@ -1654,8 +1664,15 @@
     abasPerfil(U.$('#mp'), c.id, 'meuAba');
     U.$('#pe').onclick = function () { irPara(editarPerfil); };
     U.$('#pn').onclick = novaPostagem;
-    U.$('#psg').onclick = function () { if (!prem) return travado('seguidores'); irPara(function () { listaSeguir('seguidores'); }); };
+    U.$('#psg').onclick = function () { irPara(function () { listaSeguir('seguidores'); }); };   /* 1.8.2: Free vê os mútuos */
     U.$('#psq').onclick = function () { irPara(function () { listaSeguir('seguindo'); }); };
+    /* 1.8.2: tocar nos contadores do próprio perfil (visualizações = quem visitou, só Premium) */
+    U.$('#fi').classList.add('pst-meu');
+    U.$('#fi').onclick = function (ev) {
+      var d = ev.target.closest && ev.target.closest('[data-st]'); if (!d) return;
+      var t = d.dataset.st;
+      irPara(function () { if (t === 'visitas') telaVisitantes(); else listaSeguir(t); });
+    };
     U.$('#a1').onclick = function () { telaPremium(); };
     U.$('#a2').onclick = function () { irPara(meusPagamentos); };
     U.$('#a3').onclick = function () { irPara(bloqueados); };
@@ -1664,21 +1681,47 @@
     U.$('#a5').onclick = function () { dlgMarca({ titulo: 'Sair da conta', msg: 'Tem certeza que quer sair do FireLove?', ok: 'Sair', cancelar: 'Cancelar' }).then(function (ok) { if (ok) sair(); }); };   /* 1.7.3: caixa bonita */
     U.$('#a6').onclick = excluirConta;
   }
+  /* 1.8.2: selo "Vocês seguem" / "Segue vocês" / "🔁 Seguem um ao outro" */
+  function seloSeguir(x) {
+    if (x.eu_sigo && x.me_segue) return '<span class="selo mut" title="Vocês se seguem">🔁 Seguem um ao outro</span>';
+    if (x.eu_sigo) return '<span class="selo eu">✓ Vocês seguem</span>';
+    if (x.me_segue) return '<span class="selo ele">Segue vocês</span>';
+    return '';
+  }
+  function linhaPessoa(c, extra) {
+    return '<div class="conv" data-id="' + c.id + '">' + avatar(c) + '<div class="t"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b><span>' + nomes(c) + ' · ' + U.esc(c.cidade) + '</span>' +
+      (extra || '') + '<div class="selos">' + seloSeguir(c) + '</div></div></div>';
+  }
+  function ligarPessoas(mn) { FL.preencher(mn); U.$$('.conv', mn).forEach(function (d) { d.onclick = function () { irPara(function () { verCasal(d.dataset.id); }); }; }); }
   function listaSeguir(tipo) {
     var mn = casca(tipo === 'seguidores' ? 'Seguidores' : 'Seguindo', '<div class="vazio"><span class="spin"></span></div>', { voltar: true, semAviso: true });
-    var q = tipo === 'seguidores' ? sb.from('fl_follows').select('follower,created_at').eq('followed', S.me.id) : sb.from('fl_follows').select('followed,created_at').eq('follower', S.me.id);
-    q.order('created_at', { ascending: false }).limit(500).then(function (r) {
+    sb.rpc('fl_lista_seguir', { p_tipo: tipo }).then(function (r) {
       if (r.error) throw r.error;
-      var ids = (r.data || []).map(function (x) { return x.follower || x.followed; });
-      return (ids.length ? sb.from('fl_profiles').select('id,apelido,nome1,idade1,nome2,idade2,cidade,uf,fotos,status,premium_until,tipo').in('id', ids) : Promise.resolve({ data: [] })).then(function (rc) {
-        var l = rc.data || [];
-        mn.innerHTML = l.length ? '<div class="card">' + l.map(function (c) { return '<div class="conv" data-id="' + c.id + '">' + avatar(c) + '<div class="t"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b><span>' + nomes(c) + ' · ' + U.esc(c.cidade) + '</span></div></div>'; }).join('') + '</div>'
-          : '<div class="vazio">' + (tipo === 'seguidores' ? 'Ninguém segue vocês ainda.' : 'Vocês ainda não seguem ninguém.') + '</div>';
-        FL.preencher(mn);
-        U.$$('.conv', mn).forEach(function (d) { d.onclick = function () { irPara(function () { verCasal(d.dataset.id); }); }; });
-      });
+      var d = r.data || {}, l = d.lista || [], oc = d.ocultos || 0;
+      var mais = oc ? '<div class="card seg-oc" id="segoc"><b>+' + oc + ' ' + (oc === 1 ? 'perfil segue' : 'perfis seguem') + ' vocês</b><p class="mu sm">Na conta Free aparecem só os seguidores que vocês também seguem. Virem Premium para ver todos.</p><button class="b bo" id="segpr">👑 Ver planos Premium</button></div>' : '';
+      mn.innerHTML = mais + (l.length ? '<div class="card">' + l.map(function (c) { return linhaPessoa(c); }).join('') + '</div>'
+        : oc ? '' : '<div class="vazio">' + (tipo === 'seguidores' ? 'Ninguém segue vocês ainda.' : 'Vocês ainda não seguem ninguém.') + '</div>');
+      ligarPessoas(mn);
+      if (U.$('#segpr', mn)) U.$('#segpr', mn).onclick = function () { telaPremium('Ver todos os seguidores é exclusivo do Premium.'); };
     }).catch(function (e) { mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
   }
+  /* 1.8.2: quem visitou o perfil (só Premium; o servidor recusa Free sem devolver dados) */
+  function telaVisitantes() {
+    var mn = casca('Visitas', '<div class="vazio"><span class="spin"></span></div>', { voltar: true, semAviso: true });
+    if (!FL.isPremium(S.me)) {
+      mn.innerHTML = '<div class="card vis-free" id="visfree"><div class="vis-cad">🔒</div><h3>Quem visitou o perfil de vocês</h3><p class="mu">Ver quem visitou o perfil (com foto, apelido e quando visitou) é exclusivo do Premium.</p><button class="b bo" id="vispr">👑 Virar Premium</button></div>';
+      U.$('#vispr', mn).onclick = function () { telaPremium('Ver quem visitou o perfil é exclusivo do Premium.'); };
+      return;
+    }
+    sb.rpc('fl_meus_visitantes', { p_lim: 200, p_off: 0 }).then(function (r) {
+      if (r.error) throw r.error;
+      var l = r.data || [];
+      mn.innerHTML = l.length ? '<div class="card" id="vislst"><p class="mu sm">Mais recentes primeiro. Cada perfil aparece uma vez, com a última visita.</p>' + l.map(function (c) { return linhaPessoa(c, '<span class="vis-q">👁️ visitou ' + quandoVisita(c.visitou_em) + '</span>'); }).join('') + '</div>'
+        : '<div class="vazio">Ninguém visitou o perfil de vocês ainda.</div>';
+      ligarPessoas(mn);
+    }).catch(function (e) { mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
+  }
+  function quandoVisita(d) { var q = U.quando(d); return q === 'agora' ? 'agora' : /\//.test(q) ? 'em ' + q : 'há ' + q; }
   function editarPerfil() {
     casca('Editar perfil', '<div class="card" id="cf">' + formCasal(S.me, false) + '<button class="b" id="f_ok">Salvar</button></div>', { voltar: true, semAviso: true });
     var el = U.$('#cf'), st = ligarForm(el, S.me.fotos);
