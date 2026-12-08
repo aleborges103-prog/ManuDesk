@@ -108,31 +108,64 @@
   var COM = { blob: null, url: null, name: '', type: '' };
   function cardComercial() {
     return '<div class="card" id="cCom" style="margin-top:12px"><b>🎬 Gerar comercial</b>' +
-      '<p class="mu sm" style="margin:6px 0 10px">Vídeo vertical (~1 min) do FireLove (segurança, privacidade, editor, lives) com os <b>planos e preços atuais</b> falados e na tela<span id="comPr"></span>, e os links is.gd/fireloveapp e is.gd/fireloveapk. Não mostra QR, chave nem nome do Pix. Grava em tempo real: deixe esta tela aberta até terminar.</p>' +
+      '<p class="mu sm" style="margin:6px 0 10px">Vídeo vertical (~1 min) do FireLove (segurança, privacidade, editor, lives) com os <b>planos e valores da aba Planos</b> falados e na tela<span id="comPr"></span>, e os links is.gd/fireloveapp e is.gd/fireloveapk. Não mostra QR, chave nem nome do Pix. Grava em tempo real: deixe esta tela aberta até terminar.</p>' +
+      '<div id="comPrecos" style="margin:0 0 12px;padding:10px;border:1px solid var(--bd);border-radius:12px"><span class="mu sm">Carregando os planos…</span></div>' +
       (NATIVE ? '<div class="banner i" style="margin-bottom:10px">📱 No app do ADM o Android não deixa salvar nem compartilhar vídeo. Para baixar ou mandar no WhatsApp, gere pelo navegador: toque em <b>🌐 Abrir no navegador</b> e entre com sua conta.</div>' : '') +
       '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="s p" id="btnCom">🎬 Gerar comercial</button>' + (NATIVE ? '<button class="s" id="btnComNav">🌐 Abrir no navegador</button>' : '') + '</div>' +
       '<div id="comRun" style="display:none;margin-top:10px"><div style="height:10px;border-radius:6px;background:var(--bd);overflow:hidden"><i id="comBar" style="display:block;height:100%;width:0;background:var(--c);transition:width .3s"></i></div><div class="mu sm" id="comSt" style="margin-top:6px"></div></div>' +
       '<video id="comVid" controls playsinline preload="metadata" style="display:none;width:100%;max-height:70vh;margin-top:10px;border-radius:12px;background:#000"></video>' +
       '<div id="comActs" style="display:none;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="s p" id="btnComDl">⬇️ Baixar vídeo</button><button class="s" id="btnComSh">↗️ Compartilhar</button><button class="s" id="btnComWa">💬 Enviar no WhatsApp</button></div></div>';
   }
+  /* O APK do ADM 1.8 (versionCode 4) não traz comercial.js embutido e o atualizador não baixava o arquivo (hash igual ao do índice embutido):
+     window.FLComercial ficava vazio. Se faltar, busca o mesmo arquivo publicado no GitHub Pages antes de desistir. */
+  var GER_P = null;
+  function carregarGerador() {
+    if (window.FLComercial) return Promise.resolve(window.FLComercial);
+    if (GER_P) return GER_P;
+    var urls = [FL_CFG.appUrl + 'comercial.js', 'https://cdn.jsdelivr.net/gh/aleborges103-prog/ManuDesk@main/extras/firelove/web/comercial.js'];
+    GER_P = urls.reduce(function (pr, u) {
+      return pr.then(function () {
+        if (window.FLComercial) return;
+        return new Promise(function (ok) { var sc = document.createElement('script'); sc.src = u + '?t=' + Math.floor(Date.now() / 6e4); sc.onload = sc.onerror = function () { ok(); }; document.head.appendChild(sc); });
+      });
+    }, Promise.resolve()).then(function () { GER_P = null; if (!window.FLComercial) throw new Error('O gerador não carregou (comercial.js). Confira a internet e toque em ↻.'); return window.FLComercial; });
+    return GER_P;
+  }
+  /* valores do comercial = os da aba 👑 Planos (fl_plans, ativos), lidos do servidor na hora de mostrar e de novo na hora de gerar */
+  function buscarPlanosCom() {
+    return sb.from('fl_plans').select('*').eq('ativo', true).order('ordem').then(function (r) { if (r.error) throw r.error; return r.data || []; });
+  }
+  function desenharValores(mn, plans) {
+    var box = U.$('#comPrecos', mn); if (!box) return;
+    box.innerHTML = '<b style="font-size:15px">💲 Valores que vão no vídeo</b>' +
+      (plans.length ? plans.map(function (p) { return '<div style="display:flex;justify-content:space-between;gap:8px;margin:6px 0"><span>' + U.esc(p.nome) + '</span><b>' + U.esc(U.money(p.preco)) + '</b></div>'; }).join('')
+        : '<div class="mu sm" style="margin:6px 0">Nenhum plano ativo.</div>') +
+      '<div class="mu sm" style="margin:4px 0 8px">São os valores da aba 👑 Planos (os mesmos cobrados no app). A voz fala até R$ 9.999,99.</div>' +
+      '<button class="s" id="btnComEditar">✏️ Editar valores</button>';
+    U.$('#btnComEditar', mn).onclick = function () { abrir('planos'); };
+  }
   function ligarComercial(mn) {
     var $ = function (id) { return U.$('#' + id, mn); };
+    buscarPlanosCom().then(function (pl) { desenharValores(mn, pl); }).catch(function (e) { var bx = $('comPrecos'); if (bx) bx.innerHTML = '<span class="mu sm">Não carreguei os planos: ' + U.esc(FL.erro(e)) + '</span>'; });
+    carregarGerador().catch(function () {});
     function show(msg, f) { var r = $('comRun'); if (!r) return; r.style.display = ''; $('comSt').textContent = msg; if (f != null) $('comBar').style.width = Math.round(clamp01(f) * 100) + '%'; }
     function clamp01(x) { return Math.max(0, Math.min(1, x)); }
     if ($('btnComNav')) $('btnComNav').onclick = function () { abrirUrl(FL_CFG.adminUrl + '#inicio'); };
     if (COM.blob) { var v0 = $('comVid'); v0.src = COM.url; v0.style.display = ''; $('comActs').style.display = 'flex'; }
     $('btnCom').onclick = function () {
       var b = this;
-      if (!window.FLComercial) return aviso('O gerador não carregou. Confira a internet e toque em ↻.');
-      if (!FLComercial.supported()) return aviso('Este aparelho/navegador não grava vídeo. Tente no Chrome (Android/PC) ou no Safari atualizado (iPhone).');
-      b.disabled = true; $('comActs').style.display = 'none'; show('Buscando os planos e preços atuais…', 0.02);
+      if (window.FLComercial && !FLComercial.supported()) return aviso('Este aparelho/navegador não grava vídeo. Tente no Chrome (Android/PC) ou no Safari atualizado (iPhone).');
+      b.disabled = true; $('comActs').style.display = 'none'; show('Buscando os planos e valores atuais…', 0.02);
       // iPhone/Safari: áudio e vídeo só tocam se forem destravados dentro do toque
       var AC = window.AudioContext || window.webkitAudioContext, ac = null, vid = document.createElement('video');
       try { ac = new AC(); ac.resume(); } catch (e) { ac = null; }
       try { vid.playsInline = true; vid.setAttribute('playsinline', ''); var pp = vid.play(); if (pp && pp.catch) pp.catch(function () {}); } catch (e) { }
-      sb.from('fl_plans').select('*').eq('ativo', true).order('ordem').then(function (r) {
-        if (r.error) throw r.error;
-        var plans = r.data || []; if (!plans.length) throw new Error('Nenhum plano ativo em Planos.');
+      carregarGerador().then(function () {
+        if (!FLComercial.supported()) throw new Error('Este aparelho/navegador não grava vídeo. Tente no Chrome (Android/PC) ou no Safari atualizado (iPhone).');
+        return buscarPlanosCom();   // sempre do servidor, na hora (sem cache)
+      }).then(function (plans) {
+        desenharValores(mn, plans);
+        if (!plans.length) throw new Error('Nenhum plano ativo em Planos.');
         var P = FLComercial.normPlans(plans); $('comPr').textContent = ' (' + P.map(function (p) { return p.name + ' ' + FLComercial.money(p.price); }).join(' · ') + ')';
         return FLComercial.generate({ plans: plans, audioContext: ac, video: vid, onProgress: function (m, f) { show(m, f); } });
       }).then(function (r) {
@@ -166,7 +199,7 @@
   }
 
   /* ================= SITE DO FIRELOVE (Página pública) ================= */
-  var SITE_URL = 'https://is.gd/firelovesite';   /* link do site: trocar só aqui */
+  var SITE_URL = 'https://firelove.com.br';   /* link do site (domínio do dono): trocar só aqui */
   var MSG_SITE = 'Conheça o FireLove 🔥 a rede social liberal para casais e solteiros +18. Veja como funciona e deixe seu comentário: ' + SITE_URL;
   function cardSite() {
     return '<div class="card" style="margin-top:12px"><b>🌐 Site do FireLove</b><div class="mu sm" style="word-break:break-all;margin-top:4px">' + U.esc(SITE_URL) + '</div>' +
@@ -984,19 +1017,21 @@
   }
 
   /* ================= PLANOS ================= */
+  /* "29,90", "1.234,56", "29.90" -> número (antes "29.90" virava 2990) */
+  function precoBR(t) { t = String(t || '').replace(/R\$|\s/g, ''); if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.'); else if (!/^\d+\.\d{1,2}$/.test(t)) t = t.replace(/\./g, ''); return /^\d+(\.\d{1,2})?$/.test(t) ? parseFloat(t) : NaN; }
   function abaPlanos() {
     var mn = casca('Planos', carreg);
     sb.from('fl_plans').select('*').order('ordem').then(function (r) {
       if (r.error) throw r.error;
       var l = r.data || [];
-      mn.innerHTML = '<div class="banner i">Os perfis veem só os planos ativos. Alterar preço não muda pedidos já gerados.</div>' + l.map(function (p) {
+      mn.innerHTML = '<div class="banner i">Os perfis veem só os planos ativos. Alterar preço não muda pedidos já gerados. Os valores salvos aqui são os que vão no 🎬 comercial.</div>' + l.map(function (p) {
         return '<div class="card" data-p="' + U.esc(p.id) + '"><div class="row"><div><label>Nome</label><input class="pn" value="' + U.esc(p.nome) + '"></div><div style="flex:0 0 90px"><label>Dias</label><input class="pd" type="number" value="' + p.dias + '"></div><div style="flex:0 0 110px"><label>Preço R$</label><input class="pp" inputmode="decimal" value="' + Number(p.preco).toFixed(2).replace('.', ',') + '"></div></div>' +
           '<div class="between" style="margin-top:10px"><label style="display:flex;margin:0;color:var(--tx)"><input type="checkbox" class="pa"' + (p.ativo ? ' checked' : '') + '>Ativo</label><div class="row" style="flex:0 0 auto"><button class="s r" data-del>Excluir</button><button class="s p" data-sv>Salvar</button></div></div></div>';
       }).join('') + '<button class="b b2" id="pnv">➕ Novo plano</button>';
       U.$$('[data-p]', mn).forEach(function (el) {
         var id = el.dataset.p;
         U.$('[data-sv]', el).onclick = function () {
-          var d = { nome: U.$('.pn', el).value.trim(), dias: parseInt(U.$('.pd', el).value, 10), preco: parseFloat(U.$('.pp', el).value.replace(/\./g, '').replace(',', '.')), ativo: U.$('.pa', el).checked };
+          var d = { nome: U.$('.pn', el).value.trim(), dias: parseInt(U.$('.pd', el).value, 10), preco: precoBR(U.$('.pp', el).value), ativo: U.$('.pa', el).checked };
           if (!d.nome || !(d.dias > 0) || !(d.preco > 0)) return aviso('Preencha nome, dias e preço.');
           sb.from('fl_plans').update(d).eq('id', id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Plano salvo.'); abaPlanos(); });
         };
@@ -1004,7 +1039,7 @@
       });
       U.$('#pnv').onclick = function () {
         perguntar('Novo plano', [{ id: 'n', rotulo: 'Nome (ex.: Semestral)' }, { id: 'd', rotulo: 'Dias', tipo: 'number' }, { id: 'p', rotulo: 'Preço R$ (ex.: 35,90)' }], 'Criar').then(function (v) {
-          if (!v) return; var d = { id: 'p' + Date.now().toString(36), nome: v.n.trim(), dias: parseInt(v.d, 10), preco: parseFloat(v.p.replace(/\./g, '').replace(',', '.')), ativo: true, ordem: l.length + 1 };
+          if (!v) return; var d = { id: 'p' + Date.now().toString(36), nome: v.n.trim(), dias: parseInt(v.d, 10), preco: precoBR(v.p), ativo: true, ordem: l.length + 1 };
           if (!d.nome || !(d.dias > 0) || !(d.preco > 0)) return aviso('Preencha nome, dias e preço.');
           sb.from('fl_plans').insert(d).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); abaPlanos(); });
         });
