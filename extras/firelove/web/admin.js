@@ -78,8 +78,8 @@
         box(s.banidos, 'e-mails banidos', 'seguranca:banidos') + box(s.sem_cpf || 0, 'sem CPF (pedido no próximo acesso)', 'casais:semcpf') + box(s.cpfs_banidos || 0, 'CPFs banidos', 'seguranca:cpfs') +
         box(s.pag_aguardando, 'pagamentos em aberto', 'pagamentos') + box(s.revisao || 0, 'em revisão', 'conteudo:revisao') + box(s.denuncias_abertas, 'denúncias abertas', 'denuncias') + box(U.money(s.receita_mes), 'recebido no mês', '') + box(U.money(s.receita_total), 'recebido no total', '') +
         box(s.posts, 'postagens', 'conteudo:posts') + box(s.comentarios, 'comentários', 'conteudo:comentarios') + box(s.lives_agora, 'lives agora', 'conteudo:lives') + box(s.curtidas, 'curtidas', '') + box(s.seguidores, 'seguidas', '') + box(s.mensagens, 'mensagens', '') +
-        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + '<div class="card" data-go="seguranca:prints" style="cursor:pointer" id="prsplit"><span class="mu sm">prints 7 dias por plataforma…</span></div>' + box(s.filtro_7d, 'registros do filtro (7 dias)', 'seguranca:filtro') + '</div>' + cardSite() + cardComercial() + cardLinks();
-      ligarLinks(mn); ligarComercial(mn); ligarSite(mn);
+        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + '<div class="card" data-go="seguranca:prints" style="cursor:pointer" id="prsplit"><span class="mu sm">prints 7 dias por plataforma…</span></div>' + box(s.filtro_7d, 'registros do filtro (7 dias)', 'seguranca:filtro') + '</div>' + cardSite() + cardComercial() + cardLinks() + cardEncurtador();
+      ligarLinks(mn); ligarComercial(mn); ligarSite(mn); ligarEncurtador(mn);
       contarSitePend().then(function (n) {
         var d = U.$('#sitepend', mn); if (!d || !n) return;
         d.innerHTML = '<div class="banner e" style="cursor:pointer">🌐 ' + n + ' comentário(s) do site aguardando aprovação — toque para ver.</div>';
@@ -171,7 +171,7 @@
   function cardSite() {
     return '<div class="card" style="margin-top:12px"><b>🌐 Site do FireLove</b><div class="mu sm" style="word-break:break-all;margin-top:4px">' + U.esc(SITE_URL) + '</div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="s" id="stcp">📋 Copiar link</button><button class="s" id="stsh">↗️ Compartilhar</button>' +
-      '<button class="s p" id="stwa">💬 Enviar no WhatsApp</button><button class="s" id="stab">🔗 Abrir</button><button class="s" id="stcm">💬 Comentários do site</button></div></div>';
+      '<button class="s p" id="stwa">💬 Enviar no WhatsApp</button><button class="s" id="stab">🔗 Abrir</button><button class="s" data-enc="' + U.esc(SITE_URL) + '">✂️ Encurtar</button><button class="s" id="stcm">💬 Comentários do site</button></div></div>';
   }
   function ligarSite(mn) {
     U.$('#stcp', mn).onclick = function () { copiar(SITE_URL, 'Link copiado!'); };
@@ -240,7 +240,7 @@
       if (i === 2) h += '<div class="mu sm" style="margin-top:10px">Só para você (administrador):</div>';
       h += '<div style="margin-top:8px"><div class="sm">' + l[1] + '</div><div class="mu sm" style="word-break:break-all">' + l[2] + '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="s" data-lk="cp" data-u="' + l[2] + '">Copiar</button>' +
-        '<button class="s" data-lk="ab" data-u="' + l[2] + '">' + (l[0].indexOf('and') >= 0 ? 'Baixar' : 'Abrir') + '</button></div></div>';
+        '<button class="s" data-lk="ab" data-u="' + l[2] + '">' + (l[0].indexOf('and') >= 0 ? 'Baixar' : 'Abrir') + '</button><button class="s" data-enc="' + l[2] + '">✂️ Encurtar</button></div></div>';
     });
     h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><button class="s p" id="lkwa">💬 Enviar no WhatsApp</button><button class="s" id="lksh">↗️ Compartilhar</button><button class="s" id="lkcp">📋 Copiar mensagem</button></div></div>';
     return h;
@@ -253,6 +253,34 @@
       if (navigator.share) navigator.share({ title: 'FireLove', text: MSG_DIV }).catch(function () {});
       else abrirUrl('https://wa.me/?text=' + encodeURIComponent(MSG_DIV));
     };
+  }
+
+  /* ================= 1.8.2: ENCURTADOR DE LINKS (site grátis do dono, embutido) =================
+     O site não manda X-Frame-Options nem CSP frame-ancestors (conferido 08/12/2026) -> iframe funciona.
+     Ele NÃO aceita o link por parâmetro na URL: o botão "✂️ Encurtar" copia o link, abre o encurtador aqui e o ADM toca em "Colar" lá. */
+  var ENC_URL = 'https://encurtador-de-links-app.netlify.app/';
+  function cardEncurtador() {
+    return '<div class="card enc-card" id="encCard" style="margin-top:12px"><div class="between"><b>🔗 Encurtador</b><span><button class="s" id="encTg">Mostrar</button> <button class="s" id="encNv">↗️ Nova aba</button></span></div>' +
+      '<p class="mu sm" style="margin:6px 0 0">Cria links curtos is.gd com o nome que você quiser (grátis). Nos links acima, <b>✂️ Encurtar</b> copia o link e abre o encurtador aqui: toque em <b>Colar</b> no campo 1 (ou segure o campo e cole).</p>' +
+      '<div id="encDica" class="banner i" hidden style="margin-top:8px"></div><div id="encBox" hidden></div></div>';
+  }
+  function ligarEncurtador(mn) {
+    var box = U.$('#encBox', mn), tg = U.$('#encTg', mn);
+    function mostrar(abrir) {
+      if (abrir && !box.firstChild) box.innerHTML = '<iframe class="enc-frame" src="' + ENC_URL + '" title="Encurtador de links" allow="clipboard-read; clipboard-write" referrerpolicy="no-referrer"></iframe>';
+      box.hidden = !abrir; tg.textContent = abrir ? 'Esconder' : 'Mostrar';
+    }
+    tg.onclick = function () { mostrar(box.hidden); };
+    U.$('#encNv', mn).onclick = function () { abrirUrl(ENC_URL); };
+    U.$$('[data-enc]', mn).forEach(function (b) {
+      b.onclick = function () {
+        var u = b.dataset.enc;
+        copiar(u, 'Link copiado! No encurtador, toque em Colar.');
+        var d = U.$('#encDica', mn); d.hidden = false; d.innerHTML = '📋 Copiado: <b style="word-break:break-all">' + U.esc(u) + '</b><br>Toque em <b>Colar</b> no campo 1 abaixo (ou segure o campo e cole) e depois em <b>Encurtar agora</b>.';
+        mostrar(true);
+        setTimeout(function () { U.$('#encCard', mn).scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+      };
+    });
   }
 
   /* ================= PERFIS (casais e solteiros; a aba continua com id 'casais') ================= */
