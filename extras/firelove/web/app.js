@@ -328,7 +328,7 @@
       if (!ses) { carregando(false); return telaLogin(); }
       S.user = ses.user; sb._uid = ses.user.id;
       return Promise.all([carregarMe(), sb.from('fl_settings').select('*').eq('id', 1).maybeSingle(), sb.from('fl_cpf').select('user_id').eq('user_id', ses.user.id).maybeSingle()]).then(function (rs) {
-        S.cfg = rs[1].data || {}; FL.CFG = S.cfg; FL.setFiltros(S.cfg); FL.espConfig(S.me, S.cfg);   /* 1.7.5: marca de quem está vendo */
+        S.cfg = rs[1].data || {}; FL.CFG = S.cfg; try { if (window.Live && Live.setIce) Live.setIce(S.cfg.live_ice); } catch (e) {}   /* 1.8.6 */ FL.setFiltros(S.cfg); FL.espConfig(S.me, S.cfg);   /* 1.7.5: marca de quem está vendo */
         carregando(false);
         if (S.me && (S.me.status === 'bloqueado' || S.me.idade_status === 'menor')) return telaBloqueado();
         if (!rs[2].error && !rs[2].data) return telaCPF();                            /* 1.5: conta sem CPF -> pede antes de continuar */
@@ -347,6 +347,7 @@
     ping();
     contarNotif(); if (!S.notifIv) S.notifIv = setInterval(function () { contarNotif(); conferirConvites(); }, 60000);   /* 1.7.7: avisos de @; 1.8: convites de live */
     ouvirConvites(); conferirConvites();
+    iniciarAvisos();   /* 1.8.6 */
   }
   /* 1.6: "Online agora" / visto por último */
   function ping() {
@@ -401,7 +402,8 @@
   }
   function sair() {
     pararChat(); if (S.canal) { try { sb.removeChannel(S.canal); } catch (e) {} S.canal = null; }
-    sb.auth.signOut().finally(function () { S.me = null; S.user = null; sb._uid = null; S.tab = 'feed'; telaLogin(); });
+    if (S.canalAv) { try { sb.removeChannel(S.canalAv); } catch (e) {} S.canalAv = null; }
+    (window.FLAvisos ? FLAvisos.sair(sb) : Promise.resolve()).then(function () {}, function () {}).then(function () { return sb.auth.signOut(); }).finally(function () { S.me = null; S.user = null; sb._uid = null; S.tab = 'feed'; telaLogin(); });
   }
 
   /* ================= ESTRUTURA COM ABAS ================= */
@@ -723,34 +725,194 @@
     inp.addEventListener('blur', function () { setTimeout(fechar, 250); });
     inp.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) { e.stopPropagation(); fechar(); } });
   }
-  /* ---- avisos (notificações) ---- */
+  /* ---- avisos (notificações) ----
+     1.7.7: @menções; 1.8: respostas; 1.8.6: TODOS os avisos — mensagem, curtida (foto/vídeo/post), curtida no comentário, comentário
+     no post, resposta, menção, novo seguidor, curtida no perfil. O banco cria (gatilhos), agrupa (qtd: várias mensagens/comentários
+     da mesma pessoa = 1 aviso), não repete curtida/seguir (curtir-descurtir-curtir = 1 aviso), não avisa a si mesmo nem com bloqueio
+     e respeita os tipos desligados (ADM e usuário). Free não vê QUEM curtiu o perfil / seguiu (se não for mútuo) / mandou mensagem
+     (regra do Premium): o aviso chega sem nome (anonimo). Sino = não lidos; tocar abre o lugar e marca como lido. */
+  var AV_SEL = 'id,tipo,qtd,anonimo,post_id,comment_id,lida_em,created_at,de_id,de:fl_profiles!fl_notificacoes_de_id_fkey(id,apelido,fotos,premium_until,status,visto_em),post:fl_posts(tipo,midias)';
+  var AV_TIPOS = [['mensagem', '💬', 'Mensagens novas no chat'], ['curtida', '❤️', 'Curtidas nas suas fotos, vídeos e postagens'], ['comentario', '💭', 'Comentários nas suas postagens'],
+    ['curtida_com', '👍', 'Curtidas nos seus comentários'], ['resposta', '↩️', 'Respostas aos seus comentários'], ['mencao', '@', 'Quando marcarem vocês com @'],
+    ['seguidor', '👥', 'Novos seguidores'], ['curtida_perfil', '💘', 'Curtidas no perfil (aba Curtidas)']];
+  function avGrupo(t) { return t === 'mencao_com' ? 'mencao' : t; }
+  function textoAviso(n) {
+    var de = n.anonimo || !n.de ? null : n.de.apelido, q = n.qtd || 1, pt = n.post || {};
+    var oque = pt.midias && pt.midias.length > 1 ? 'sua postagem' : pt.tipo === 'foto' ? 'sua foto' : pt.tipo === 'video' ? 'seu vídeo' : 'sua postagem';
+    switch (n.tipo) {
+      case 'mensagem': return de ? de + ' enviou ' + (q > 1 ? q + ' mensagens' : 'uma mensagem') : 'Você recebeu ' + (q > 1 ? q + ' mensagens' : 'uma mensagem') + ' no privado 🔒';
+      case 'curtida': return (de || 'Alguém') + ' curtiu ' + oque;
+      case 'curtida_com': return (de || 'Alguém') + ' curtiu seu comentário';
+      case 'comentario': return (de || 'Alguém') + (q > 1 ? ' fez ' + q + ' comentários em ' : ' comentou em ') + oque;
+      case 'resposta': return (de || 'Alguém') + ' respondeu ao seu comentário';
+      case 'mencao': return (de || 'Alguém') + ' marcou vocês numa postagem';
+      case 'mencao_com': return (de || 'Alguém') + ' marcou vocês num comentário';
+      case 'seguidor': return de ? de + ' começou a seguir vocês' : 'Um perfil começou a seguir vocês 🔒';
+      case 'curtida_perfil': return de ? de + ' curtiu vocês' : 'Um perfil curtiu vocês 🔒';
+    }
+    return (de || 'FireLove') + ': novo aviso';
+  }
+  function iconeAviso(t) { return { mensagem: '💬', curtida: '❤️', curtida_com: '👍', comentario: '💭', resposta: '↩️', mencao: '@', mencao_com: '@', seguidor: '👥', curtida_perfil: '💘' }[t] || '🔔'; }
   function contarNotif() {
     if (!S.me) return Promise.resolve(0);
     return sb.from('fl_notificacoes').select('id', { count: 'exact', head: true }).eq('user_id', S.me.id).is('lida_em', null).then(function (r) {
       var n = r.count || 0, antes = S.notifN;
       S.notifN = n; badgeNotif();
-      if (antes != null && n > antes) toast('🔔 Novo aviso (marcação ou resposta). Toque no sino para ver.');
+      if (antes != null && n > antes && !S.avRT) toast('🔔 Novo aviso. Toque no sino para ver.');
       return n;
     }, function () { return 0; });
   }
   function badgeNotif() {
+    try { if (window.FLAvisos) FLAvisos.badge((S.notifN || 0)); } catch (e) {}
     var b = U.$('#hn'); if (!b) return;
     var s = U.$('.bd', b);
     if (S.notifN) { if (!s) { s = document.createElement('span'); s.className = 'bd'; b.appendChild(s); } s.textContent = S.notifN > 99 ? '99+' : S.notifN; } else if (s) s.parentNode.removeChild(s);
   }
+  /* abrir o lugar do aviso (e marcar como lido) */
+  function irAviso(n) {
+    if (!n.lida_em) { n.lida_em = new Date().toISOString(); sb.rpc('fl_notif_lidas', { p_ids: [n.id] }).then(function () { contarNotif(); }); }
+    var de = !n.anonimo && n.de && n.de.id;
+    if (n.tipo === 'mensagem') { if (de && FL.isPremium(S.me)) irPara(function () { abrirChat(de); }); else { S.pilha = []; abrirAba('conversas'); } return; }
+    if (n.tipo === 'seguidor') { if (de) irPara(function () { verCasal(de); }); else irPara(function () { listaSeguir('seguidores'); }); return; }
+    if (n.tipo === 'curtida_perfil') { if (de) irPara(function () { verCasal(de); }); else { S.pilha = []; abrirAba('curtidas'); } return; }
+    if (n.post_id) { S.focoCom = n.comment_id || null; irPara(function () { telaPost(n.post_id, n.tipo !== 'curtida' && n.tipo !== 'mencao'); }); }
+  }
+  function abrirAvisoId(id) {
+    if (!id || !S.me) return;
+    sb.from('fl_notificacoes').select(AV_SEL).eq('id', id).maybeSingle().then(function (r) { if (r.data) irAviso(r.data); else irPara(telaNotif); });
+  }
   function telaNotif() {
-    var mn = casca('Avisos', '<div class="card" id="nlst"><div class="vazio"><span class="spin"></span></div></div>', { voltar: true, semNotif: true });
-    sb.from('fl_notificacoes').select('id,tipo,post_id,comment_id,lida_em,created_at,de:fl_profiles!fl_notificacoes_de_id_fkey(id,apelido,fotos,premium_until,status)').eq('user_id', S.me.id).order('created_at', { ascending: false }).limit(60).then(function (r) {
+    var mn = casca('Avisos', '<div id="avtopo"></div><div class="row av-acoes"><button class="s" id="avtodas">✓ Marcar todas como lidas</button><button class="s" id="avcfg">⚙️ Ajustes</button></div><div class="card" id="nlst"><div class="vazio"><span class="spin"></span></div></div>', { voltar: true, semNotif: true });
+    cardPermissao(U.$('#avtopo'));
+    U.$('#avcfg', mn).onclick = function () { irPara(telaAvisosCfg); };
+    U.$('#avtodas', mn).onclick = function () {
+      sb.rpc('fl_notif_lidas', { p_ids: null }).then(function () { S.notifN = 0; badgeNotif(); U.$$('.notif.nova', mn).forEach(function (d) { d.classList.remove('nova'); }); toast('Todos os avisos marcados como lidos.'); });
+    };
+    sb.from('fl_notificacoes').select(AV_SEL).eq('user_id', S.me.id).order('created_at', { ascending: false }).limit(80).then(function (r) {
       var el = U.$('#nlst'); if (!el) return;
-      var l = (r.data || []).filter(function (n) { return n.de; });
-      if (!l.length) { el.innerHTML = '<div class="vazio">Nenhum aviso por enquanto. Quando alguém marcar vocês com @ ou responder um comentário de vocês, aparece aqui.</div>'; return; }
-      el.innerHTML = l.map(function (n) {
-        return '<div class="conv notif' + (n.lida_em ? '' : ' nova') + '" data-np="' + U.esc(n.post_id || '') + '" data-nc="' + (n.tipo === 'mencao_com' || n.tipo === 'resposta' ? '1' : '') + '">' + avatar(n.de) + '<div class="t"><b>' + U.esc(n.de.apelido) + FL.estrela(n.de) + '</b><span>' + (n.tipo === 'resposta' ? 'respondeu ao seu comentário' : 'marcou vocês ' + (n.tipo === 'mencao_com' ? 'num comentário' : 'numa postagem')) + ' · ' + U.quando(n.created_at) + '</span></div></div>';
+      var l = (r.data || []).filter(function (n) { return n.anonimo || n.de; });   /* de sumiu = bloqueio/banido/conta apagada */
+      if (!l.length) { el.innerHTML = '<div class="vazio">Nenhum aviso por enquanto. Mensagens, curtidas, comentários, respostas, marcações e novos seguidores aparecem aqui.</div>'; return; }
+      el.innerHTML = l.map(function (n, k) {
+        var av = n.anonimo || !n.de ? '<div class="av av-anon">' + iconeAviso(n.tipo) + '</div>' : avatar(n.de);
+        return '<div class="conv notif' + (n.lida_em ? '' : ' nova') + '" data-k="' + k + '">' + av + '<div class="t"><b class="av-txt">' + U.esc(textoAviso(n)) + '</b><span>' + iconeAviso(n.tipo) + ' ' + U.quando(n.created_at) + '</span></div>' + (n.lida_em ? '' : '<i class="av-ponto" aria-label="não lido"></i>') + '</div>';
       }).join('');
       FL.preencher(el);
-      U.$$('[data-np]', el).forEach(function (d) { d.onclick = function () { if (d.dataset.np) irPara(function () { telaPost(d.dataset.np, !!d.dataset.nc); }); }; });
-      sb.rpc('fl_notif_lidas').then(function () { S.notifN = 0; badgeNotif(); });
+      U.$$('[data-k]', el).forEach(function (d) { d.onclick = function () { var n = l[+d.dataset.k]; d.classList.remove('nova'); var p = U.$('.av-ponto', d); if (p) p.remove(); irAviso(n); }; });
     });
+  }
+  /* cartão para ligar o aviso no celular (pedido amigável; a permissão só é pedida no toque) */
+  function cardPermissao(box) {
+    if (!box || !window.FLAvisos) return;
+    var A = FLAvisos, sit = A.situacao(), perm = A.permissao(), cfg = S.avCfg || {};
+    if (sit === 'apk') { box.innerHTML = '<div class="card av-perm"><b>📱 No app Android</b><p class="mu sm">Os avisos aparecem aqui no sino, com contador e vibração com o app aberto. O aviso na barra do celular com o app fechado precisa de uma versão nova do APK. Quem usa pelo navegador (Chrome) já recebe.</p></div>'; return; }
+    if (sit === 'ios-instalar') { box.innerHTML = '<div class="card av-perm"><b>📱 Avisos no iPhone</b><p class="mu sm">No iPhone (iOS 16.4 ou mais novo), os avisos no celular funcionam com o FireLove na Tela de Início: toque em Compartilhar <b>⬆️</b> → <b>Adicionar à Tela de Início</b>, abra pelo ícone e ative aqui.</p></div>'; return; }
+    if (sit !== 'ok') { box.innerHTML = ''; return; }
+    if (perm === 'granted' && cfg.celular !== false) { box.innerHTML = ''; return; }
+    if (perm === 'denied') { box.innerHTML = '<div class="card av-perm"><b>🔕 Avisos no celular bloqueados</b><p class="mu sm">O navegador está bloqueando as notificações do FireLove. Para liberar: toque no cadeado 🔒 ao lado do endereço → Permissões → Notificações → Permitir.</p></div>'; return; }
+    box.innerHTML = '<div class="card av-perm"><b>🔔 Receber avisos no celular?</b><p class="mu sm">Mensagens, curtidas, comentários e novos seguidores aparecem na tela do celular, mesmo com o FireLove fechado. Você escolhe quais em ⚙️ Ajustes.</p><button class="b" id="avlig">Ativar avisos</button></div>';
+    U.$('#avlig', box).onclick = function () { ligarCelular(true).then(function () { cardPermissao(box); }); };
+  }
+  function ligarCelular(liga) {
+    var A = window.FLAvisos; if (!A) return Promise.resolve();
+    S.avCfg = S.avCfg || { off: [], celular: true }; S.avCfg.celular = liga;
+    var grava = sb.from('fl_notif_cfg').upsert({ user_id: S.me.id, off: S.avCfg.off || [], celular: liga, updated_at: new Date().toISOString() });
+    if (!liga) return grava.then(function () { return A.desligarPush(sb); }).then(function () { toast('Avisos no celular desligados.'); });
+    return grava.then(function () { return A.ativar(sb); }).then(function (r) {
+      try { SafeLS.setItem('fl-av-pediu', '1'); } catch (e) {}
+      if (r.perm === 'granted') toast(r.push ? '🔔 Avisos ativados! Chegam mesmo com o FireLove fechado.' : '🔔 Avisos ativados com o FireLove aberto ou em segundo plano.');
+      else if (r.perm === 'denied') aviso('O navegador bloqueou as notificações. Para liberar: cadeado 🔒 ao lado do endereço → Notificações → Permitir.');
+      return r;
+    });
+  }
+  function telaAvisosCfg() {
+    var cfg = S.avCfg || { off: [], celular: true }, glob = S.cfg || {}, goff = glob.avisos_off || [];
+    var A = window.FLAvisos, sit = A ? A.situacao() : 'nao';
+    var mn = casca('Ajustes de avisos', '<div class="card"><h3>🔔 O que avisar</h3><p class="mu sm">Desligado = não aparece no sino nem no celular.</p>' +
+      AV_TIPOS.map(function (t) {
+        var bloq = goff.indexOf(t[0]) >= 0;
+        return '<label class="av-sw' + (bloq ? ' off' : '') + '"><span>' + t[1] + ' ' + U.esc(t[2]) + (bloq ? ' <small>(desligado pela administração)</small>' : '') + '</span><input type="checkbox" data-t="' + t[0] + '"' + (bloq ? ' disabled' : (cfg.off || []).indexOf(t[0]) < 0 ? ' checked' : '') + '></label>';
+      }).join('') + '</div>' +
+      '<div class="card"><h3>📱 Aviso no celular</h3>' + (glob.avisos_celular === false ? '<p class="mu sm">Desligado pela administração no momento.</p>' :
+        sit === 'ok' ? '<label class="av-sw"><span>Mostrar na tela do celular/computador</span><input type="checkbox" id="avcel"' + (cfg.celular !== false && A.permissao() === 'granted' ? ' checked' : '') + '></label><p class="mu sm" id="avst"></p><button class="s" id="avtes">Mostrar um aviso de teste</button>' : '<div id="avtopo2"></div>') + '</div>', { voltar: true, semNotif: true });
+    U.$$('[data-t]', mn).forEach(function (c) {
+      c.onchange = function () {
+        var off = (cfg.off || []).filter(function (x) { return x !== c.dataset.t; }); if (!c.checked) off.push(c.dataset.t);
+        cfg.off = off; S.avCfg = cfg;
+        sb.from('fl_notif_cfg').upsert({ user_id: S.me.id, off: off, celular: cfg.celular !== false, updated_at: new Date().toISOString() }).then(function (r) { if (r.error) { c.checked = !c.checked; return aviso(FL.erro(r.error)); } toast(c.checked ? 'Aviso ligado.' : 'Aviso desligado.'); });
+      };
+    });
+    if (U.$('#avtopo2', mn)) cardPermissao(U.$('#avtopo2', mn));
+    var st = U.$('#avst', mn);
+    var mostra = function () {
+      if (!st) return;
+      var perm = A.permissao();
+      A.inscricao().then(function (s) {
+        st.textContent = perm === 'denied' ? '🔕 Bloqueado no navegador: cadeado 🔒 ao lado do endereço → Notificações → Permitir.' : perm !== 'granted' || cfg.celular === false ? 'Desligado.' :
+          s ? '✅ Ligado, inclusive com o FireLove fechado.' : '✅ Ligado com o FireLove aberto ou em segundo plano.';
+      });
+    };
+    mostra();
+    if (U.$('#avcel', mn)) U.$('#avcel', mn).onchange = function () { var c = this; ligarCelular(c.checked).then(function () { cfg = S.avCfg; c.checked = cfg.celular !== false && A.permissao() === 'granted'; mostra(); }); };
+    if (U.$('#avtes', mn)) U.$('#avtes', mn).onclick = function () {
+      if (A.permissao() !== 'granted') return aviso('Ative o aviso no celular primeiro.');
+      A.mostrar('FireLove', '🔔 Assim chega um aviso no seu celular.', 'fl-teste', null).then(function (ok) { if (!ok) aviso('Não foi possível mostrar o aviso neste aparelho.'); });
+    };
+  }
+  /* tempo real: aviso novo/atualizado (Realtime em fl_notificacoes, RLS = só o dono) */
+  var AV_VISTOS = {};
+  function novoAviso(id, deFora) {
+    if (!id || !S.me) return;
+    var k = id + ':' + Math.floor(Date.now() / 8000);
+    if (AV_VISTOS[k]) return; AV_VISTOS[k] = 1;
+    contarNotif();
+    sb.from('fl_notificacoes').select(AV_SEL).eq('id', id).maybeSingle().then(function (r) {
+      var n = r.data; if (!n || n.lida_em || (!n.anonimo && !n.de)) return;
+      var tx = textoAviso(n), visivel = document.visibilityState === 'visible';
+      if (U.$('#nlst') && visivel && !deFora) telaNotif();
+      if (visivel) {
+        if (n.tipo === 'mensagem' && (S.chatCom === n.de_id || (!n.anonimo && FL.isPremium(S.me)))) return;   /* o chat já avisa ("💬 Nova mensagem") */
+        if (NATIVE && FLNative.alerta) try { FLNative.alerta(); } catch (e) {}
+        toast(iconeAviso(n.tipo) + ' ' + tx);
+        return;
+      }
+      /* app em segundo plano: notificação do sistema (se não tiver Web Push, que já entrega sozinho) */
+      var A = window.FLAvisos, cfg = S.avCfg || {};
+      if (A && !A.pushAtivo && cfg.celular !== false && (S.cfg || {}).avisos_celular !== false) A.mostrar('FireLove', tx, 'fl-' + n.id, n.id);
+    });
+  }
+  function ouvirAvisos() {
+    if (S.canalAv || !S.me) return;
+    try {
+      S.canalAv = sb.channel('fl-av-' + S.me.id).on('postgres_changes', { event: '*', schema: 'public', table: 'fl_notificacoes', filter: 'user_id=eq.' + S.me.id }, function (p) {
+        var n = p.new || {};
+        if (p.eventType === 'DELETE' || n.lida_em) return contarNotif();
+        novoAviso(n.id);
+      }).subscribe(function (st) { S.avRT = st === 'SUBSCRIBED'; });
+    } catch (e) {}
+  }
+  function iniciarAvisos() {
+    ouvirAvisos();
+    sb.from('fl_notif_cfg').select('off,celular').eq('user_id', S.me.id).maybeSingle().then(function (r) {
+      S.avCfg = r.data || { off: [], celular: true };
+      var A = window.FLAvisos; if (!A) return;
+      A.aoAbrir = abrirAvisoId;
+      var quer = S.avCfg.celular !== false && (S.cfg || {}).avisos_celular !== false && (S.cfg || {}).avisos_push !== false;
+      A.iniciar(function (m) {
+        if (m.fl === 'abrir') abrirAvisoId(m.id);
+        else if (m.fl === 'aviso' && m.d) novoAviso(m.d.id, true);
+      }).then(function () { return A.sincronizar(sb, quer); }).then(function () {
+        /* pedido amigável, 1 vez por aparelho, alguns segundos depois de entrar */
+        if (A.situacao() !== 'ok' || A.permissao() !== 'default' || S.avCfg.celular === false || (S.cfg || {}).avisos_celular === false) return;
+        if (SafeLS.getItem('fl-av-pediu')) return;
+        setTimeout(function () {
+          if (!S.me || MODAIS.length || A.permissao() !== 'default') return;
+          SafeLS.setItem('fl-av-pediu', '1');
+          dlgMarca({ titulo: 'Receber avisos?', msg: 'Quer ver no celular quando chegar mensagem, curtida, comentário ou novo seguidor? Dá para escolher quais depois, no sino 🔔 › ⚙️ Ajustes.', ok: 'Ativar avisos', cancelar: 'Agora não' }).then(function (ok) { if (ok) ligarCelular(true); });
+        }, 8000);
+      });
+    });
+    var h = /#aviso=(\d+)/.exec(location.hash || '');
+    if (h) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} setTimeout(function () { abrirAvisoId(+h[1]); }, 400); }
   }
   function telaPost(id, abrirCom) {
     casca('Postagem', '<div id="tpp"><div class="vazio"><span class="spin"></span></div></div>', { voltar: true });
@@ -831,8 +993,16 @@
      avisa o autor pelo sino (tipo 'resposta'; se o @ já gerou menção, o aviso vira "respondeu"). Números: máscara de sempre (1.7.6). */
   function abrirComentarios(box, p, atualizarN, foco) {
     box.innerHTML = '<span class="spin"></span>';
-    sb.from('fl_comments').select('id,user_id,texto,created_at,parent_id,autor:fl_profiles!fl_comments_user_id_fkey(id,apelido,fotos,premium_until,status,visto_em),fl_mencoes!fl_mencoes_comment_id_fkey(token,alvo)').eq('post_id', p.id).order('created_at').limit(300).then(function (r) {
+    if (!foco && S.focoCom) { foco = S.focoCom; S.focoCom = null; }   /* 1.8.6: aberto por um aviso -> destaca o comentário */
+    sb.from('fl_comments').select('id,user_id,texto,created_at,parent_id,autor:fl_profiles!fl_comments_user_id_fkey(id,apelido,fotos,premium_until,status,visto_em),fl_mencoes!fl_mencoes_comment_id_fkey(token,alvo),fl_comment_likes(count)').eq('post_id', p.id).order('created_at').limit(300).then(function (r) {
       var l = (r.data || []).filter(function (c) { return c.autor; });
+      /* 1.8.6: curtidas nos comentários — as minhas numa 2ª consulta (contagem vem junto) */
+      return (l.length ? sb.from('fl_comment_likes').select('comment_id').eq('user_id', S.me.id).in('comment_id', l.map(function (c) { return c.id; })) : Promise.resolve({ data: [] })).then(function (rk) {
+        var minhas = {}; (rk.data || []).forEach(function (x) { minhas[x.comment_id] = 1; });
+        return { l: l, minhas: minhas };
+      });
+    }).then(function (o) {
+      var l = o.l, minhas = o.minhas;
       atualizarN(l.length);
       var vis = {}; l.forEach(function (c) { vis[c.id] = c; });
       var filhos = {}, topo = [];
@@ -840,8 +1010,10 @@
       var ok = S.me.status === 'aprovado';
       var um = function (c, resp) {
         var pode = c.user_id === S.me.id || p.user_id === S.me.id;
+        var nk = (c.fl_comment_likes && c.fl_comment_likes[0] || {}).count || 0, eu = !!minhas[c.id];
         return '<div class="com' + (resp ? ' resp' : '') + '" data-cid="' + c.id + '">' + avatar(c.autor, 'av mini') + '<div class="cb"><b>' + U.esc(c.autor.apelido) + FL.estrela(c.autor) + '</b> ' + mencoesHtml(c.texto, c.fl_mencoes) + '<div class="mu sm">' + U.quando(c.created_at) +
-          (ok ? ' · <a href="#" class="cresp" data-rc="' + c.id + '">Responder</a>' : '') + (pode ? ' · <a href="#" data-dc="' + c.id + '">apagar</a>' : '') + '</div></div></div>';
+          (ok ? ' · <a href="#" class="cresp" data-rc="' + c.id + '">Responder</a>' : '') + (pode ? ' · <a href="#" data-dc="' + c.id + '">apagar</a>' : '') + '</div></div>' +
+          '<button type="button" class="clk' + (eu ? ' on' : '') + '" data-cl="' + c.id + '" aria-label="' + (eu ? 'Descurtir' : 'Curtir') + ' comentário" aria-pressed="' + eu + '"><i>' + (eu ? '❤️' : '🤍') + '</i><span>' + (nk || '') + '</span></button></div>';
       };
       box.innerHTML = topo.map(function (c) {
         var fs = filhos[c.id] || [];
@@ -849,6 +1021,21 @@
       }).join('') + (ok ? '<div class="cresp-faixa" hidden><span></span><button type="button" class="lnk" aria-label="Cancelar resposta">✕</button></div><div class="row cin"><input placeholder="Escreva um comentário… (@ para marcar)" maxlength="1000" autocapitalize="sentences"><button class="s p">Enviar</button></div>' : '<p class="mu sm">Comentar fica liberado quando o perfil for aprovado.</p>');
       FL.preencher(box);
       U.$$('[data-dc]', box).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); sb.from('fl_comments').delete().eq('id', a.dataset.dc).then(function () { abrirComentarios(box, p, atualizarN); }); }; });
+      /* 1.8.6: ❤️ no comentário (1 por perfil; curtir/descurtir; servidor recusa bloqueio) */
+      U.$$('[data-cl]', box).forEach(function (bt) {
+        bt.onclick = function (e) {
+          e.preventDefault(); e.stopPropagation();
+          if (S.me.status !== 'aprovado') return aviso('Curtir fica liberado quando o perfil for aprovado.');
+          if (bt.disabled) return;
+          var id = bt.dataset.cl, on = bt.classList.contains('on'), sp = U.$('span', bt), n = (+sp.textContent || 0) + (on ? -1 : 1);
+          bt.classList.toggle('on', !on); U.$('i', bt).textContent = on ? '🤍' : '❤️'; sp.textContent = n > 0 ? n : ''; bt.setAttribute('aria-pressed', String(!on)); bt.disabled = true;
+          var op = on ? sb.from('fl_comment_likes').delete().eq('comment_id', id).eq('user_id', S.me.id) : sb.from('fl_comment_likes').insert({ comment_id: id, user_id: S.me.id });
+          op.then(function (x) {
+            bt.disabled = false;
+            if (x.error && !/duplicate|23505/.test(String(x.error.message || x.error.code))) { aviso(FL.erro(x.error)); abrirComentarios(box, p, atualizarN); }
+          });
+        };
+      });
       var inp = U.$('.cin input', box), bt = U.$('.cin button', box), fx = U.$('.cresp-faixa', box);
       if (!inp) return;
       ligarMencao(inp);   /* 1.7.7 */
@@ -878,7 +1065,7 @@
         });
       };
       bt.onclick = env; inp.onkeydown = function (e) { if (e.key === 'Enter') env(); };
-      if (foco) { var fe = U.$('[data-cid="' + foco + '"]', box); if (fe) { fe.classList.add('pisca'); setTimeout(function () { fe.classList.remove('pisca'); }, 1600); } }
+      if (foco) { var fe = U.$('[data-cid="' + foco + '"]', box); if (fe) { try { fe.scrollIntoView({ block: 'center' }); } catch (er) {} fe.classList.add('pisca'); setTimeout(function () { fe.classList.remove('pisca'); }, 1600); } }
     });
   }
   /* 1.8.5: até 10 fotos/vídeos por postagem (carrossel). Escolher várias de uma vez na galeria; ✕ remove, ‹ › mudam a ordem,

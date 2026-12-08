@@ -995,6 +995,32 @@
     var t = FLNative.avisosToken(); FLNative.avisosDesativar();
     return t ? sb.rpc('fl_admin_device_revoke', { p_token: t }).then(function () {}, function () {}) : Promise.resolve();
   }
+  /* 1.8.6: avisos dos perfis (sino + celular). fl_settings.avisos_celular (popup/notificação do sistema), avisos_push (com o app
+     fechado, Web Push grátis via Edge Function fl-push) e avisos_off (tipos desligados para todos; cada perfil também escolhe os seus). */
+  var AV_TIPOS_ADM = [['mensagem', '💬 Mensagem nova no chat'], ['curtida', '❤️ Curtida em foto/vídeo/postagem'], ['comentario', '💭 Comentário na postagem'], ['curtida_com', '👍 Curtida no comentário'],
+    ['resposta', '↩️ Resposta a comentário'], ['mencao', '@ Marcação com @'], ['seguidor', '👥 Novo seguidor'], ['curtida_perfil', '💘 Curtida no perfil']];
+  function cardAvisosPerfis(c) {
+    var off = c.avisos_off || [];
+    return '<div class="card"><h3>🔔 Avisos para os perfis</h3><p class="mu sm">O sino 🔔 do app mostra mensagens, curtidas, comentários, respostas, marcações e novos seguidores (agrupados, sem repetir, nunca de quem está bloqueado). Cada perfil também liga/desliga os seus no sino › ⚙️ Ajustes.</p>' +
+      AV_TIPOS_ADM.map(function (t) { return '<label style="display:flex;color:var(--tx)"><input type="checkbox" data-avt="' + t[0] + '"' + (off.indexOf(t[0]) < 0 ? ' checked' : '') + '>' + t[1] + '</label>'; }).join('') +
+      '<label style="display:flex;color:var(--tx);margin-top:10px"><input type="checkbox" id="avcel"' + (c.avisos_celular !== false ? ' checked' : '') + '>Aviso na tela do celular/computador (notificação do sistema)</label>' +
+      '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="avpush"' + (c.avisos_push !== false ? ' checked' : '') + '>Também com o app FECHADO (Web Push grátis)</label>' +
+      '<p class="mu sm">Funciona no Chrome/Edge/Firefox (Android e PC) e no iPhone com o FireLove na Tela de Início (iOS 16.4+), depois que o perfil toca em "Ativar avisos". No APK Android os avisos aparecem dentro do app (sino, contador, vibração); notificação na barra do Android pelo APK precisa de um APK novo.</p></div>';
+  }
+  function ligarAvisosPerfis(c) {
+    var salvar = function (campo, val, el, voltar) {
+      var o = {}; o[campo] = val;
+      sb.from('fl_settings').update(o).eq('id', 1).then(function (x) { if (x.error) { voltar(); return aviso(FL.erro(x.error)); } c[campo] = val; toast('Avisos atualizados.'); });
+    };
+    U.$$('[data-avt]').forEach(function (el) {
+      el.onchange = function () {
+        var off = (c.avisos_off || []).filter(function (x) { return x !== el.dataset.avt; }); if (!el.checked) off.push(el.dataset.avt);
+        salvar('avisos_off', off, el, function () { el.checked = !el.checked; });
+      };
+    });
+    U.$('#avcel').onchange = function () { var el = this; salvar('avisos_celular', el.checked, el, function () { el.checked = !el.checked; }); };
+    U.$('#avpush').onchange = function () { var el = this; salvar('avisos_push', el.checked, el, function () { el.checked = !el.checked; }); };
+  }
   function cardAvisos() {
     if (NATIVE && FLNative.avisosInfo) {
       var i = avisosInfo() || {};
@@ -1073,8 +1099,9 @@
         '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="ffot"' + (c.filtro_fotos ? ' checked' : '') + '>Filtro de fotos (números/crianças: borra números e estima idade em fotos, vídeos e lives; dúvida vai para Revisão)</label></div>' +
         '<div class="card"><h3>🔏 Marca d\'água</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="mdg"' + (c.marca_dagua !== false ? ' checked' : '') + '>Marca d\'água nas fotos</label><p class="mu sm">Ligada: as fotos postadas no feed e enviadas no chat saem com "@perfil" grande na diagonal e "FireLove · is.gd/fireloveapp" no canto (gravado na própria foto, no aparelho, antes de enviar). Vídeos mostram o "@perfil" por cima no app (não fica gravado no arquivo). Vale para fotos novas.</p>' +
           '<label style="display:flex;color:var(--tx);margin-top:10px"><input type="checkbox" id="mesp"' + (c.marca_espectador === true ? ' checked' : '') + '>Marca de quem está vendo</label><p class="mu sm"><b>1.8: desligada por padrão (print e gravação de tela liberados).</b> Ligada: quando alguém vê foto, vídeo ou live de OUTRO perfil (feed, perfil, fotos, chat, temporária, tela cheia), o app mostra por cima o <b>@ de quem está vendo</b> + data/hora, repetido na diagonal e translúcido. Só na tela (não muda o arquivo); o dono vendo a própria mídia não vê. Qualquer print ou gravação mostra quem printou.</p></div>' +
+        cardAvisosPerfis(c) +
         '<div class="card"><h3>✅ Aprovação de novos perfis</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="aa"' + (c.auto_aprovar ? ' checked' : '') + '>Aprovar automaticamente quem cadastrar CPF válido (18+)</label><p class="mu sm">Desligado: o casal fica "pendente" até você aprovar em Casais. Não há selfie nem reconhecimento facial.</p></div>' +
-        '<div class="card"><h3>🔴 Lives</h3><label>Máximo de espectadores por live</label><div class="row"><input id="lm" type="number" min="1" max="30" value="' + (c.live_max || 6) + '"><button class="s p" id="lms" style="flex:0 0 auto">Salvar</button></div><p class="mu sm">Sem servidor pago, cada espectador recebe o vídeo direto do celular de quem transmite. 1.8: a qualidade se ajusta sozinha ao número de espectadores e convidados (o envio total do celular fica perto de 3 Mbps). Até 6 fica bom em Wi-Fi/4G; 10–15 só com Wi-Fi bom e imagem menor; acima disso tende a travar. Padrão: 6. Com convidados ao vivo (até 4), cada um também envia para todos os espectadores.</p></div>' +
+        '<div class="card"><h3>🔴 Lives</h3><label>Máximo de espectadores por live</label><div class="row"><input id="lm" type="number" min="1" max="30" value="' + (c.live_max || 6) + '"><button class="s p" id="lms" style="flex:0 0 auto">Salvar</button></div><p class="mu sm">Sem servidor pago, cada espectador recebe o vídeo direto do celular de quem transmite. 1.8: a qualidade se ajusta sozinha ao número de espectadores e convidados (o envio total do celular fica perto de 3 Mbps). Até 6 fica bom em Wi-Fi/4G; 10–15 só com Wi-Fi bom e imagem menor; acima disso tende a travar. Padrão: 6. Com convidados ao vivo (até 4), cada um também envia para todos os espectadores.</p><label style="margin-top:12px">Servidor TURN (opcional, 1.8.6)</label><textarea id="lturn" rows="3" placeholder="[{&quot;urls&quot;:&quot;turn:…:3478&quot;,&quot;username&quot;:&quot;…&quot;,&quot;credential&quot;:&quot;…&quot;}]" style="font-family:monospace;font-size:12px">' + U.esc(c.live_ice ? JSON.stringify(c.live_ice) : '') + '</textarea><button class="s p" id="lturns">Salvar TURN</button><p class="mu sm">Sem TURN o vídeo vai direto entre os celulares (grátis). Em algumas redes 4G/5G e Wi-Fi de empresa a conexão direta é bloqueada e a live fica em "Conectando…". Um TURN repassa o vídeo nesses casos, mas não existe TURN público grátis sem conta: crie uma conta grátis num provedor (ex.: Metered, ExpressTURN ou Cloudflare) e cole aqui o que ele der. Vazio = desligado.</p></div>' +
         '<div class="card"><h3>🔐 Sua conta</h3><p class="mu">' + U.esc(S.user.email) + ' · FireLove ' + U.esc(FL_CFG.versao) + '</p><button class="b b2" id="ts">Trocar senha</button><button class="b b3" id="sa">Sair</button></div></div>';
       U.$('#psv').onclick = function () {
         var t = U.$('#pt').value, k, n = U.$('#pn').value.trim(), ci = U.$('#pc').value.trim();
@@ -1098,6 +1125,12 @@
       ligarCardAvisos();
       U.$('#aa').onchange = function () { sb.from('fl_settings').update({ auto_aprovar: U.$('#aa').checked }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Salvo.'); }); };
       var salvarFiltro = function (campo, el) { var d = {}; d[campo] = el.checked; sb.from('fl_settings').update(d).eq('id', 1).then(function (x) { if (x.error) { el.checked = !el.checked; return aviso(FL.erro(x.error)); } FL.filtros[campo === 'filtro_numeros' ? 'numeros' : 'fotos'] = el.checked; toast(el.checked ? 'Filtro ligado.' : 'Filtro desligado.'); }); };
+      ligarAvisosPerfis(c);   /* 1.8.6 */
+      U.$('#lturns').onclick = function () {
+        var t = U.$('#lturn').value.trim(), v = null;
+        if (t) { try { v = JSON.parse(t); if (!Array.isArray(v)) v = [v]; if (!v.every(function (x) { return x && x.urls; })) throw 0; } catch (e) { return aviso('Formato inválido. Use: [{"urls":"turn:servidor:3478","username":"…","credential":"…"}]'); } }
+        sb.from('fl_settings').update({ live_ice: v }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast(v ? 'TURN salvo: vale para as próximas lives.' : 'TURN desligado.'); });
+      };
       U.$('#mesp').onchange = function () { var el = U.$('#mesp'); sb.from('fl_settings').update({ marca_espectador: el.checked }).eq('id', 1).then(function (x) { if (x.error) { el.checked = !el.checked; return aviso(FL.erro(x.error)); } toast(el.checked ? 'Marca de quem está vendo ligada.' : 'Marca de quem está vendo desligada.'); }); };
       U.$('#mdg').onchange = function () { var el = U.$('#mdg'); sb.from('fl_settings').update({ marca_dagua: el.checked }).eq('id', 1).then(function (x) { if (x.error) { el.checked = !el.checked; return aviso(FL.erro(x.error)); } toast(el.checked ? 'Marca d\'água ligada.' : 'Marca d\'água desligada.'); }); };
       U.$('#fnum').onchange = function () { salvarFiltro('filtro_numeros', U.$('#fnum')); };

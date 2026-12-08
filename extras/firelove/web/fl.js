@@ -50,6 +50,7 @@ var FL = (function () {
     if (/FL_NUMERO_PROIBIDO/.test(m)) return Filtro.MSG;
     if (/FL_EMAIL_BANIDO|Database error saving new user/i.test(m)) return 'Este e-mail foi banido do FireLove e não pode ser usado.';
     if (/banned/i.test(m)) return 'Esta conta foi banida do FireLove.';
+    var ct = m.match(/FL_(?:CURTIR|PUSH): ?([^\n]*)/); if (ct) return ct[1];   /* 1.8.6 */
     if (/FL_SO_PREMIUM/.test(m)) return 'Isso é exclusivo do Premium.';
     var mi = m.match(/FL_MIDIAS(?:_GRANDE)?: ?([^\n]*)/); if (mi) return mi[1].charAt(0).toUpperCase() + mi[1].slice(1) + '.';   /* 1.8.5 */
     if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
@@ -181,11 +182,11 @@ var FL = (function () {
   D.pararStream = function (s) { try { s.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} };
   D.erroCamera = function (e) {
     var n = (e && e.name) || '';
-    if (/NotAllowed|Permission/i.test(n)) return 'Permita o uso da câmera' + (IOS ? ' (Ajustes › Safari › Câmera)' : '') + ' e tente de novo.';
+    if (/NotAllowed|Permission/i.test(n)) return 'A câmera ou o microfone foi bloqueado. ' + (IOS ? 'No iPhone: toque em "aA" na barra do Safari › Ajustes do Site › Câmera e Microfone = Permitir (ou Ajustes › Safari › Câmera/Microfone) e toque em Tentar de novo.' : 'Permita câmera e microfone para este site (cadeado 🔒 ao lado do endereço) e tente de novo.');   /* 1.8.6 */
     if (/NotFound|Overconstrained/i.test(n)) return 'Nenhuma câmera encontrada neste aparelho.';
     if (/NotReadable/i.test(n)) return 'A câmera está em uso por outro app.';
     if (!window.isSecureContext) return 'A câmera só funciona em página segura (https).';
-    return 'Não consegui abrir a câmera.';
+    return 'Não consegui abrir a câmera e o microfone. Confira se a permissão está liberada para este site e se outro app (chamada, câmera) não está usando, e toque em Tentar de novo.';   /* 1.8.6 */
   };
   /* Tira uma foto: resolve Blob JPEG ou null */
   D.tirarFoto = function (frente) {
