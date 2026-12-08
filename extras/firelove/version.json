@@ -1,11 +1,11 @@
 {
  "app": {
-  "versionCode": 4,
-  "versionName": "1.8",
+  "versionCode": 5,
+  "versionName": "1.8.1",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/firelove/FireLove.apk",
-  "size": 13114626,
-  "sha256": "3ae32de092256280b04210f9e148914180212ca6b9f3ecbd5e7485d7dce46c4c",
-  "notes": "Nova caixa \"Sair do aplicativo\" com a logo do FireLove ao apertar Voltar."
+  "size": 13159751,
+  "sha256": "6aaaa695a4b438d25b89b5ca858172d908d567daa040a747e1aa099ee6e0bb00",
+  "notes": "Print e gravação de tela liberados (sem tela preta). Abertura nova com os corações do FireLove."
  },
  "admin": {
   "versionCode": 4,
@@ -17,12 +17,12 @@
  },
  "web": {
   "app": {
-   "v": 29944293,
+   "v": 29945073,
    "minCode": 3,
    "index": "web-app.json"
   },
   "admin": {
-   "v": 29944293,
+   "v": 29945073,
    "minCode": 3,
    "index": "web-admin.json"
   }
