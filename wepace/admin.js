@@ -451,7 +451,7 @@ function adm_anuncios(el) {
     el.innerHTML = '<div class="card" id="anesp"><h3>📣 Espaço de anúncio</h3><label class="chk"><input type="checkbox" id="ana"' + (s.anuncio_ativo ? ' checked' : '') + '> <b>Espaço de anúncio ligado</b></label>' +
       '<label>No feed: 1 anúncio a cada N posts</label><input id="anc" type="number" min="2" max="100" value="' + s.anuncio_cada + '">' +
       '<label class="chk"><input type="checkbox" id="anr"' + (s.anuncio_resumo !== false ? ' checked' : '') + '> Mostrar também (pequeno) no resumo, depois de finalizar a corrida</label>' +
-      '<p class="mu xs">Nunca aparece com a corrida gravando. Aparece como "Patrocinado" e a pessoa pode fechar. Vídeo: mudo, toca sozinho quando aparece na tela; tocar no vídeo liga o som.</p>' +
+      '<p class="mu xs">Nunca aparece com a corrida gravando. Aparece como "Patrocinado" e a pessoa pode fechar. Vídeo: mudo, toca sozinho quando aparece na tela; tocar no vídeo liga o som. Pode cadastrar <b>vários anúncios</b> (cada um com vídeo ou imagem, link e ligado/desligado): o app alterna entre os ativos (peso maior aparece mais vezes).</p>' +
       '<button class="b" id="ansv" style="margin:0">Salvar</button><div class="mu xs" style="margin-top:6px">Situação: <b id="ansit">' + (s.anuncio_ativo ? '<span class="neon">LIGADO</span>' : 'desligado') + '</b></div></div>' +
       '<button class="b" id="an">➕ Novo anúncio</button>' +
       (l.length ? '' : '<div class="vazio">Nenhum anúncio cadastrado.</div>') +

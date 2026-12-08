@@ -12,14 +12,22 @@ var Anuncio = (function () {
   A.limpar = function () { cache = null; };
   A.lista = function () { return cache || []; };
   /* escolhe o n-ésimo anúncio do local (feed|resumo), respeitando o peso; pula os fechados nesta sessão */
-  A.escolher = function (local, n) {
+  /* rodízio: cada espaço pega o anúncio exibido há mais tempo nesta sessão (anúncio novo entra logo, sem "pagar atraso").
+     Peso p: conta a p-ésima exibição mais recente, então peso 2 aparece ~2x mais. Vários ativos alternam no mesmo feed e entre carregamentos. */
+  var vistos = {}; try { vistos = JSON.parse(sessionStorage.getItem('wp-ad-vistos') || '{}'); } catch (e) {}
+  var seq = 0; Object.keys(vistos).forEach(function (k) { (vistos[k] || []).forEach(function (t) { if (t > seq) seq = t; }); });
+  A.girar = function () {};
+  A.escolher = function (local) {
     var l = (cache || []).filter(function (a) { return (local === 'resumo' ? a.no_resumo !== false : a.no_feed !== false) && !fechados[a.id] && (a.tipo === 'video' ? a.video : a.imagem); });
     if (!l.length) return null;
-    var roda = []; l.forEach(function (a) { for (var i = 0; i < Math.max(1, Math.min(10, a.peso || 1)); i++) roda.push(a); });
-    return roda[Math.abs(n || 0) % roda.length];
+    var chave = function (a) { var h = vistos[a.id] || [], p = Math.max(1, Math.min(10, a.peso || 1)); return h.length < p ? 0 : h[p - 1]; };
+    l.sort(function (x, y) { return chave(x) - chave(y); });
+    return l[0];
   };
+  function marcar(a) { var h = vistos[a.id] || []; h.unshift(++seq); vistos[a.id] = h.slice(0, 10); try { sessionStorage.setItem('wp-ad-vistos', JSON.stringify(vistos)); } catch (e) {} }
   A.url = function (p) { return p ? (/^https?:/.test(p) ? p : WP.pub(p)) : ''; };
   A.html = function (a, local) {
+    marcar(a);
     var peq = local === 'resumo', poster = A.url(a.imagem), btn = a.botao || 'Saiba mais';
     var midia = a.tipo === 'video'
       ? '<div class="advid"><video muted playsinline loop preload="none"' + (poster ? ' poster="' + U.esc(poster) + '"' : '') + ' data-src="' + U.esc(A.url(a.video)) + '"></video><button class="adsom" data-adsom aria-label="Ligar o som">🔇 Toque para ouvir</button></div>'
@@ -74,7 +82,7 @@ var Anuncio = (function () {
     if (!s.anuncio_ativo || s.anuncio_resumo === false || A.gravando()) return;
     A.carregar().then(function () {
       if (!box.isConnected || A.gravando()) return;
-      var a = A.escolher('resumo', Math.floor(Math.random() * 1000)); if (!a) return;
+      var a = A.escolher('resumo'); if (!a) return;
       box.innerHTML = A.html(a, 'resumo'); A.ligar(box);
     });
   };
