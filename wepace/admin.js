@@ -61,7 +61,7 @@ function adm_inicio(el) {
     el.insertAdjacentHTML('beforeend', cardComercial() + cardSite() + cardLinks());
     ligarComercial(el); ligarSite(el); ligarLinks(el);
     sb.from('site_comentarios').select('id', { count: 'exact', head: true }).eq('aprovado', false).then(function (x) {
-      if (x.count > 0 && U.$('#cx')) U.$('#cx').insertAdjacentHTML('afterbegin', '<div class="fila" data-ir="site" id="stpend" style="cursor:pointer">🌐 ' + x.count + ' comentário(s) do site aguardando</div>'), U.$('#stpend').onclick = function () { abrir('site'); };
+      if (x.count > 0 && el.isConnected && A.aba === 'inicio' && !U.$('#stpend')) el.insertAdjacentHTML('afterbegin', '<div class="fila" data-ir="site" id="stpend" style="cursor:pointer">🌐 ' + x.count + ' comentário(s) do site aguardando</div>'), U.$('#stpend').onclick = function () { abrir('site'); };
     });
     U.$$('[data-ir]', el).forEach(function (x) { x.onclick = function () { abrir(x.dataset.ir); }; });
     if (U.$('#capk', el)) U.$('#capk', el).onclick = function () { copiar(WP_CFG.apk, 'Link do app Android copiado!'); };
@@ -168,6 +168,7 @@ function adm_site(el) {
   if (f === 'pend') q = q.eq('aprovado', false); if (f === 'ok') q = q.eq('aprovado', true);
   q.then(function (r) {
     var l = r.data || [];
+    if (!U.$('#sl') || !el.isConnected) return;   /* saiu da aba antes da resposta */
     U.$('#sl').innerHTML = r.error ? '<div class="vazio">' + U.esc(WP.erro(r.error)) + '</div>' : l.length ? l.map(function (c) {
       return '<div class="card" data-sc="' + c.id + '"><div><b>' + U.esc(c.nome) + '</b> <span class="mu xs">' + new Date(c.created_at).toLocaleString('pt-BR') + '</span> ' + (c.aprovado ? '<span class="tag">✅ no site</span>' : '<span class="tag">⏳ aguardando</span>') + '</div>' +
         '<p style="white-space:pre-wrap;margin:8px 0">' + U.esc(c.texto) + '</p><div class="row">' + (c.aprovado ? '<button class="s" data-sa="ocultar">🙈 Ocultar</button>' : '<button class="s p" data-sa="aprovar">✅ Aprovar</button>') + '<button class="s r" data-sa="apagar">🗑️ Apagar</button></div></div>';
@@ -195,6 +196,7 @@ function adm_usuarios(el) {
     if (f === 'banido') q = q.eq('status', 'banido'); if (f === 'vip') q = q.gt('vip_until', new Date().toISOString());
     q.then(function (r) {
       var l = r.data || [];
+      if (!U.$('#ul')) return;   /* saiu da aba antes da resposta */
       U.$('#ul').innerHTML = l.length ? l.map(function (p) {
         return '<div class="card"><div class="between">' + '<div style="display:flex;gap:10px;align-items:center">' + WP.avatar(p) + '<div>' + perf(p) + '<div class="mu xs">' + U.esc(WP.cidade(p)) + ' · desde ' + U.data(p.created_at) + (p.visto_em ? ' · visto ' + U.quando(p.visto_em) : '') + '</div></div></div>' + (p.status === 'banido' ? '<span class="tag e">banido</span>' : '') + (WP.isVip(p) ? '<span class="tag o">VIP</span>' : '') + '</div>' +
           (p.ban_motivo ? '<p class="sm" style="color:var(--err)">Motivo: ' + U.esc(p.ban_motivo) + '</p>' : '') +
