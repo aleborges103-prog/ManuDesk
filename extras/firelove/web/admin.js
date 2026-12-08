@@ -108,7 +108,7 @@
   var COM = { blob: null, url: null, name: '', type: '' };
   function cardComercial() {
     return '<div class="card" id="cCom" style="margin-top:12px"><b>🎬 Gerar comercial</b>' +
-      '<p class="mu sm" style="margin:6px 0 10px">Vídeo vertical (~1 min) do FireLove (segurança, privacidade, editor, lives) com os <b>planos e valores da aba Planos</b> falados e na tela<span id="comPr"></span>, e os links is.gd/fireloveapp e is.gd/fireloveapk. Não mostra QR, chave nem nome do Pix. Grava em tempo real: deixe esta tela aberta até terminar.</p>' +
+      '<p class="mu sm" style="margin:6px 0 10px">Vídeo vertical (~1 min) do FireLove (segurança, privacidade, editor, lives) com os <b>planos e valores da aba Planos</b> falados e na tela<span id="comPr"></span>, e os links firelove.com.br/app (iPhone e PC) e firelove.com.br/FireLove.apk (Android). Não mostra QR, chave nem nome do Pix. Grava em tempo real: deixe esta tela aberta até terminar.</p>' +
       '<div id="comPrecos" style="margin:0 0 12px;padding:10px;border:1px solid var(--bd);border-radius:12px"><span class="mu sm">Carregando os planos…</span></div>' +
       (NATIVE ? '<div class="banner i" style="margin-bottom:10px">📱 No app do ADM o Android não deixa salvar nem compartilhar vídeo. Para baixar ou mandar no WhatsApp, gere pelo navegador: toque em <b>🌐 Abrir no navegador</b> e entre com sua conta.</div>' : '') +
       '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="s p" id="btnCom">🎬 Gerar comercial</button>' + (NATIVE ? '<button class="s" id="btnComNav">🌐 Abrir no navegador</button>' : '') + '</div>' +
