@@ -2,7 +2,7 @@
    banir/remover; eventos (Corridas do mês), anúncios, planos/recursos, pedidos VIP, ajustes (Cobrança ativa, Pix, WhatsApp…). */
 var sb = WP.sb, A = { aba: 'inicio' };
 var ABAS_ADM = [['inicio', '📊 Início'], ['usuarios', '👤 Usuários'], ['denuncias', '⚠️ Denúncias'], ['posts', '📰 Posts'], ['corridas', '🏃 Corridas'], ['lives', '🔴 Lives'], ['grupos', '👥 Grupos'],
-  ['encontros', '📍 Encontros'], ['eventos', '🗓️ Corridas do mês'], ['anuncios', '📣 Anúncios'], ['planos', '★ Planos'], ['pedidos', '💳 Pedidos'], ['niveis', '🏅 Níveis'], ['ajustes', '⚙️ Ajustes']];
+  ['encontros', '📍 Encontros'], ['eventos', '🗓️ Corridas do mês'], ['anuncios', '📣 Anúncios'], ['planos', '★ Planos'], ['pedidos', '💳 Pedidos'], ['niveis', '🏅 Níveis'], ['site', '🌐 Site'], ['ajustes', '⚙️ Ajustes']];
 function app(h) { var a = document.getElementById('app'); a.innerHTML = h; window.scrollTo(0, 0); }
 function login() {
   app('<div class="login"><img class="logo" src="logo-512.jpg" style="width:150px;height:150px"><h2>Painel ADM</h2><p class="sub">We Pace</p><div class="card"><label>E-mail</label><input id="em" type="email" autocapitalize="none"><label>Senha</label><input id="pw" type="password"><button class="b" id="go">Entrar</button><p class="mu xs">Mesmo login do ADM do FireLove.</p></div></div>');
@@ -58,9 +58,131 @@ function adm_inicio(el) {
       '<div class="row"><a class="b neo" id="aapk" href="' + U.esc(WP_CFG.apk) + '" style="margin:0;text-align:center;text-decoration:none">📲 Baixar app Android</a><button class="b b2" id="capk" style="margin:0">📋 Copiar link</button></div></div>' +
       '<div class="card" id="admapkadm"><h3>🛡️ App do Painel ADM (Android)</h3><p class="sm">APK "We Pace ADM" só para administradores (abre este painel com o login normal do ADM). Link: <b>' + U.esc(WP_CFG.apkAdm) + '</b></p>' +
       '<div class="row"><a class="b neo" id="aapkadm" href="' + U.esc(WP_CFG.apkAdm) + '" style="margin:0;text-align:center;text-decoration:none">🛡️ Baixar APK do ADM</a><button class="b b2" id="capkadm" style="margin:0">📋 Copiar link</button></div></div>';
+    el.insertAdjacentHTML('beforeend', cardComercial() + cardSite() + cardLinks());
+    ligarComercial(el); ligarSite(el); ligarLinks(el);
+    sb.from('site_comentarios').select('id', { count: 'exact', head: true }).eq('aprovado', false).then(function (x) {
+      if (x.count > 0 && U.$('#cx')) U.$('#cx').insertAdjacentHTML('afterbegin', '<div class="fila" data-ir="site" id="stpend" style="cursor:pointer">🌐 ' + x.count + ' comentário(s) do site aguardando</div>'), U.$('#stpend').onclick = function () { abrir('site'); };
+    });
     U.$$('[data-ir]', el).forEach(function (x) { x.onclick = function () { abrir(x.dataset.ir); }; });
     if (U.$('#capk', el)) U.$('#capk', el).onclick = function () { copiar(WP_CFG.apk, 'Link do app Android copiado!'); };
     if (U.$('#capkadm', el)) U.$('#capkadm', el).onclick = function () { copiar(WP_CFG.apkAdm, 'Link do APK do ADM copiado!'); };
+  });
+}
+/* ---------- 🎬 GERAR COMERCIAL (base pronta + final com planos/preços AO VIVO só se a cobrança estiver ativa; grava no aparelho) ---------- */
+var COM = { blob: null, url: null, name: '', type: '' };
+var APKADM = !!(window.WPNative && WPNative.admin);   /* dentro do APK "We Pace ADM" */
+var MSG_DIV = 'Conheça o We Pace 🏃 app de corrida grátis: GPS, recordes, grupos, desafios e chat. Android: ' + WP_CFG.apk + ' · iPhone: ' + WP_CFG.curto;
+function cardComercial() {
+  var podeNat = APKADM && WPNative.compartilharArquivo;
+  return '<div class="card" id="cCom"><h3>🎬 Gerar comercial</h3>' +
+    '<p class="sm" style="margin:6px 0 10px">Vídeo vertical (~1 min) do We Pace com telas reais do app. O final é montado agora: <b>com a Cobrança ativa e planos com preço</b>, mostra e <b>fala</b> os planos e preços atuais<span id="comPr"></span>; <b>com a cobrança desligada</b> (ou sem preço), não mostra nem fala preço nenhum — termina com <b>"100% grátis"</b>. Links ' + U.esc(WP_CFG.curto.replace('https://', '')) + ' e ' + U.esc(WP_CFG.apk.replace('https://', '')) + '. Grava em tempo real: deixe a tela aberta até terminar.</p>' +
+    (APKADM && !podeNat ? '<div class="fila" style="margin-bottom:10px">📱 Este APK do ADM só baixa o vídeo (pasta Download). Para compartilhar ou mandar no WhatsApp direto, atualize o app do ADM ou toque em <b>🌐 Abrir no navegador</b>.</div>' : '') +
+    '<div class="row"><button class="b" id="btnCom" style="margin:0">🎬 Gerar comercial</button>' + (APKADM ? '<button class="b b2" id="btnComNav" style="margin:0">🌐 Abrir no navegador</button>' : '') + '</div>' +
+    '<div id="comRun" style="display:none;margin-top:10px"><div style="height:10px;border-radius:6px;background:#2a2d30;overflow:hidden"><i id="comBar" style="display:block;height:100%;width:0;background:var(--lar);transition:width .3s"></i></div><div class="mu sm" id="comSt" style="margin-top:6px"></div></div>' +
+    '<video id="comVid" controls playsinline preload="metadata" style="display:none;width:100%;max-height:70vh;margin-top:10px;border-radius:12px;background:#000"></video>' +
+    '<div id="comActs" style="display:none;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="b" id="btnComDl" style="margin:0;flex:1">⬇️ Baixar</button><button class="b b2" id="btnComSh" style="margin:0;flex:1">↗️ Compartilhar</button><button class="b neo" id="btnComWa" style="margin:0;flex:1">💬 WhatsApp</button></div></div>';
+}
+function blobB64(b) { return new Promise(function (ok, bad) { var f = new FileReader(); f.onload = function () { var r = String(f.result); ok(r.slice(r.indexOf(',') + 1)); }; f.onerror = bad; f.readAsDataURL(b); }); }
+function ligarComercial(el) {
+  var $ = function (id) { return U.$('#' + id, el); };
+  function show(msg, f) { var r = $('comRun'); if (!r) return; r.style.display = ''; $('comSt').textContent = msg; if (f != null) $('comBar').style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%'; }
+  if ($('btnComNav')) $('btnComNav').onclick = function () { WPNative.abrir(WP_CFG.appUrl + 'admin.html#inicio'); };
+  if (COM.blob) { var v0 = $('comVid'); v0.src = COM.url; v0.style.display = ''; $('comActs').style.display = 'flex'; }
+  $('btnCom').onclick = function () {
+    var b = this;
+    if (!window.WPComercial) return aviso('O gerador não carregou. Confira a internet e recarregue o painel.');
+    if (!WPComercial.supported()) return aviso('Este aparelho/navegador não grava vídeo. Tente no Chrome (Android/PC) ou no Safari atualizado (iPhone).');
+    b.disabled = true; $('comActs').style.display = 'none'; show('Lendo a cobrança e os planos atuais…', 0.02);
+    var AC = window.AudioContext || window.webkitAudioContext, ac = null, vid = document.createElement('video');
+    try { ac = new AC(); ac.resume(); } catch (e) { ac = null; }
+    try { vid.playsInline = true; vid.setAttribute('playsinline', ''); var pp = vid.play(); if (pp && pp.catch) pp.catch(function () {}); } catch (e) { }
+    Promise.all([sb.from('settings').select('cobranca_ativa').eq('id', 1).maybeSingle(), sb.from('planos').select('*').eq('ativo', true).order('ordem')]).then(function (r) {
+      if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
+      var cob = !!(r[0].data && r[0].data.cobranca_ativa), plans = r[1].data || [], P = cob ? WPComercial.normPlans(plans) : [];
+      $('comPr').textContent = P.length ? ' (agora: ' + P.map(function (p) { return p.name + ' ' + WPComercial.money(p.price); }).join(' · ') + ')' : ' (agora: cobrança ' + (cob ? 'ativa, mas sem plano com preço' : 'desligada') + ' → final "100% grátis")';
+      return WPComercial.generate({ plans: plans, cobranca: cob, audioContext: ac, video: vid, onProgress: function (m, f) { show(m, f); } });
+    }).then(function (r) {
+      if (COM.url) URL.revokeObjectURL(COM.url);
+      var d = new Date(), z = function (n) { return ('0' + n).slice(-2); }, stamp = d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes());
+      COM = { blob: r.blob, url: URL.createObjectURL(r.blob), name: 'comercial-wepace-' + stamp + '.' + r.ext, type: r.type, ext: r.ext };
+      window.WP_LAST_COMERCIAL = { blob: r.blob, type: r.type, ext: r.ext, duration: r.duration, spoken: r.schedule.spoken, plans: r.schedule.plans, subs: r.schedule.subs, gratis: !!r.schedule.gratis, width: r.width, height: r.height };
+      var v = $('comVid'); if (v) { v.src = COM.url; v.style.display = ''; $('comActs').style.display = 'flex'; }
+      show('Pronto! ' + Math.round(r.duration) + ' s · ' + r.ext.toUpperCase() + ' · ' + (r.blob.size / 1048576).toFixed(1) + ' MB', 1);
+    }).catch(function (e) { show('Não deu: ' + WP.erro(e), 0); }).then(function () { b.disabled = false; });
+  };
+  function baixar() {
+    if (APKADM && WPNative.salvarArquivo) { show('Salvando na pasta Download…'); return blobB64(COM.blob).then(function (b64) { if (!WPNative.salvarArquivo(b64, COM.type, COM.name)) aviso('Não consegui salvar. Toque em 🌐 Abrir no navegador e baixe por lá.'); }); }
+    var a = document.createElement('a'); a.href = COM.url; a.download = COM.name; document.body.appendChild(a); a.click(); a.remove(); toast('Baixando ' + COM.name);
+  }
+  function nativoSh(pacote) {
+    if (!(APKADM && WPNative.compartilharArquivo)) { aviso('Este APK do ADM ainda não compartilha vídeo. Use ⬇️ Baixar (vai para a pasta Download) ou 🌐 Abrir no navegador.'); return true; }
+    blobB64(COM.blob).then(function (b64) { if (!WPNative.compartilharArquivo(b64, COM.type, COM.name, MSG_DIV, pacote || '')) aviso(pacote ? 'WhatsApp não encontrado neste celular.' : 'Não consegui compartilhar.'); });
+    return true;
+  }
+  function arquivo() { try { return new File([COM.blob], COM.name, { type: COM.type }); } catch (e) { return null; } }
+  $('btnComDl').onclick = function () { if (COM.blob) baixar(); };
+  $('btnComSh').onclick = function () {
+    if (!COM.blob) return; if (APKADM) return nativoSh('');
+    var f = arquivo();
+    if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: 'We Pace' }).catch(function () {});
+    toast('Este navegador não compartilha arquivos: baixando o vídeo.'); baixar();
+  };
+  $('btnComWa').onclick = function () {
+    if (!COM.blob) return; if (APKADM) return nativoSh('com.whatsapp');
+    var f = arquivo();
+    if (f && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: 'We Pace', text: MSG_DIV }).catch(function () {});
+    baixar(); setTimeout(function () { aviso('O vídeo foi baixado. Agora vamos abrir o WhatsApp com a mensagem: anexe o vídeo baixado (📎 › Galeria/Arquivos).').then(function () { window.open('https://wa.me/?text=' + encodeURIComponent(MSG_DIV), '_blank'); }); }, 600);
+  };
+}
+/* ---------- 🌐 SITE DO WE PACE + LINKS ---------- */
+var MSG_SITE = 'Conheça o We Pace 🏃 app de corrida grátis. Veja como funciona, os vídeos e deixe seu comentário: ' + WP_CFG.site;
+function cardSite() {
+  return '<div class="card" id="cSite"><h3>🌐 Site do We Pace</h3><p class="sm">Página pública com tudo sobre o app, os vídeos (comercial, tutorial, regras), Pode/Não pode, FAQ e comentários (só aparecem depois que você aprova em <b>🌐 Site</b>). Link: <b>' + U.esc(WP_CFG.site) + '</b></p>' +
+    '<div class="row" style="flex-wrap:wrap"><a class="b neo" id="stab" href="' + U.esc(WP_CFG.site) + '" target="_blank" rel="noopener" style="margin:0;text-align:center;text-decoration:none;flex:1">🔗 Abrir</a><button class="b b2" id="stcp" style="margin:0;flex:1">📋 Copiar</button></div>' +
+    '<div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="b b2" id="stsh" style="margin:0;flex:1">↗️ Compartilhar</button><button class="b b2" id="stwa" style="margin:0;flex:1">💬 WhatsApp</button><button class="b b2" id="stcm" style="margin:0;flex:1">💬 Comentários</button></div></div>';
+}
+function ligarSite(el) {
+  U.$('#stcp', el).onclick = function () { copiar(WP_CFG.site, 'Link do site copiado!'); };
+  U.$('#stsh', el).onclick = function () { if (APKADM && WPNative.compartilharTexto) return WPNative.compartilharTexto('We Pace', MSG_SITE); if (navigator.share) return navigator.share({ title: 'We Pace', text: MSG_SITE }).catch(function () {}); copiar(MSG_SITE, 'Mensagem com o link copiada!'); };
+  U.$('#stwa', el).onclick = function () { var u = 'https://wa.me/?text=' + encodeURIComponent(MSG_SITE); if (APKADM) WPNative.abrir(u); else window.open(u, '_blank'); };
+  U.$('#stcm', el).onclick = function () { abrir('site'); };
+  if (APKADM) U.$('#stab', el).onclick = function (e) { e.preventDefault(); WPNative.abrir(WP_CFG.site); };
+}
+function cardLinks() {
+  var L = [['📱 App (iPhone/PC/Android)', WP_CFG.curto], ['📲 APK Android', WP_CFG.apk], ['🛡️ APK do ADM', WP_CFG.apkAdm], ['🌐 Site', WP_CFG.site], ['🔐 Painel ADM (navegador)', WP_CFG.adm]];
+  return '<div class="card" id="cLinks"><h3>🔗 Links do We Pace</h3>' + L.map(function (x, i) {
+    return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:' + (i ? '1px solid #2a2d30' : '0') + '"><div style="flex:1;min-width:0"><div class="sm">' + x[0] + '</div><div class="mu xs" style="word-break:break-all">' + U.esc(x[1]) + '</div></div><button class="s" data-lk="' + U.esc(x[1]) + '">📋</button></div>';
+  }).join('') + '<button class="b b2" id="lkall" style="margin-top:8px">📋 Copiar todos</button></div>';
+}
+function ligarLinks(el) {
+  U.$$('[data-lk]', el).forEach(function (b) { b.onclick = function () { copiar(b.dataset.lk, 'Link copiado!'); }; });
+  U.$('#lkall', el).onclick = function () { copiar('We Pace 🏃\nApp (iPhone/PC): ' + WP_CFG.curto + '\nAndroid (APK): ' + WP_CFG.apk + '\nSite: ' + WP_CFG.site, 'Links copiados!'); };
+}
+/* ---------- 🌐 SITE: comentários moderados ---------- */
+function adm_site(el) {
+  var f = A.siteF || 'pend';
+  el.innerHTML = '<div class="card"><p class="sm">Comentários enviados no site (' + U.esc(WP_CFG.site) + '). Nada aparece no site antes de você aprovar. Links, e-mails e telefones já são recusados no envio.</p></div>' +
+    '<div class="seg"><button data-sf="pend">Aguardando</button><button data-sf="ok">Aprovados</button><button data-sf="todos">Todos</button></div><div id="sl"><div class="vazio"><span class="spin"></span></div></div>';
+  U.$$('[data-sf]', el).forEach(function (b) { if (b.dataset.sf === f) b.classList.add('on'); b.onclick = function () { A.siteF = b.dataset.sf; adm_site(el); }; });
+  var q = sb.from('site_comentarios').select('id,nome,texto,created_at,aprovado').order('created_at', { ascending: false }).limit(200);
+  if (f === 'pend') q = q.eq('aprovado', false); if (f === 'ok') q = q.eq('aprovado', true);
+  q.then(function (r) {
+    var l = r.data || [];
+    U.$('#sl').innerHTML = r.error ? '<div class="vazio">' + U.esc(WP.erro(r.error)) + '</div>' : l.length ? l.map(function (c) {
+      return '<div class="card" data-sc="' + c.id + '"><div><b>' + U.esc(c.nome) + '</b> <span class="mu xs">' + new Date(c.created_at).toLocaleString('pt-BR') + '</span> ' + (c.aprovado ? '<span class="tag">✅ no site</span>' : '<span class="tag">⏳ aguardando</span>') + '</div>' +
+        '<p style="white-space:pre-wrap;margin:8px 0">' + U.esc(c.texto) + '</p><div class="row">' + (c.aprovado ? '<button class="s" data-sa="ocultar">🙈 Ocultar</button>' : '<button class="s p" data-sa="aprovar">✅ Aprovar</button>') + '<button class="s r" data-sa="apagar">🗑️ Apagar</button></div></div>';
+    }).join('') : '<div class="vazio">Nenhum comentário aqui.</div>';
+    U.$$('[data-sc]', U.$('#sl')).forEach(function (cd) {
+      var id = cd.dataset.sc;
+      U.$$('[data-sa]', cd).forEach(function (b) { b.onclick = function () {
+        var a = b.dataset.sa;
+        (a === 'apagar' ? dlg('Apagar este comentário?', 'Apagar', true) : Promise.resolve(true)).then(function (ok) {
+          if (!ok) return;
+          var op = a === 'apagar' ? sb.from('site_comentarios').delete().eq('id', id) : sb.from('site_comentarios').update({ aprovado: a === 'aprovar' }).eq('id', id);
+          op.then(function (x) { if (x.error) return aviso(WP.erro(x.error)); toast(a === 'aprovar' ? 'Aprovado: já aparece no site.' : a === 'ocultar' ? 'Ocultado do site.' : 'Apagado.'); adm_site(el); });
+        });
+      }; });
+    });
   });
 }
 /* ---------- USUÁRIOS ---------- */

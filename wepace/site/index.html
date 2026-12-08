@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>We Pace — app de corrida grátis: corra, registre e desafie seus amigos</title>
+<meta name="description" content="We Pace: app de corrida 100% grátis. GPS manual ou automático, música, mapa, recordes com confete, traçado na foto, vídeo do percurso, feed, grupos, encontros, desafios 1x1, chat e live. Android (APK) e iPhone.">
+<meta property="og:title" content="We Pace — corra, registre e desafie seus amigos">
+<meta property="og:description" content="App de corrida 100% grátis: GPS, recordes, grupos, encontros, desafios, chat e live.">
+<meta property="og:image" content="https://aleborges103-prog.github.io/ManuDesk/wepace/site/img/hero.jpg">
+<meta name="theme-color" content="#121416">
+<link rel="icon" href="../icon-192.png">
+<style>
+@font-face{font-family:WPAnton;src:url(anton.woff2) format('woff2');font-display:swap}
+@font-face{font-family:WPMont;src:url(mont.woff2) format('woff2');font-weight:100 900;font-display:swap}
+:root{--bg:#121416;--card:#1b1e21;--bd:#2a2e32;--lar:#ff6a1a;--neon:#b8f74a;--tx:#eef0f2;--mu:#a3a9ae;--red:#ff4d4d}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:WPMont,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:var(--lar)}img{max-width:100%;display:block}
+.w{max-width:1080px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:WPAnton,Impact,'Arial Black',sans-serif;font-weight:400;letter-spacing:.5px;line-height:1.08;margin:0 0 12px}
+h2{font-size:clamp(30px,5vw,46px)}h3{font-size:24px}
+.we{color:var(--lar)}.pace{color:var(--neon)}
+nav{position:sticky;top:0;z-index:20;background:rgba(18,20,22,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--bd)}
+nav .w{display:flex;align-items:center;gap:12px;height:60px}
+nav .marca{display:flex;align-items:center;gap:10px;text-decoration:none;font-family:WPAnton;font-size:26px}
+nav .marca img{width:36px;height:36px;border-radius:9px}
+nav .lk{margin-left:auto;display:flex;gap:16px;font-weight:700;font-size:14px}
+nav .lk a{color:var(--tx);text-decoration:none;opacity:.85}
+@media(max-width:760px){nav .lk a.op{display:none}}
+.bt{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:14px 22px;border-radius:16px;font-weight:800;text-decoration:none;font-size:16px;border:0;cursor:pointer;font-family:inherit}
+.bt.l{background:var(--lar);color:#111}.bt.n{background:var(--neon);color:#111}.bt.o{background:transparent;color:var(--tx);border:2px solid var(--bd)}
+.hero{position:relative;overflow:hidden;padding:56px 0 40px}
+.hero:before{content:"";position:absolute;inset:0;background:radial-gradient(60% 50% at 15% 10%,rgba(255,106,26,.25),transparent 70%),radial-gradient(50% 50% at 90% 80%,rgba(184,247,74,.12),transparent 70%)}
+.hero .w{position:relative;display:grid;grid-template-columns:1.1fr .9fr;gap:36px;align-items:center}
+@media(max-width:860px){.hero .w{grid-template-columns:1fr}}
+.hero h1{font-size:clamp(44px,8vw,84px)}
+.hero p.sub{font-size:19px;color:#d5d9dc;margin:0 0 22px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
+.chip{background:#23272b;border:1px solid var(--bd);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700}
+.chip.g{background:var(--neon);color:#111;border:0}
+.ctas{display:flex;flex-wrap:wrap;gap:10px}
+.fone{border-radius:30px;border:3px solid #2f3438;box-shadow:0 0 0 6px #1b1e21,0 20px 60px rgba(0,0,0,.6),0 0 60px rgba(255,106,26,.25);overflow:hidden;max-width:300px;margin:0 auto;background:#000}
+.hero .duo{display:flex;gap:14px;justify-content:center;align-items:flex-end}
+.hero .duo .fone{max-width:220px}.hero .duo .fone:first-child{transform:translateY(-18px)}
+section{padding:56px 0;border-top:1px solid var(--bd)}
+.lead{color:#cfd3d6;font-size:17px;max-width:760px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;margin-top:24px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:18px}
+.card h3{font-size:22px;margin-bottom:6px}.card p{margin:0;color:#c9ced2;font-size:15px}
+.card .ic{font-size:28px;margin-bottom:6px}
+.feat{display:grid;grid-template-columns:240px 1fr;gap:26px;align-items:center;margin-top:34px}
+.feat.r{grid-template-columns:1fr 240px}.feat.r .fone{order:2}
+@media(max-width:700px){.feat,.feat.r{grid-template-columns:1fr}.feat.r .fone{order:0}.feat .fone{max-width:240px}}
+.feat ul{margin:8px 0 0;padding-left:20px;color:#cfd3d6}.feat li{margin:4px 0}
+.prints{display:flex;gap:14px;overflow-x:auto;padding:10px 4px 18px;scroll-snap-type:x mandatory}
+.prints figure{margin:0;flex:0 0 200px;scroll-snap-align:start}
+.prints img{border-radius:18px;border:2px solid #2f3438}
+.prints figcaption{font-size:13px;color:var(--mu);text-align:center;margin-top:6px;font-weight:700}
+.vids{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:24px}
+.vids .card{padding:12px}.vids video{width:100%;aspect-ratio:9/16;border-radius:14px;background:#000}
+.vids h3{margin:10px 4px 2px}.vids p{margin:0 4px 4px;font-size:14px}
+.inst{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}@media(max-width:760px){.inst{grid-template-columns:1fr}}
+.inst ol{margin:10px 0 14px;padding-left:22px;color:#d2d6d9}.inst li{margin:6px 0}
+.pn{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}@media(max-width:760px){.pn{grid-template-columns:1fr}}
+.pn ul{list-style:none;padding:0;margin:10px 0 0}.pn li{padding:10px 0 10px 34px;position:relative;border-top:1px solid var(--bd)}
+.pn li:before{position:absolute;left:0;top:9px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;color:#111}
+.pn .ok li:before{content:"✓";background:var(--neon)}.pn .no li:before{content:"✕";background:var(--red);color:#fff}
+.pn .ok{border-color:rgba(184,247,74,.5)}.pn .no{border-color:rgba(255,77,77,.5)}
+details{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px 18px;margin-top:10px}
+summary{cursor:pointer;font-weight:800;font-size:16px}details p{color:#cfd3d6;margin:10px 0 0}
+.flc{max-width:680px}
+.flc-form{display:flex;flex-direction:column;gap:6px;margin:18px 0 22px}
+.flc label{font-weight:700;font-size:14px}
+.flc input,.flc textarea{font:inherit;padding:12px;border:1px solid var(--bd);border-radius:12px;width:100%;background:#0f1113;color:var(--tx)}
+.flc-rod{display:flex;justify-content:space-between;align-items:center}.flc-rod span{font-size:12px;color:var(--mu)}
+#flc-msg{min-height:1.2em;margin:4px 0 0;font-size:14px}#flc-msg.ok{color:var(--neon)}#flc-msg.erro{color:var(--red)}
+.flc-item{padding:12px 0;border-top:1px solid var(--bd)}.flc-item b{margin-right:8px}.flc-item time{font-size:12px;color:var(--mu)}
+.flc-item p{margin:6px 0 0;white-space:pre-wrap;word-wrap:break-word;color:#d7dbde}.flc-vazio{color:var(--mu)}
+.final{text-align:center;padding:64px 0}.final img{width:96px;height:96px;border-radius:22px;margin:0 auto 14px}
+footer{border-top:1px solid var(--bd);padding:26px 0 40px;color:var(--mu);font-size:13px;text-align:center}
+.so-android{display:none}
+</style>
+</head>
+<body>
+<nav><div class="w"><a class="marca" href="#topo"><img src="img/logo.jpg" alt=""><span><span class="we">We</span> <span class="pace">Pace</span></span></a>
+<div class="lk"><a class="op" href="#funcoes">Funções</a><a class="op" href="#videos">Vídeos</a><a class="op" href="#instalar">Instalar</a><a href="#comentarios">Comentários</a></div></div></nav>
+
+<header class="hero" id="topo"><div class="w">
+  <div>
+    <div class="chips" style="margin:0 0 14px"><span class="chip g">100% GRÁTIS</span><span class="chip">Android e iPhone</span><span class="chip">Em português</span></div>
+    <h1><span class="we">We</span> <span class="pace">Pace</span><br>corra, registre e desafie seus amigos</h1>
+    <p class="sub">O app de corrida com GPS manual ou automático, música, mapa do percurso, recordes com troféu e confete, posts com o traçado na foto e uma comunidade inteira: feed, grupos, encontros, desafios 1x1, chat e live.</p>
+    <div class="ctas"><a class="bt l" href="https://is.gd/wepace">🏃 Abrir o app</a><a class="bt n" href="https://is.gd/wepaceapk">📲 Baixar APK (Android)</a><a class="bt o" href="#videos">▶️ Ver vídeos</a></div>
+    <div class="chips"><span class="chip">GPS com a tela apagada (Android)</span><span class="chip">Funciona sem internet</span><span class="chip">Corrida automática</span></div>
+  </div>
+  <div class="duo"><div class="fone"><img src="img/auto.jpg" alt="Tela de corrida no modo automático com música" loading="eager"></div><div class="fone"><img src="img/recorde.jpg" alt="Você bateu seu recorde! com troféu e confete"></div></div>
+</div></header>
+
+<section id="oque"><div class="w">
+  <h2>O que é o We Pace?</h2>
+  <p class="lead">Um app de corrida gratuito e brasileiro, feito para quem corre sozinho ou em turma. Ele grava sua corrida com o GPS do celular, guarda seu histórico e seus recordes, e conecta você com outros corredores da sua cidade: dá para postar o treino, entrar em grupos, marcar encontros e desafiar um amigo no 1x1. Tudo num app só, sem pagar nada.</p>
+  <div class="grid">
+    <div class="card"><div class="ic">📍</div><h3>Corrida com GPS</h3><p>Distância, tempo, pace atual e médio, parciais por km e o percurso no mapa.</p></div>
+    <div class="card"><div class="ic">🤖</div><h3>Modo automático</h3><p>Começa sozinho quando você se move, pausa quando para e termina na meta.</p></div>
+    <div class="card"><div class="ic">🏆</div><h3>Recordes</h3><p>1, 5, 10, 21 e 42 km: bateu a marca, aparece o troféu com confete dourado.</p></div>
+    <div class="card"><div class="ic">👥</div><h3>Comunidade</h3><p>Feed, grupos, encontros, competições, desafios 1x1, chat e live.</p></div>
+  </div>
+</div></section>
+
+<section id="funcoes"><div class="w">
+  <h2>Todas as funções</h2>
+  <p class="lead">Telas reais do We Pace (dados de demonstração).</p>
+
+  <div class="feat"><div class="fone"><img src="img/correr.jpg" alt="Corrida gravando com GPS" loading="lazy"></div><div>
+    <h3>🏃 Corrida (manual)</h3><p class="lead">Toque em <b>Correr</b>, depois em <b>Iniciar corrida</b>. Contagem 3-2-1 e o GPS começa a gravar.</p>
+    <ul><li>Distância, tempo, pace atual e pace médio, km a km.</li><li><b>Pausar</b>, retomar e <b>Finalizar</b>: a corrida é salva sozinha.</li><li>Se o app fechar no meio, a corrida é recuperada quando você abre de novo.</li><li>No <b>app Android (APK)</b>, o GPS continua gravando com a tela apagada.</li></ul></div></div>
+
+  <div class="feat r"><div class="fone"><img src="img/autoescolha.jpg" alt="Escolha Manual ou Automático com metas" loading="lazy"></div><div>
+    <h3>🤖 Modo automático</h3><p class="lead">Escolha <b>Automático</b> e uma meta: 3, 5, 10, 21, 42 km ou outro valor.</p>
+    <ul><li>Começa sozinho quando você se mexe e pausa sozinho quando você para.</li><li>Separa <b>correndo</b> e <b>andando</b> (velocidade do GPS e passos por minuto; limites ajustáveis).</li><li>Avisa a cada km (voz/vibração) e <b>finaliza sozinho</b> ao bater a meta.</li></ul></div></div>
+
+  <div class="feat"><div class="fone"><img src="img/musica.jpg" alt="Música no app" loading="lazy"></div><div>
+    <h3>🎵 Música</h3><p class="lead">Escolha músicas ou uma pasta do celular e controle (⏮ ⏯ ⏭) direto na tela da corrida. No Android, também dá para abrir o Spotify ou o app de música do celular.</p>
+    <ul><li>No app Android, a música toca pelo serviço da corrida, com controles na notificação.</li><li>No iPhone/navegador, a música pode parar quando a tela apaga.</li></ul></div></div>
+
+  <div class="feat r"><div class="fone"><img src="img/recorde.jpg" alt="Recorde com troféu" loading="lazy"></div><div>
+    <h3>🏆 Recordes e histórico</h3><p class="lead">O We Pace compara cada corrida com as suas melhores marcas. Bateu? Troféu, confete dourado e o selo "Novo recorde".</p>
+    <ul><li>Histórico com totais da semana e do mês, gráfico e lista de corridas.</li><li>Melhores marcas em 1 km, 5 km, 10 km, 21 km e 42 km, mais longa e melhor pace.</li></ul></div></div>
+
+  <div class="feat"><div class="fone"><img src="img/tracado.jpg" alt="Traçado do percurso sobre a foto" loading="lazy"></div><div>
+    <h3>📸 Postar e compartilhar</h3><p class="lead">Ao terminar, toque em <b>Postar foto</b> e escolha o estilo:</p>
+    <ul><li><b>Mapa</b> com o percurso e as métricas.</li><li><b>Selfie com métricas</b> (3 layouts).</li><li><b>Traçado na foto</b>: a linha do seu percurso por cima da sua foto.</li><li><b>Vídeo do percurso</b>: animação curta do trajeto, pronta para status e reels.</li><li><b>Postar em todos</b>: feed do We Pace + Instagram, Facebook e WhatsApp (um de cada vez).</li></ul></div></div>
+
+  <div class="feat r"><div class="fone"><img src="img/feed.jpg" alt="Feed do We Pace" loading="lazy"></div><div>
+    <h3>📰 Feed</h3><p class="lead">Abas <b>Seguindo</b>, <b>Para você</b> e <b>Todos</b>. Curta, comente e marque amigos com <b>@</b>. O sino 🔔 avisa quando marcam você.</p></div></div>
+
+  <div class="feat"><div class="fone"><img src="img/grupo.jpg" alt="Grupo de corrida" loading="lazy"></div><div>
+    <h3>👥 Grupos</h3><p class="lead">Crie ou entre num grupo (público ou privado) da sua cidade. Cada grupo tem:</p>
+    <ul><li>Feed e <b>chat</b> do grupo.</li><li><b>Encontros</b> marcados no mapa.</li><li><b>Ranking</b> da semana (km) com filtro por nível.</li><li><b>Competições</b> (km no mês, nº de corridas, melhor 5 km ou 10 km).</li></ul></div></div>
+
+  <div class="feat r"><div class="fone"><img src="img/encontro.jpg" alt="Encontro marcado" loading="lazy"></div><div>
+    <h3>📍 Encontros</h3><p class="lead">Marque treinos com local no mapa, data, distância e pace. As pessoas confirmam presença e comentam. Tem também a aba <b>Corridas do mês</b> com eventos cadastrados pelo ADM.</p></div></div>
+
+  <div class="feat"><div class="fone"><img src="img/duelo.jpg" alt="Desafio 1x1" loading="lazy"></div><div>
+    <h3>⚡ Desafios 1x1</h3><p class="lead">Abra o perfil de alguém e toque em <b>Desafiar</b>. Escolha a distância e o modo:</p>
+    <ul><li><b>Ao vivo</b>: largada juntos pelo relógio do servidor; você vê só a distância do rival.</li><li><b>Cada um no seu tempo</b>: até o prazo; quem não correr perde por W.O.</li><li>O resultado fica travado e tem anti-trapaça básica.</li></ul></div></div>
+
+  <div class="feat r"><div class="fone"><img src="img/chat.jpg" alt="Chat" loading="lazy"></div><div>
+    <h3>💬 Chat</h3><p class="lead">Mensagens diretas com <b>Responder</b> (citação), fotos e vídeos. Dá para bloquear e denunciar.</p></div></div>
+
+  <div class="feat"><div class="fone"><img src="img/live.jpg" alt="Live do treino" loading="lazy"></div><div>
+    <h3>🔴 Live</h3><p class="lead">Mostre seu treino ao vivo para quem você segue, com comentários e reações na tela. Proibido nudez/pornografia: denúncia = banimento.</p></div></div>
+
+  <div class="feat r"><div class="fone"><img src="img/nivel.jpg" alt="Nível do corredor no cadastro" loading="lazy"></div><div>
+    <h3>🏅 Nível do corredor</h3><p class="lead"><b>Iniciante</b>, <b>Amador</b>, <b>Atleta</b> ou <b>Profissional</b>: aparece no seu perfil e serve de filtro em grupos, encontros e rankings, para cada um achar gente do seu ritmo.</p></div></div>
+
+  <div class="feat"><div class="fone"><img src="img/resumo.jpg" alt="Resumo da corrida" loading="lazy"></div><div>
+    <h3>📡 Funciona sem internet</h3><p class="lead">Sem sinal? Você grava normalmente. A corrida é salva no aparelho e entra na fila; quando a internet volta, ela sobe sozinha. O mapa já visto fica guardado.</p>
+    <ul><li>Privacidade do percurso: no mapa público, os primeiros e os últimos 200 m são cortados. O trajeto completo só você vê.</li></ul></div></div>
+
+  <h3 style="margin-top:44px">Mais telas</h3>
+  <div class="prints">
+    <figure><img src="img/meta.jpg" alt="" loading="lazy"><figcaption>Meta concluída</figcaption></figure>
+    <figure><img src="img/historico.jpg" alt="" loading="lazy"><figcaption>Histórico e recordes</figcaption></figure>
+    <figure><img src="img/estilos.jpg" alt="" loading="lazy"><figcaption>Estilos de post</figcaption></figure>
+    <figure><img src="img/comentarios.jpg" alt="" loading="lazy"><figcaption>Comentários</figcaption></figure>
+    <figure><img src="img/ranking.jpg" alt="" loading="lazy"><figcaption>Ranking do grupo</figcaption></figure>
+    <figure><img src="img/desafios.jpg" alt="" loading="lazy"><figcaption>Desafios</figcaption></figure>
+    <figure><img src="img/perfil.jpg" alt="" loading="lazy"><figcaption>Perfil</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="videos"><div class="w">
+  <h2>Vídeos</h2>
+  <p class="lead">Veja o We Pace funcionando.</p>
+  <div class="vids">
+    <div class="card"><video controls playsinline preload="none" poster="https://cdn.jsdelivr.net/gh/aleborges103-prog/ManuDesk@c71fce0/extras/wepace/videos/poster-comercial.jpg" src="https://cdn.jsdelivr.net/gh/aleborges103-prog/ManuDesk@c71fce0/extras/wepace/videos/comercial-wepace.mp4"></video><h3>🎬 Comercial</h3><p class="mu">55 s · o We Pace em um minuto</p></div>
+    <div class="card"><video controls playsinline preload="none" poster="https://cdn.jsdelivr.net/gh/aleborges103-prog/ManuDesk@c71fce0/extras/wepace/videos/poster-tutorial.jpg" src="https://cdn.jsdelivr.net/gh/aleborges103-prog/ManuDesk@c71fce0/extras/wepace/videos/tutorial-wepace.mp4"></video><h3>📘 Como usar o We Pace</h3><p class="mu">65 s · passo a passo</p></div>
+    <div class="card"><video controls playsinline preload="none" poster="https://cdn.jsdelivr.net/gh/aleborges103-prog/ManuDesk@c71fce0/extras/wepace/videos/poster-regras.jpg" src="https://cdn.jsdelivr.net/gh/aleborges103-prog/ManuDesk@c71fce0/extras/wepace/videos/regras-wepace.mp4"></video><h3>📜 Regras do We Pace</h3><p class="mu">37 s · pode e não pode</p></div>
+  </div>
+</div></section>
+
+<section id="instalar"><div class="w">
+  <h2>Como instalar</h2>
+  <div class="inst">
+    <div class="card"><h3>🤖 Android (APK)</h3><ol><li>Toque em <b>Baixar APK</b> (is.gd/wepaceapk).</li><li>Abra o arquivo <b>WePace.apk</b> baixado.</li><li>Se o Android pedir, permita <b>"instalar apps desta fonte"</b> e volte.</li><li>Toque em <b>Instalar</b> e abra o We Pace.</li><li>Na primeira corrida, permita a <b>localização precisa</b> e as notificações (e, se pedir, tire o app da economia de bateria).</li></ol><a class="bt n" href="https://is.gd/wepaceapk">📲 Baixar APK</a><p class="mu" style="font-size:13px;margin-top:10px">O app avisa quando tiver versão nova. Alguns celulares (Xiaomi, Samsung, Motorola…) ainda podem limitar apps em segundo plano: nesse caso libere "Sem restrições" na bateria do We Pace.</p></div>
+    <div class="card"><h3>🍎 iPhone (e PC)</h3><ol><li>Abra <b>is.gd/wepace</b> no <b>Safari</b>.</li><li>Toque em <b>Compartilhar</b> (quadrado com seta).</li><li>Escolha <b>Adicionar à Tela de Início</b>.</li><li>Abra o We Pace pelo ícone e crie sua conta.</li></ol><a class="bt l" href="https://is.gd/wepace">🏃 Abrir o app</a><p class="mu" style="font-size:13px;margin-top:10px">No iPhone o We Pace roda pelo navegador: o GPS e a música podem parar quando a tela apaga. Deixe a tela ligada durante a corrida.</p></div>
+  </div>
+</div></section>
+
+<section id="regras"><div class="w">
+  <h2>Pode e não pode</h2>
+  <div class="pn">
+    <div class="card ok"><h3 style="color:var(--neon)">✅ Pode</h3><ul><li>Postar seus treinos, fotos e vídeos de corrida.</li><li>Comentar, curtir e incentivar a galera.</li><li>Criar grupos, marcar encontros e competições.</li><li>Desafiar amigos no 1x1.</li><li>Fazer live do seu treino.</li><li>Roupa de corrida, top e short: normal!</li></ul></div>
+    <div class="card no"><h3 style="color:var(--red)">🚫 Não pode</h3><ul><li><b>Nudez ou pornografia</b> (o app checa fotos e vídeos no aparelho e bloqueia antes de enviar).</li><li>Ofender, assediar, ameaçar ou discriminar.</li><li>Golpes, spam e perfis falsos (é 1 conta por CPF).</li><li><b>Trapacear</b>: correr de carro, moto ou bike. Trechos em velocidade de veículo ou saltos de GPS deixam a corrida inválida.</li><li>Expor dados de outras pessoas.</li></ul></div>
+  </div>
+  <p class="lead" style="margin-top:16px">Viu algo errado? Toque em <b>Denunciar</b> ou <b>Bloquear</b> (no post, no perfil, no chat ou no grupo). O ADM analisa e pode remover o conteúdo ou banir a conta.</p>
+</div></section>
+
+<section id="faq"><div class="w">
+  <h2>Perguntas frequentes</h2>
+  <details><summary>O We Pace é grátis mesmo?</summary><p>Sim. Hoje todas as funções do We Pace são grátis, no Android e no iPhone.</p></details>
+  <details><summary>Preciso de internet para correr?</summary><p>Não. A corrida grava e é salva no aparelho sem internet. Quando a conexão volta, ela é enviada sozinha. Feed, chat, desafios e lives precisam de internet.</p></details>
+  <details><summary>O GPS funciona com a tela apagada?</summary><p>No app Android (APK), sim: ele usa um serviço de corrida com notificação fixa. No iPhone e no navegador, o GPS pode parar com a tela apagada; deixe a tela ligada.</p></details>
+  <details><summary>Quem vê meu percurso?</summary><p>O trajeto completo só você vê. No mapa que aparece para os outros, os primeiros e os últimos 200 m são cortados, para não mostrar onde você mora. Você também pode esconder o mapa ao postar.</p></details>
+  <details><summary>Por que o cadastro pede CPF?</summary><p>Para ter uma conta por pessoa e evitar perfis falsos. O CPF não aparece para ninguém e fica protegido no banco de dados (LGPD).</p></details>
+  <details><summary>Como funciona o modo automático?</summary><p>Você escolhe a meta e toca em Iniciar. O app espera você começar a se mover, separa corrida de caminhada pela velocidade e pelos passos por minuto, pausa quando você para e termina sozinho na meta, com aviso a cada km.</p></details>
+  <details><summary>Como desafio um amigo?</summary><p>Abra o perfil da pessoa (ou o chat) e toque em Desafiar. Escolha a distância, o modo (ao vivo ou cada um no seu tempo) e o prazo. Quem chegar primeiro (ao vivo) ou fizer o melhor tempo (no seu tempo) vence.</p></details>
+  <details><summary>Como excluo minha conta?</summary><p>No app: Perfil › Mais › Excluir minha conta.</p></details>
+</div></section>
+
+<section id="comentarios"><div class="w">
+  <h2>Comentários</h2>
+  <div class="flc">
+    <p class="lead">Conte o que achou do We Pace. Os comentários aparecem aqui <b>depois de aprovados</b>. Links, e-mails e telefones não são aceitos.</p>
+    <div id="flc-form" class="flc-form">
+      <label for="flc-nome">Nome</label><input id="flc-nome" maxlength="40" autocomplete="name">
+      <label for="flc-texto">Comentário</label><textarea id="flc-texto" maxlength="500" rows="4"></textarea>
+      <div class="flc-rod"><span id="flc-cont">0/500</span><button type="button" class="bt l" id="flc-btn" style="padding:10px 22px">Enviar</button></div>
+      <p id="flc-msg" role="status" aria-live="polite"></p>
+    </div>
+    <div id="flc-lista"><p class="flc-vazio">Carregando comentários…</p></div>
+  </div>
+</div></section>
+
+<section class="final"><div class="w">
+  <img src="img/logo.jpg" alt="We Pace">
+  <h2><span class="we">We</span> <span class="pace">Pace</span> · bora correr junto!</h2>
+  <div class="ctas" style="justify-content:center;margin-top:16px"><a class="bt l" href="https://is.gd/wepace">🏃 Abrir o app</a><a class="bt n" href="https://is.gd/wepaceapk">📲 Baixar APK (Android)</a></div>
+</div></section>
+<footer>We Pace · app de corrida grátis · Manaus, AM · Telas com dados de demonstração.</footer>
+
+<script>
+(function () {
+  var URL = 'https://hwnekdayirfcndmuubue.supabase.co', KEY = 'sb_publishable_ZbLYWydA57hduQTabYAYaQ_W552-pgJ';
+  var H = { 'apikey': KEY, 'Content-Type': 'application/json', 'Accept-Profile': 'wepace', 'Content-Profile': 'wepace' };
+  var $ = function (id) { return document.getElementById(id); };
+  function data(iso) { var d = new Date(iso); if (isNaN(d)) return ''; var p = function (n) { return (n < 10 ? '0' : '') + n; }; return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear(); }
+  function listar() {
+    fetch(URL + '/rest/v1/site_comentarios_pub?select=id,nome,texto,created_at&order=created_at.desc&limit=50', { headers: H })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (l) {
+        var box = $('flc-lista'); box.innerHTML = '';
+        if (!l.length) { box.innerHTML = '<p class="flc-vazio">Seja o primeiro a comentar.</p>'; return; }
+        l.forEach(function (c) {   /* textContent: nada do comentário vira HTML */
+          var it = document.createElement('div'); it.className = 'flc-item';
+          var b = document.createElement('b'); b.textContent = c.nome;
+          var t = document.createElement('time'); t.dateTime = c.created_at; t.textContent = data(c.created_at);
+          var p = document.createElement('p'); p.textContent = c.texto;
+          it.appendChild(b); it.appendChild(t); it.appendChild(p); box.appendChild(it);
+        });
+      })
+      .catch(function () { $('flc-lista').innerHTML = '<p class="flc-vazio">Não foi possível carregar os comentários agora.</p>'; });
+  }
+  var tx = $('flc-texto');
+  tx.addEventListener('input', function () { $('flc-cont').textContent = tx.value.length + '/500'; });
+  $('flc-nome').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); enviar(); } });
+  $('flc-btn').addEventListener('click', enviar);
+  function enviar() {
+    var nome = $('flc-nome').value.trim(), texto = tx.value.trim(), msg = $('flc-msg'), btn = $('flc-btn');
+    msg.className = '';
+    if (!nome || nome.length > 40) { msg.className = 'erro'; msg.textContent = 'Digite seu nome (até 40 caracteres).'; return; }
+    if (!texto || texto.length > 500) { msg.className = 'erro'; msg.textContent = 'Escreva um comentário (até 500 caracteres).'; return; }
+    btn.disabled = true; msg.textContent = 'Enviando…';
+    fetch(URL + '/rest/v1/rpc/site_comentar', { method: 'POST', headers: H, body: JSON.stringify({ p_nome: nome, p_texto: texto }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (x.ok) { msg.className = 'ok'; msg.textContent = 'Obrigado! Seu comentário aparece depois de aprovado.'; $('flc-nome').value = ''; tx.value = ''; $('flc-cont').textContent = '0/500'; }
+        else { msg.className = 'erro'; msg.textContent = String((x.j && x.j.message) || 'Não foi possível enviar. Tente de novo.').replace(/^WP_SITE:\s*/, ''); }
+      })
+      .catch(function () { msg.className = 'erro'; msg.textContent = 'Sem conexão. Tente de novo.'; })
+      .then(function () { btn.disabled = false; });
+  }
+  listar();
+})();
+</script>
+</body>
+</html>
