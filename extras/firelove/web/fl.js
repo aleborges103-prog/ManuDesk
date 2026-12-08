@@ -51,6 +51,7 @@ var FL = (function () {
     if (/FL_EMAIL_BANIDO|Database error saving new user/i.test(m)) return 'Este e-mail foi banido do FireLove e não pode ser usado.';
     if (/banned/i.test(m)) return 'Esta conta foi banida do FireLove.';
     if (/FL_SO_PREMIUM/.test(m)) return 'Isso é exclusivo do Premium.';
+    var mi = m.match(/FL_MIDIAS(?:_GRANDE)?: ?([^\n]*)/); if (mi) return mi[1].charAt(0).toUpperCase() + mi[1].slice(1) + '.';   /* 1.8.5 */
     if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
     if (/already registered|already been registered|User already/i.test(m)) return 'Este e-mail já tem cadastro. Use "Entrar".';
     if (/Password should be|weak.?password/i.test(m)) return 'Senha fraca: use pelo menos 6 caracteres.';
@@ -152,6 +153,7 @@ var FL = (function () {
     var vids = U.$$('video[data-video]', el).filter(function (i) { return i.dataset.ok !== '1'; });
     U.$$('[data-ver]', el).forEach(function (i) { if (!i.dataset.ligado) { i.dataset.ligado = '1'; i.onclick = function (ev) { ev.stopPropagation(); D.verFoto(i.dataset.ver, i.dataset.esp); }; } });
     D.espProteger(el);   /* 1.7.5: vídeos com a marca do espectador não entram na tela cheia nativa (que esconderia a marca) */
+    D.ligarCarrossel(el);   /* 1.8.5: posts com várias mídias */
     if (!imgs.length && !vids.length) return Promise.resolve();
     return D.urls(imgs.map(function (i) { return i.dataset.foto; }).concat(vids.map(function (v) { return v.dataset.video; }))).then(function (m) {
       imgs.forEach(function (i) { if (m[i.dataset.foto]) { i.src = m[i.dataset.foto]; i.dataset.ok = '1'; } else i.classList.add('semfoto'); });
@@ -852,6 +854,93 @@ var FL = (function () {
       var bt = U.$('.esp-full', box);
       if (bt) bt.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); espCheia(box); });
     });
+  };
+  /* ---------- 1.8.5: CARROSSEL (post com várias fotos/vídeos, estilo Instagram) ----------
+     D.midiasDe(post) -> [{p, t:'foto'|'video'}] (post antigo de 1 mídia vira lista de 1).
+     D.carHtml(slides, op) -> HTML: rolagem horizontal com "snap" (deslizar nativo no iPhone/Android/PC), bolinhas, contador "2/5",
+     setas ‹ › (PC com mouse; somem no 1º/último). op.cls = classe extra ('tela' no visualizador em tela cheia).
+     D.ligarCarrossel(el) (chamado pelo D.preencher): contador/bolinhas, setas, teclado (← → no PC quando o mouse está em cima),
+     vídeo toca só no slide visível (ao chegar nele deslizando toca sem som; ao sair, pausa) e pausa quando o carrossel sai da tela.
+     Toque numa foto ([data-car-ver]) abre D.verMidias (tela cheia do app, deslizando). */
+  D.POST_MAX_ITENS = 10; D.POST_MAX_B = 100 * 1048576;   /* igual a fl_post_max_bytes() no banco */
+  D.midiasDe = function (p) {
+    if (!p) return [];
+    if (p.midias && p.midias.length) return p.midias.filter(function (x) { return x && x.p; }).map(function (x) { return { p: x.p, t: x.t === 'video' ? 'video' : 'foto' }; });
+    return p.midia ? [{ p: p.midia, t: p.tipo === 'video' ? 'video' : 'foto' }] : [];
+  };
+  D.carHtml = function (slides, op) {
+    op = op || {}; var n = slides.length, i0 = Math.max(0, Math.min(n - 1, op.inicio || 0));
+    return '<div class="car' + (op.cls ? ' ' + op.cls : '') + '" data-car="' + n + '" data-i0="' + i0 + '" role="region" aria-roledescription="carrossel" aria-label="' + n + ' fotos e vídeos">' +
+      '<div class="car-v">' + slides.map(function (s, k) { return '<div class="car-s" data-k="' + k + '" aria-label="' + (k + 1) + ' de ' + n + '">' + s + '</div>'; }).join('') + '</div>' +
+      '<span class="car-n" aria-live="polite">' + (i0 + 1) + '/' + n + '</span>' +
+      '<button type="button" class="car-a car-ant" aria-label="Anterior">‹</button><button type="button" class="car-a car-prox" aria-label="Próxima">›</button>' +
+      '<div class="car-dots" aria-hidden="true">' + slides.map(function (s, k) { return '<i' + (k === i0 ? ' class="on"' : '') + '></i>'; }).join('') + '</div></div>';
+  };
+  var carObs = null;
+  function carPausar(car, menos) { U.$$('video', car).forEach(function (v) { if (v !== menos && !v.paused) try { v.pause(); } catch (e) {} }); }
+  D.carIndice = function (car) { return car && car.flCar ? car.flCar.i : 0; };
+  D.carIr = function (car, k, suave) {
+    var v = U.$('.car-v', car); if (!v) return;
+    var n = +car.dataset.car; k = Math.max(0, Math.min(n - 1, k));
+    try { v.scrollTo({ left: k * v.clientWidth, behavior: suave === false ? 'auto' : 'smooth' }); } catch (e) { v.scrollLeft = k * v.clientWidth; }
+  };
+  D.ligarCarrossel = function (el) {
+    U.$$('.car', el || document).forEach(function (car) {
+      if (car.flCar) return;
+      var v = U.$('.car-v', car), n = +car.dataset.car, st = car.flCar = { i: -1, mexeu: false };
+      var cont = U.$('.car-n', car), dots = U.$$('.car-dots i', car), ant = U.$('.car-ant', car), prox = U.$('.car-prox', car);
+      function marcar(k, doUsuario) {
+        if (k === st.i) return;
+        var antes = st.i; st.i = k;
+        cont.textContent = (k + 1) + '/' + n;
+        dots.forEach(function (d, j) { d.classList.toggle('on', j === k); });
+        ant.hidden = k <= 0; prox.hidden = k >= n - 1;
+        var sl = U.$$('.car-s', car), vid = sl[k] && U.$('video', sl[k]);
+        carPausar(car, vid);
+        if (vid && doUsuario && antes >= 0) { try { vid.muted = true; var pr = vid.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }   /* chegou no vídeo deslizando: toca sem som */
+        if (car.flAoMudar) car.flAoMudar(k);
+      }
+      var raf = 0;
+      v.addEventListener('scroll', function () {
+        if (raf) return;
+        raf = requestAnimationFrame(function () { raf = 0; var w = v.clientWidth || 1; marcar(Math.max(0, Math.min(n - 1, Math.round(v.scrollLeft / w))), true); });
+      }, { passive: true });
+      ant.onclick = function (e) { e.stopPropagation(); D.carIr(car, st.i - 1); };
+      prox.onclick = function (e) { e.stopPropagation(); D.carIr(car, st.i + 1); };
+      car.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight') { e.stopPropagation(); D.carIr(car, st.i + 1); } else if (e.key === 'ArrowLeft') { e.stopPropagation(); D.carIr(car, st.i - 1); } });
+      U.$$('video', car).forEach(function (vd) { vd.addEventListener('play', function () { carPausar(car, vd); }); });
+      U.$$('[data-car-ver]', car).forEach(function (im) {
+        im.addEventListener('click', function (e) { e.stopPropagation(); if (car.flVer) car.flVer(+im.dataset.carVer); });
+      });
+      var i0 = +car.dataset.i0 || 0;
+      marcar(i0, false);
+      if (i0) requestAnimationFrame(function () { D.carIr(car, i0, false); });
+      if (window.IntersectionObserver) {
+        if (!carObs) carObs = new IntersectionObserver(function (es) { es.forEach(function (x) { if (!x.isIntersecting) carPausar(x.target); }); }, { threshold: 0.2 });
+        carObs.observe(car);
+      }
+    });
+  };
+  /* tela cheia do app com várias mídias (deslizar, contador, bolinhas); itens [{p|url, t}], dono = id de quem postou (marca do espectador),
+     apelido = autor (marca d'água do vídeo, só na tela). Volta do Android/✕/Esc fecham. */
+  D.verMidias = function (itens, inicio, dono, apelido) {
+    itens = (itens || []).filter(function (x) { return x && (x.p || x.url); });
+    if (!itens.length) return;
+    var v = document.createElement('div'); v.className = 'visor visor-car';
+    var slides = itens.map(function (x, k) {
+      var src = x.url ? ' src="' + x.url + '"' : '', dp = x.url ? '' : (x.t === 'video' ? ' data-video="' : ' data-foto="') + String(x.p).replace(/"/g, '') + '"';
+      return x.t === 'video' ? '<div class="wm-v">' + '<video controls playsinline preload="metadata"' + src + dp + '></video>' + (D.marcaOn(D.CFG) ? D.marcaVideoHtml(apelido) : '') + '</div>'
+        : '<img alt=""' + src + dp + '>';
+    });
+    v.innerHTML = '<button class="visor-x" aria-label="Fechar">✕</button>' + D.carHtml(slides, { cls: 'tela', inicio: inicio || 0 }) + D.espHtml(dono, 'tela');
+    document.body.appendChild(v);
+    var tecla = function (e) { var c = U.$('.car', v); if (e.key === 'Escape') m.fechar(); else if (e.key === 'ArrowRight') D.carIr(c, D.carIndice(c) + 1); else if (e.key === 'ArrowLeft') D.carIr(c, D.carIndice(c) - 1); };
+    var m = { el: v, fechar: function () { carPausar(v); if (v.parentNode) v.parentNode.removeChild(v); document.removeEventListener('keydown', tecla); var i = MODAIS.indexOf(m); if (i >= 0) MODAIS.splice(i, 1); } };
+    MODAIS.push(m);
+    document.addEventListener('keydown', tecla);
+    U.$('.visor-x', v).onclick = m.fechar;
+    D.preencher(v);
+    return m;
   };
   /* tempo restante de um post temporário: "23 h", "45 min", "6 d" */
   D.resta = function (ate) {

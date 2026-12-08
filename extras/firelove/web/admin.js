@@ -419,7 +419,14 @@
     U.$('#pdd', m.el).onclick = function () { var v = U.$('#pdt', m.el).value; if (!v) return toast('Escolha a data.'); set(new Date(v + 'T23:59:59').toISOString(), 'Premium definido até ' + v.split('-').reverse().join('/') + '.'); };
     U.$('#prt', m.el).onclick = function () { dlg('Retirar o Premium de ' + c.apelido + '?', 'Retirar', true).then(function (ok) { if (ok) set(null, 'Premium retirado.'); }); };
   }
-  function midiaHTML(p) { return !p.midia ? '' : p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>' : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">'; }
+  /* 1.8.5: post com várias mídias -> o ADM vê TODOS os itens de uma vez (numerados), para moderar cada um */
+  function midiaHTML(p) {
+    var ms = FL.midiasDe(p);
+    if (ms.length > 1) return '<div class="adm-ms"><div class="mu sm">🖼️ ' + ms.length + ' fotos/vídeos nesta postagem (carrossel):</div>' + ms.map(function (x, k) { return '<div class="adm-mi"><span class="nk">' + (k + 1) + '/' + ms.length + '</span>' + (x.t === 'video' ? '<video data-video="' + U.esc(x.p) + '" controls playsinline preload="metadata"></video>' : '<img data-foto="' + U.esc(x.p) + '" data-ver="' + U.esc(x.p) + '">') + '</div>'; }).join('') + '</div>';
+    return midia1(p);
+  }
+  function arquivosPost(p) { return [p.midia, p.thumb].concat(FL.midiasDe(p).map(function (x) { return x.p; })); }
+  function midia1(p) { return !p.midia ? '' : p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>' : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">'; }
   function verCasal(c) {
     var m = modal(carreg, { titulo: c.apelido });
     Promise.all([sb.from('fl_posts').select('*').eq('user_id', c.id).order('created_at', { ascending: false }).limit(50), sb.rpc('fl_follow_info', { p_user: c.id })]).then(function (rs) {
@@ -438,7 +445,7 @@
   function apagarPost(p, depois) {
     dlg('Apagar esta postagem (e seus comentários)?', 'Apagar', true).then(function (ok) {
       if (!ok) return;
-      sb.from('fl_posts').delete().eq('id', p.id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); FL.apagarArquivos([p.midia, p.thumb]); toast('Postagem apagada.'); depois(); });
+      sb.from('fl_posts').delete().eq('id', p.id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); FL.apagarArquivos(arquivosPost(p)); toast('Postagem apagada.'); depois(); });
     });
   }
   /* Adicionar perfil (casal ou solteiro): cria o login com um cliente separado (não mexe na sessão do admin) e o perfil já aprovado */
@@ -598,7 +605,7 @@
             feito = sb.rpc('fl_admin_revisar', { p_tipo: t, p_id: id, p_aprovar: aprovar }).then(function (r) {
               if (r.error) throw r.error;
               if (x.revisao_orig) sb.storage.from('fl-revisao').remove([x.revisao_orig]).then(function () {}, function () {});
-              if (!aprovar) return FL.apagarArquivos([t === 'post' ? x.midia : x.foto]);
+              if (!aprovar) return FL.apagarArquivos(t === 'post' ? arquivosPost(x) : [x.foto]);
             });
           }
           feito.then(function () { toast(t === 'conta' ? (aprovar ? 'Conta liberada.' : 'Conta bloqueada (use Banir para bloquear o e-mail).') : aprovar ? 'Aprovada.' : 'Recusada e imagem apagada.'); abaConteudo(); }).catch(function (e) { aviso(FL.erro(e)); });
