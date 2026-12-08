@@ -580,16 +580,17 @@ var FL = (function () {
 
   /* 1.5.1: verificação facial (selfie × fotos do perfil) REMOVIDA do cadastro e do login. face-api só para o "Cobrir rosto" do editor. */
 
-  /* ---------- Print / gravação de tela ---------- */
-  D.avisoCapturaTxt = '⚠️ Prints e gravações de tela são proibidos no FireLove. Tentativas são registradas e a conta pode ser banida.';
-  var ultAviso = 0, ultReg = 0;
-  /* plataforma gravada no log: só 'android' (APK, FLAG_SECURE) é bloqueio real; o resto é suspeita */
+  /* ---------- Print / gravação de tela ----------
+     1.8 (pedido do dono): print e gravação de tela LIBERADOS em tudo. Sem bloqueio, sem aviso, sem registro.
+     window.flCaptura continua existindo (vazia) porque o APK 1.8 (versionCode 4) ainda chama ao detectar print no Android 14+.
+     O APK versionCode 5 tirou o FLAG_SECURE e a detecção. As marcas d'água do app (logo + @ de quem postou) continuam. */
+  D.avisoCapturaTxt = '';
   D.plataformaCaptura = function () {
     if (NATIVE) return 'android';
     if (IOS) return 'ios-web';
     return /Android/i.test(navigator.userAgent) ? 'android-web' : 'web';
   };
-  /* rótulo do ADM (texto em MAIÚSCULAS + classe de cor) */
+  /* rótulo do ADM para registros ANTIGOS (antes da 1.8) */
   D.rotuloPlataforma = function (p) {
     if (p === 'android') return { txt: '🛡️ ANDROID — BLOQUEADO', cls: 'and' };
     if (p === 'ios-web') return { txt: '⚠️ IPHONE — SUSPEITA (NÃO CONFIRMADO)', cls: 'sus' };
@@ -597,26 +598,7 @@ var FL = (function () {
     if (p === 'web') return { txt: '⚠️ WEB/PC — SUSPEITA (NÃO CONFIRMADO)', cls: 'sus' };
     return { txt: '❔ PLATAFORMA DESCONHECIDA', cls: 'unk' };
   };
-  window.flCaptura = function (tipo) {
-    tipo = tipo === 'gravacao' ? 'gravacao' : 'screenshot';
-    var plat = D.plataformaCaptura();
-    try {
-      var u = D.sb && D.sb.auth && D.sb._uid;
-      if (u && (NATIVE || Date.now() - ultReg > 10000)) { ultReg = Date.now(); D.sb.from('fl_screen_events').insert({ user_id: u, tipo: tipo, plataforma: plat, tela: (window.FL_TELA || '') }).then(function () {}); }
-    } catch (e) {}
-    if (Date.now() - ultAviso < 4000) return;
-    ultAviso = Date.now();
-    if (NATIVE) aviso((tipo === 'gravacao' ? 'Detectamos uma gravação de tela.' : 'Detectamos uma tentativa de print.') + '\n\nIsso é proibido no FireLove. A tentativa foi registrada e sua conta pode ser BANIDA se repetir.', '🚫 Captura de tela bloqueada');
-    else aviso('Parece que houve uma tentativa de print ou gravação de tela.\n\nIsso é proibido no FireLove. O registro foi enviado para a administração, que decide o que fazer.', '⚠️ Print/gravação de tela');
-  };
-  /* iPhone/PC/navegador: não há bloqueio nem detecção real. Só atalhos de print do teclado (PC/Mac) viram SUSPEITA.
-     Só no app dos casais (não no painel ADM). Nada é bloqueado ou banido automaticamente. */
-  if (!NATIVE && !/admin\.html/.test(location.pathname)) {
-    document.addEventListener('keyup', function (e) {
-      var k = e.key || '';
-      if (k === 'PrintScreen' || (e.metaKey && e.shiftKey && /^[345]$/.test(k)) || (e.metaKey && e.shiftKey && /^s$/i.test(k))) window.flCaptura('screenshot');
-    }, true);
-  }
+  window.flCaptura = function () {};
 
   D.DESEJOS = ['Amizade', 'Conversa', 'Jantar a quatro', 'Viagens', 'Festas', 'Encontro casual', 'Troca de casais', 'Ménage', 'Exibicionismo', 'Voyeurismo', 'Massagem', 'Praia/Naturismo', 'Clube/Casa de swing', 'Só observar', 'Sem pressa'];
   D.PROCURA = ['Casal', 'Mulher', 'Homem', 'Amizade com casais', 'Grupo'];
@@ -634,10 +616,14 @@ var FL = (function () {
   D.pessoas = function (c) { return D.ehCasal(c) && c.nome2 ? U.esc(c.nome1) + ' ' + c.idade1 + ' & ' + U.esc(c.nome2) + ' ' + c.idade2 : U.esc(c.nome1) + ' ' + c.idade1; };
   var MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   D.desde = function (d) { d = new Date(d); return 'Desde ' + MESES[d.getMonth()] + '/' + d.getFullYear(); };
+  /* 1.8: online = app aberto nos últimos ~2 min (fl_ping a cada 60 s com o app na tela; o banco grava no máx. 1 a cada 45 s) */
+  D.ONLINE_S = 150;
+  D.estaOnline = function (c) { return !!(c && c.visto_em && (Date.now() - new Date(c.visto_em).getTime()) / 1000 < D.ONLINE_S); };
+  D.onDot = function (c) { return D.estaOnline(c) ? '<i class="on-dot" title="Online agora" aria-label="Online agora"></i>' : ''; };
   D.online = function (c) {
     if (!c || !c.visto_em) return '';
     var s = (Date.now() - new Date(c.visto_em).getTime()) / 1000;
-    return s < 300 ? 'Online agora' : 'Visto ' + (s < 86400 * 7 ? 'há ' + U.quando(c.visto_em) : 'em ' + U.data(c.visto_em));
+    return s < D.ONLINE_S ? 'Online agora' : 'Visto ' + (s < 86400 * 7 ? 'há ' + U.quando(c.visto_em) : 'em ' + U.data(c.visto_em));
   };
   /* "Tipo · Cidade/UF" (cabeçalho das postagens) */
   D.linhaTipo = function (c) { return U.esc(D.tipoInfo(c.tipo).curto) + (c.cidade ? ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) : ''); };
@@ -758,14 +744,14 @@ var FL = (function () {
      Ao VER foto/vídeo/live de OUTRO perfil, por cima da mídia (só na tela; nada é gravado no arquivo) aparece o @ de QUEM ESTÁ
      VENDO + data/hora curta, repetido na diagonal e translúcido: qualquer print ou gravação de tela mostra quem printou.
      A marca do autor (logo + @ do autor) continua igual. O dono vendo a própria mídia não recebe esta marca.
-     Liga/desliga: ADM › Ajustes (fl_settings.marca_espectador, padrão ligado). Desenho: um ladrilho PNG (canvas) gerado no
+     Liga/desliga: ADM › Ajustes (fl_settings.marca_espectador; 1.8: padrão DESLIGADO, pedido do dono). Desenho: um ladrilho PNG (canvas) gerado no
      aparelho e posto numa variável CSS (--esp-img) atualizada a cada minuto (a hora no ladrilho anda sozinha em todas as mídias).
      Overlay com pointer-events:none (não bloqueia toques). Não há detecção de print no iPhone: o aviso só diz que o @ aparece. */
   D.ESP = null;   /* {id, apelido} de quem está vendo; null = desligado (o painel ADM nunca liga) */
   D.ESP_AVISO = 'Seu @ aparece em qualquer print ou gravação. Vazou? A denúncia leva ao banimento.';
   var espTimer = null, espChave = '';
   D.espConfig = function (me, cfg) {
-    var on = !!(me && me.id) && !(cfg && cfg.marca_espectador === false);
+    var on = !!(me && me.id) && !!(cfg && cfg.marca_espectador === true);   /* 1.8: só liga se o ADM ligar */
     D.ESP = on ? { id: me.id, apelido: me.apelido } : null;
     var raiz = document.documentElement; raiz.classList.toggle('esp-on', on);
     if (!on) { if (espTimer) clearInterval(espTimer); espTimer = null; return; }
@@ -802,7 +788,7 @@ var FL = (function () {
     if (!D.espAtivo(dono)) return '';
     return '<div class="esp-wm' + (cls ? ' ' + cls : '') + '" aria-hidden="true" data-esp-marca="1"><span class="esp-t">' + D.espTexto().replace(/[&<>"]/g, '') + '</span></div>';
   };
-  D.espAvisoHtml = function (dono) { return D.espAtivo(dono) ? '<div class="esp-aviso" role="note">🔏 ' + D.ESP_AVISO + '</div>' : ''; };
+  D.espAvisoHtml = function () { return ''; };   /* 1.8: aviso "Seu @ aparece…" removido (marca do espectador desligada por padrão) */
   /* vídeo com a marca: tela cheia nativa esconderia o overlay -> trocamos pela nossa (caixa inteira em tela cheia, marca junto) */
   var IPHONE = /iPhone|iPod/.test(navigator.userAgent || '');
   function espCheia(box, abrir) {
@@ -816,7 +802,6 @@ var FL = (function () {
       return;
     }
     box.classList.add('esp-cheia'); box.dataset.fsReal = ''; document.documentElement.classList.add('esp-travar');
-    if (!U.$('.esp-aviso', box)) box.insertAdjacentHTML('beforeend', '<div class="esp-aviso" role="note">🔏 ' + D.ESP_AVISO + '</div>');
     if (!IPHONE && !NATIVE) {   /* PC/Android web: tela cheia de verdade da CAIXA (vídeo + marcas); iPhone e APK: só CSS */
       var rf = box.requestFullscreen || box.webkitRequestFullscreen;
       if (rf) try { var pr = rf.call(box); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {}

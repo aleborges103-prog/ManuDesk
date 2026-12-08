@@ -54,9 +54,9 @@ function dlgMarca(o) {
     var ic = o.icone || 'icon-192.png', esc;
     var m = modal('<div class="dlg-marca" role="alertdialog" aria-modal="true" aria-labelledby="dmt"><div class="dm-top"><img class="dm-logo" src="' + U.esc(ic) + '" alt="FireLove" onerror="this.outerHTML=\'<span class=&quot;dm-fogo&quot;>🔥</span>\'"><h3 id="dmt">' + U.esc(o.titulo || 'FireLove') + '</h3></div>' +
       '<p class="dm-msg">' + U.esc(o.msg || '') + '</p><div class="row dm-bt"><button class="s" data-n>' + U.esc(o.cancelar || 'Cancelar') + '</button><button class="s p" data-s><b>' + U.esc(o.ok || 'OK') + '</b></button></div></div>',
-      { aoFechar: function (v) { document.removeEventListener('keydown', esc, true); res(v === true); } });
+      { fixo: !!o.fixo, aoFechar: function (v) { document.removeEventListener('keydown', esc, true); res(v === true); } });
     m.el.classList.add('ov-marca');
-    esc = function (e) { if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); e.stopPropagation(); m.fechar(false); } };
+    esc = function (e) { if ((e.key === 'Escape' || e.key === 'Esc') && !o.fixo) { e.preventDefault(); e.stopPropagation(); m.fechar(false); } };
     document.addEventListener('keydown', esc, true);
     U.$('[data-n]', m.el).onclick = function () { m.fechar(false); };
     U.$('[data-s]', m.el).onclick = function () { m.fechar(true); };
@@ -124,7 +124,7 @@ function escolherFoto(camera, multiplo, video) {
 /* Botão Voltar do Android: fecha modal, depois volta tela */
 window.voltar = function () {
   if (document.getElementById('carreg')) return true;
-  if (MODAIS.length) { MODAIS[MODAIS.length - 1].fechar(); return true; }
+  if (MODAIS.length) { var t = MODAIS[MODAIS.length - 1]; if (t.voltar) t.voltar(); else t.fechar(); return true; }   /* 1.8: a live pergunta antes de encerrar */
   if (window.voltarTela) return window.voltarTela();
   return false;
 };
