@@ -32,7 +32,7 @@ var WP = (function () {
   D.carregarAjustes = function () {
     return Promise.all([D.sb.from('settings').select('*').eq('id', 1).maybeSingle(), D.sb.from('plano_recursos').select('plano,recurso,permitido'), D.sb.from('niveis').select('*').order('ordem')]).then(function (r) {
       if (r[2] && r[2].data && r[2].data.length) { D.niveis = r[2].data; try { SafeLS.setItem('wp-niveis', JSON.stringify(D.niveis)); } catch (e) {} }
-      if (r[0].data) { D.set = r[0].data; try { SafeLS.setItem('wp-set', JSON.stringify(D.set)); } catch (e) {} }
+      if (r[0].data) { D.set = r[0].data; D.setTs = Date.now(); try { SafeLS.setItem('wp-set', JSON.stringify(D.set)); } catch (e) {} }
       if (r[1].data) { D.perm = {}; r[1].data.forEach(function (x) { D.perm[x.plano + ':' + x.recurso] = x.permitido; }); try { SafeLS.setItem('wp-perm', JSON.stringify(D.perm)); } catch (e) {} }
     }).catch(function () {
       try { D.set = D.set || JSON.parse(SafeLS.getItem('wp-set') || 'null'); D.perm = D.perm || JSON.parse(SafeLS.getItem('wp-perm') || 'null'); } catch (e) {}

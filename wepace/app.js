@@ -229,7 +229,9 @@ var PROMOS = null;
 function carregarPromos() {
   if (PROMOS) return Promise.resolve(PROMOS);
   var hoje = new Date(); hoje = hoje.getFullYear() + '-' + ('0' + (hoje.getMonth() + 1)).slice(-2) + '-' + ('0' + hoje.getDate()).slice(-2);
-  return Promise.all([Anuncio.carregar().then(function (l) { return { data: l }; }), sb.from('eventos').select('*').eq('ativo', true).gte('data', hoje).order('destaque', { ascending: false }).order('data').limit(20)]).then(function (r) {
+  /* espera os ajustes do servidor (anuncio_ativo etc.): sem isso, na 1ª abertura (ou com ajustes antigos no aparelho) o feed saía sem anúncio */
+  var aj = WP.setTs ? Promise.resolve() : WP.carregarAjustes().catch(function () {});
+  return Promise.all([Anuncio.carregar().then(function (l) { return { data: l }; }), sb.from('eventos').select('*').eq('ativo', true).gte('data', hoje).order('destaque', { ascending: false }).order('data').limit(20), aj]).then(function (r) {
     PROMOS = { ads: r[0].data || [], ev: r[1].data || [] }; setTimeout(function () { PROMOS = null; }, 600000); return PROMOS;
   }, function () { return { ads: [], ev: [] }; });
 }

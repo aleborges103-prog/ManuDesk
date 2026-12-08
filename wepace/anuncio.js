@@ -21,8 +21,9 @@ var Anuncio = (function () {
     var l = (cache || []).filter(function (a) { return (local === 'resumo' ? a.no_resumo !== false : a.no_feed !== false) && !fechados[a.id] && (a.tipo === 'video' ? a.video : a.imagem); });
     if (!l.length) return null;
     var chave = function (a) { var h = vistos[a.id] || [], p = Math.max(1, Math.min(10, a.peso || 1)); return h.length < p ? 0 : h[p - 1]; };
-    l.sort(function (x, y) { return chave(x) - chave(y); });
-    return l[0];
+    /* empate (ex.: 1ª exibição da sessão): sorteia entre os empatados — antes ia sempre o 1º da lista e o TelaOkê quase nunca aparecia ao abrir o app */
+    var m = Math.min.apply(null, l.map(chave)), em = l.filter(function (a) { return chave(a) === m; });
+    return em[Math.floor(Math.random() * em.length)];
   };
   function marcar(a) { var h = vistos[a.id] || []; h.unshift(++seq); vistos[a.id] = h.slice(0, 10); try { sessionStorage.setItem('wp-ad-vistos', JSON.stringify(vistos)); } catch (e) {} }
   A.url = function (p) { return p ? (/^https?:/.test(p) ? p : WP.pub(p)) : ''; };

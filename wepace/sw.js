@@ -1,6 +1,6 @@
 /* We Pace — service worker: app abre sem internet (cache do app), blocos do mapa já vistos ficam guardados,
    modelo do detector de imagens fica em cache depois do 1º uso. Supabase nunca é cacheado. */
-var VERSAO = 'wp-28cca372fa';
+var VERSAO = 'wp-9ae56b3d0e';
 var APP = ['./', 'index.html', 'admin.html', 'style.css', 'supabase.js', 'store.js', 'config.js', 'ui.js', 'nativo.js', 'geo.js', 'auto.js', 'musica.js', 'wp.js', 'corte.js', 'arte.js', 'anuncio.js', 'app.js', 'chat.js', 'corrida.js',
   'comunidade.js', 'desafios.js', 'live.js', 'abertura.js', 'abertura/casal.webp', 'abertura/arv_esq.webp', 'abertura/arv_dir.webp', 'abertura/marca.webp', 'manifest.json', 'icon-96.png', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'logo-512.jpg',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png'];
