@@ -532,3 +532,57 @@ a.mencao{color:var(--c);font-weight:700;text-decoration:none}
 .conv .t .selo.mut{color:#166534}.conv .t .selo.eu{color:#455a64}.conv .t .selo.ele{color:#9f1239}
 /* 1.8.2 ADM: encurtador embutido */
 .enc-frame{display:block;width:100%;height:min(760px,calc(100vh - 140px));min-height:520px;border:1px solid var(--bd);border-radius:12px;margin-top:10px;background:#fff}
+/* 1.8.5: CARROSSEL (post com várias fotos/vídeos) */
+.car{position:relative;background:#111;overflow:hidden;outline:none}
+.car.pm{width:calc(100% + 24px);margin:10px -12px 0}
+.car-v{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+.car-v::-webkit-scrollbar{display:none}
+.car-s{flex:0 0 100%;width:100%;min-width:100%;scroll-snap-align:center;scroll-snap-stop:always;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000}
+.car.pm .car-s{aspect-ratio:4/5;max-height:70vh}
+.car-s>.esp-box,.car-s>.wm-v{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.car-s img.car-m,.car-s video.car-m,.car-s>img,.car-s>.wm-v>video{width:100%;height:100%;max-height:none;object-fit:contain;display:block;margin:0;border-radius:0;background:#000;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.car-s img.car-m{cursor:zoom-in}
+.car-n{position:absolute;top:10px;right:10px;z-index:4;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:700;border-radius:12px;padding:3px 9px;pointer-events:none;letter-spacing:.3px}
+.car-dots{display:flex;justify-content:center;gap:5px;padding:9px 0 3px;pointer-events:none;background:#fff}
+.car-dots i{width:6px;height:6px;border-radius:50%;background:#d8c6c1;transition:transform .2s,background .2s}
+.car-dots i.on{background:var(--c);transform:scale(1.25)}
+.car-a{position:absolute;top:calc(50% - 10px);transform:translateY(-50%);z-index:4;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.88);color:#222;font-size:24px;line-height:32px;padding:0;display:none;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.car-ant{left:8px}.car-prox{right:8px}
+@media (hover:hover) and (pointer:fine){.car-a{display:block}.car-a[hidden]{display:none}}
+.fv-img.tem-car{display:block;touch-action:auto}
+.fvc{width:100%}
+.fvc .car-s{height:62vh}
+.fvc .car-dots,.car.tela .car-dots{background:transparent}
+.fvc .car-dots i,.car.tela .car-dots i{background:rgba(255,255,255,.45)}
+.fvc .car-dots i.on,.car.tela .car-dots i.on{background:#fff}
+.visor-car{display:block}
+.car.tela{width:100%;height:100%;background:#000}
+.car.tela .car-v{height:100%}
+.car.tela .car-s{height:100%}
+.car.tela .car-s img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;background:transparent}
+.car.tela .car-dots{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));z-index:4;padding:0}
+.car.tela .car-n{top:max(22px,calc(env(safe-area-inset-top) + 8px));left:14px;right:auto}
+.car.tela .car-a{top:50%}
+.car-s .wm-v .wm-site{bottom:48px}
+/* grade "Fotos": ícone de várias mídias (dois quadrados) */
+.gf-multi{position:absolute;z-index:2;top:6px;right:6px;width:18px;height:18px;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}
+.gf-multi::before,.gf-multi i{content:"";position:absolute;width:12px;height:12px;border:2px solid #fff;border-radius:3px;box-sizing:border-box}
+.gf-multi::before{left:0;bottom:0;background:rgba(255,255,255,.35)}
+.gf-multi i{right:0;top:0;border-left-color:transparent;border-bottom-color:transparent}
+.gf .gf-multi~.gf-vid,.gf .gf-vid~.gf-multi{top:30px}
+/* compor: várias mídias */
+.miniat.nl{gap:12px 10px}
+.miniat.nl .m video{display:block}
+.miniat .m .nk{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;font-weight:800;border-radius:8px;padding:0 6px;pointer-events:none}
+.miniat .m .nvid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-size:20px;text-shadow:0 1px 4px rgba(0,0,0,.7);pointer-events:none}
+.miniat .m .nord{position:absolute;right:3px;bottom:3px;display:flex;gap:3px}
+.miniat .m .nord button{position:static;width:26px;height:24px;border-radius:7px;background:rgba(0,0,0,.62);color:#fff;font-size:17px;line-height:22px;padding:0;font-weight:700}
+.miniat .m .nord button[disabled]{opacity:.3}
+.miniat .m.madd{border:2px dashed #d8b9b1;border-radius:10px;background:#fff7f4;color:var(--c);font-size:28px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;padding:0}
+.miniat .m.madd small{font-size:11px;font-weight:700;color:#9b7d76}
+/* ADM: todos os itens de um carrossel */
+.adm-ms{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;margin:10px 0}
+.adm-ms>.mu{grid-column:1/-1}
+.adm-mi{position:relative;background:#111;border-radius:8px;overflow:hidden;aspect-ratio:1/1}
+.adm-mi img,.adm-mi video{width:100%;height:100%;object-fit:contain;display:block;cursor:zoom-in}
+.adm-mi .nk{position:absolute;left:4px;top:4px;z-index:2;background:rgba(0,0,0,.65);color:#fff;font-size:11px;font-weight:800;border-radius:8px;padding:0 6px}

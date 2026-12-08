@@ -328,7 +328,7 @@
       if (!ses) { carregando(false); return telaLogin(); }
       S.user = ses.user; sb._uid = ses.user.id;
       return Promise.all([carregarMe(), sb.from('fl_settings').select('*').eq('id', 1).maybeSingle(), sb.from('fl_cpf').select('user_id').eq('user_id', ses.user.id).maybeSingle()]).then(function (rs) {
-        S.cfg = rs[1].data || {}; FL.setFiltros(S.cfg); FL.espConfig(S.me, S.cfg);   /* 1.7.5: marca de quem está vendo */
+        S.cfg = rs[1].data || {}; FL.CFG = S.cfg; FL.setFiltros(S.cfg); FL.espConfig(S.me, S.cfg);   /* 1.7.5: marca de quem está vendo */
         carregando(false);
         if (S.me && (S.me.status === 'bloqueado' || S.me.idade_status === 'menor')) return telaBloqueado();
         if (!rs[2].error && !rs[2].data) return telaCPF();                            /* 1.5: conta sem CPF -> pede antes de continuar */
@@ -488,7 +488,7 @@
   function avatar(c, cls) { var d = c && c.id !== (S.me && S.me.id) ? FL.onDot(c) : ''; return d ? '<span class="avw' + (/mini/.test(cls || '') ? ' mini' : '') + '">' + avatar0(c, cls) + d + '</span>' : avatar0(c, cls); }
 
   /* ================= FEED ================= */
-  var SEL_POST = 'id,user_id,texto,midia,thumb,tipo,visibilidade,revisao,created_at,expira_em,autor:fl_profiles!fl_posts_user_id_fkey(id,apelido,fotos,premium_until,status,tipo,cidade,uf,visto_em),fl_comments(count),fl_post_likes(count),fl_mencoes!fl_mencoes_post_id_fkey(token,alvo,comment_id)';
+  var SEL_POST = 'id,user_id,texto,midia,midias,thumb,tipo,visibilidade,revisao,created_at,expira_em,autor:fl_profiles!fl_posts_user_id_fkey(id,apelido,fotos,premium_until,status,tipo,cidade,uf,visto_em),fl_comments(count),fl_post_likes(count),fl_mencoes!fl_mencoes_post_id_fkey(token,alvo,comment_id)';
   /* 1.6: abas "Principal" (feed de sempre) e "Fotos" (grade de todas as fotos que o perfil pode ver) */
   function abasPF(id, nFotos) {
     var a = S[id] || 'principal';
@@ -545,7 +545,7 @@
         if ((r.data || []).length < GRADE_LOTE) g.fim = true;
         var base = g.itens.length;
         g.itens = g.itens.concat(l);
-        var h = l.map(function (p, k) { return '<button class="gf" data-gi="' + (base + k) + '" aria-label="Foto de ' + U.esc(p.autor.apelido) + '">' + (p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" muted playsinline preload="metadata"></video><span class="gf-vid">▶</span>' : '<img loading="lazy" decoding="async" alt="" data-foto="' + U.esc(p.thumb || p.midia) + '">') + FL.espHtml(p.autor.id) + (p.expira_em ? '<span class="gf-tmp">⏱ ' + FL.resta(p.expira_em) + '</span>' : '') + '</button>'; }).join('');
+        var h = l.map(function (p, k) { return '<button class="gf" data-gi="' + (base + k) + '" aria-label="Foto de ' + U.esc(p.autor.apelido) + '">' + (p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" muted playsinline preload="metadata"></video><span class="gf-vid">▶</span>' : '<img loading="lazy" decoding="async" alt="" data-foto="' + U.esc(p.thumb || p.midia) + '">') + FL.espHtml(p.autor.id) + (p.midias && p.midias.length > 1 ? '<span class="gf-multi" title="' + p.midias.length + ' fotos/vídeos" aria-label="' + p.midias.length + ' fotos e vídeos"><i></i></span>' : '') + (p.expira_em ? '<span class="gf-tmp">⏱ ' + FL.resta(p.expira_em) + '</span>' : '') + '</button>'; }).join('');
         box.insertAdjacentHTML('beforeend', h);
         U.$$('.gf:not([data-l])', box).forEach(function (b) { b.dataset.l = '1'; b.onclick = function () { verFotoGrade(g, +b.dataset.gi); }; });
         FL.preencher(box);
@@ -579,12 +579,13 @@
     function desenhar() {
       var p = g.itens[i], a = p.autor, nl = (p.fl_post_likes[0] || {}).count || 0, nc = (p.fl_comments[0] || {}).count || 0;
       v.innerHTML = '<div class="fv-top"><button class="fv-x" aria-label="Fechar">✕</button><div class="fv-au" data-fa="' + a.id + '">' + avatar(a, 'av mini') + '<div><b>' + U.esc(a.apelido) + FL.estrela(a) + '</b><span>' + FL.linhaTipo(a) + ' · ' + U.quando(p.created_at) + '</span></div></div><span class="fv-n">' + (i + 1) + (g.fim ? '/' + g.itens.length : '') + '</span></div>' +
-        '<div class="fv-img">' + (p.tipo === 'video' ? videoMarcado('<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="fv-video"></video>', a.apelido, a.id) : '<img alt="" data-foto="' + U.esc(p.midia) + '">' + FL.espHtml(a.id)) + (i > 0 ? '<button class="fv-a fv-p" aria-label="Anterior">‹</button>' : '') + (i < g.itens.length - 1 || !g.fim ? '<button class="fv-a fv-s" aria-label="Próxima">›</button>' : '') + '</div>' +
+        '<div class="fv-img' + (FL.midiasDe(p).length > 1 ? ' tem-car' : '') + '">' + (FL.midiasDe(p).length > 1 ? carrosselPost(p, FL.midiasDe(p), 'fvc') : p.tipo === 'video' ? videoMarcado('<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="fv-video"></video>', a.apelido, a.id) : '<img alt="" data-foto="' + U.esc(p.midia) + '">' + FL.espHtml(a.id)) + (i > 0 ? '<button class="fv-a fv-p" aria-label="Anterior">‹</button>' : '') + (i < g.itens.length - 1 || !g.fim ? '<button class="fv-a fv-s" aria-label="Próxima">›</button>' : '') + '</div>' +
         '<div class="fv-info">' + (p.expira_em ? '<div class="tmp-tag">⏱ Temporária · some em ' + FL.resta(p.expira_em) + '</div>' : '') + (p.texto ? '<p class="ptx">' + mencoesHtml(p.texto, p.fl_mencoes) + '</p>' : '') +
         '<div class="pacoes"><button data-fl>🤍 <span>' + nl + '</span></button><button disabled>💬 <span id="fvnc">' + nc + '</span> comentário' + (nc === 1 ? '' : 's') + '</button></div>' +
         '<div class="coms" id="fvc"></div></div>' + (v.dataset.espAv ? '' : FL.espAvisoHtml(a.id));
       if (FL.espAtivo(a.id)) v.dataset.espAv = '1';
       FL.preencher(v);
+      ligarVerCarrossel(U.$('.fv-img', v), p);
       U.$('.fv-x', v).onclick = m.fechar;
       if (U.$('.fv-p', v)) U.$('.fv-p', v).onclick = function () { ir(-1); };
       if (U.$('.fv-s', v)) U.$('.fv-s', v).onclick = function () { ir(1); };
@@ -600,11 +601,14 @@
       };
       abrirComentarios(U.$('#fvc', v), p, function (n) { var e = U.$('#fvnc', v); if (e) e.textContent = n; p.fl_comments = [{ count: n }]; });
       /* arrastar para os lados */
-      var im = U.$('.fv-img', v), x0 = null, y0 = 0;
-      im.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+      var im = U.$('.fv-img', v), x0 = null, y0 = 0, cv = null, sl0 = 0;
+      im.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; cv = e.target.closest && e.target.closest('.car-v'); sl0 = cv ? cv.scrollLeft : 0; }, { passive: true });
       im.addEventListener('touchend', function (e) {
         if (x0 === null) return; var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
-        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) ir(dx < 0 ? 1 : -1);
+        if (!(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3)) return;
+        /* 1.8.5: dentro do carrossel o deslizar troca a foto do post; só passa para o próximo post quando já estava na última (ou na 1ª) */
+        if (cv && (dx < 0 ? sl0 < cv.scrollWidth - cv.clientWidth - 4 : sl0 > 4)) return;
+        ir(dx < 0 ? 1 : -1);
       });
       var nx = g.itens[i + 1]; if (nx) FL.urls([nx.midia]);   /* pré-carrega a próxima */
     }
@@ -765,11 +769,25 @@
     var esp = FL.espHtml(dono);
     return esp ? '<div class="esp-box' + (cls ? ' ' + cls : '') + '">' + html + esp + '</div>' : html;
   }
+  /* 1.8.5: post com várias fotos/vídeos -> carrossel (deslizar, bolinhas, "2/5"); cada foto já tem a marca d'água queimada,
+     cada vídeo ganha a marca por cima (como sempre) e a marca do espectador vale por item. Toque na foto = tela cheia deslizando. */
+  function carrosselPost(p, ms, cls) {
+    var a = p.autor;
+    return FL.carHtml(ms.map(function (x, k) {
+      return x.t === 'video' ? videoMarcado('<video data-video="' + U.esc(x.p) + '" controls playsinline preload="metadata" class="car-m"></video>', a.apelido, a.id)
+        : fotoEsp('<img class="car-m" alt="" data-foto="' + U.esc(x.p) + '" data-car-ver="' + k + '">', a.id);
+    }), { cls: cls || 'pm' });
+  }
+  function ligarVerCarrossel(el, p) {
+    U.$$('.car', el).forEach(function (car) { car.flVer = function (k) { FL.verMidias(FL.midiasDe(p), k, p.autor && p.autor.id, p.autor && p.autor.apelido); }; });
+  }
+  function arquivosPost(p) { return [p.midia, p.thumb].concat(FL.midiasDe(p).map(function (x) { return x.p; })); }
   function postCard(p, euCurti) {
     var a = p.autor, nc = (p.fl_comments[0] || {}).count || 0, nl = (p.fl_post_likes[0] || {}).count || 0;
     var rev = p.revisao === 'pendente' ? '<div class="rev-tag">⏳ <b>Aguardando revisão</b> — só vocês veem esta postagem até a administração aprovar.</div>'
       : p.revisao === 'rejeitada' ? '<div class="rev-tag e">🚫 <b>Não aprovada</b> — a administração recusou esta imagem (fotos de crianças ou menores de idade são proibidas). Só vocês veem este aviso.</div>' : '';
-    var midia = !p.midia || p.revisao === 'rejeitada' ? '' : p.tipo === 'video' ? videoMarcado('<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>', a.apelido, a.id, FL.espAtivo(a.id) ? 'pm' : '') : fotoEsp('<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '" data-esp="' + U.esc(a.id) + '">', a.id, 'pm');
+    var ms = FL.midiasDe(p);
+    var midia = !p.midia || p.revisao === 'rejeitada' ? '' : ms.length > 1 ? carrosselPost(p, ms) : p.tipo === 'video' ? videoMarcado('<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>', a.apelido, a.id, FL.espAtivo(a.id) ? 'pm' : '') : fotoEsp('<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '" data-esp="' + U.esc(a.id) + '">', a.id, 'pm');
     if (p.expira_em) rev = '<div class="tmp-tag" data-exp="' + U.esc(p.expira_em) + '">⏱ Temporária · some em ' + FL.resta(p.expira_em) + '</div>' + rev;
     return '<div class="card post" data-p="' + p.id + '"><div class="ph" data-autor="' + a.id + '">' + avatar(a) + '<div class="t"><b>' + U.esc(a.apelido) + FL.estrela(a) + '</b><span class="ptipo">' + FL.linhaTipo(a) + '</span><span class="mu sm">' + U.quando(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? (p.user_id === S.me.id ? '👥 Só quem eu sigo' : '👥 Restrito') : '🌎 Todos') + '</span></div>' +
       '<button class="s menu" data-menu="' + p.id + '">⋯</button></div>' + rev + (p.texto ? '<p class="ptx">' + mencoesHtml(p.texto, (p.fl_mencoes || []).filter(function (m) { return !m.comment_id; })) + '</p>' : '') + midia +
@@ -777,6 +795,7 @@
   }
   function ligarPosts(el, ps, curti, recarregar) {
     var por = function (id) { return ps.filter(function (x) { return x.id === id; })[0]; };
+    U.$$('.post[data-p]', el).forEach(function (pc) { var p = por(pc.dataset.p); if (p) ligarVerCarrossel(pc, p); });
     U.$$('[data-autor]', el).forEach(function (d) { d.onclick = function (e) { if (e.target.closest('[data-menu]')) return; var id = d.dataset.autor; if (id === S.me.id) { S.pilha = []; abrirAba('perfil'); } else irPara(function () { verCasal(id); }); }; });
     U.$$('[data-like]', el).forEach(function (b) {
       b.onclick = function () {
@@ -796,7 +815,7 @@
         if (meu) U.$('#pm1', m.el).onclick = function () {
           m.fechar(); dlg('Apagar esta postagem?', 'Apagar', true).then(function (ok) {
             if (!ok) return;
-            sb.from('fl_posts').delete().eq('id', p.id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); FL.apagarArquivos([p.midia, p.thumb]); toast('Postagem apagada.'); recarregar(); });
+            sb.from('fl_posts').delete().eq('id', p.id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); FL.apagarArquivos(arquivosPost(p)); toast('Postagem apagada.'); recarregar(); });
           });
         };
         else {
@@ -862,10 +881,16 @@
       if (foco) { var fe = U.$('[data-cid="' + foco + '"]', box); if (fe) { fe.classList.add('pisca'); setTimeout(function () { fe.classList.remove('pisca'); }, 1600); } }
     });
   }
+  /* 1.8.5: até 10 fotos/vídeos por postagem (carrossel). Escolher várias de uma vez na galeria; ✕ remove, ‹ › mudam a ordem,
+     ✏️ abre o editor de foto (opcional por item; com 1 foto escolhida ele abre sozinho, como antes); "+ Adicionar" põe mais.
+     Cada foto sai com a marca d'água (@perfil + logo) queimada; vídeos seguem as regras de sempre (60 s com corte rápido, Premium,
+     50 MB cada); a postagem inteira tem teto de 100 MB (FL.POST_MAX_B = fl_post_max_bytes no banco) por causa do 1 GB grátis.
+     1 mídia = post comum (midias NULL), igual aos antigos. */
   function novaPostagem() {
-    var midia = null, prem = FL.isPremium(S.me);
+    var itens = [], prem = FL.isPremium(S.me), MAX = FL.POST_MAX_ITENS;
     var m = modal('<textarea id="nt" maxlength="2000" placeholder="O que vocês querem contar? Use @ para marcar alguém."></textarea><div id="nf" style="margin-top:8px"></div>' +
-      '<div class="row" style="margin-top:8px"><button class="s" id="n1">📷 Câmera</button><button class="s" id="n2">🖼️ Foto</button><button class="s" id="n3">🎬 Vídeo' + (prem ? '' : ' 🔒') + '</button></div>' +
+      '<div class="row" style="margin-top:8px"><button class="s" id="n1">📷 Câmera</button><button class="s" id="n2">🖼️ Fotos</button><button class="s" id="n3">🎬 Vídeo' + (prem ? '' : ' 🔒') + '</button></div>' +
+      '<p class="mu sm" id="nqt">Até ' + MAX + ' fotos' + (prem ? ' e vídeos' : '') + ' por postagem: escolha várias de uma vez.</p>' +
       '<label>Quem pode ver</label><div class="seg"><button class="on" data-vis="todos">🌎 Todos</button><button data-vis="seguidos">👥 Só quem eu sigo</button></div>' +
       /* 1.7.1: sem caixinha; uma fileira de chips, nenhum marcado = postagem fixa. Tocar marca; tocar de novo desmarca. */
       '<div class="tmp-row" id="nth"><span class="tmp-lbl">⏱ Some em:</span><button type="button" class="chip" data-th="1">1 h</button><button type="button" class="chip" data-th="6">6 h</button><button type="button" class="chip" data-th="24">24 h</button><button type="button" class="chip" data-th="168">7 dias</button></div>' +
@@ -880,46 +905,92 @@
       U.$('#nthd', m.el).textContent = th === null ? 'Sem marcar, a foto fica fixa.' : 'Some sozinha do feed, do perfil e de Fotos em ' + (th === 168 ? '7 dias' : th + ' h') + '. Toque de novo para deixar fixa.';
     }; });
     U.$$('[data-vis]', m.el).forEach(function (b) { b.onclick = function () { vis = b.dataset.vis; U.$$('[data-vis]', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
+    var mb = function (b) { return (b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace('.', ',') + ' MB'; };
+    var total = function () { return itens.reduce(function (s, x) { return s + ((x.blob && x.blob.size) || 0); }, 0); };
     var mostra = function () {
       var nf = U.$('#nf', m.el);
-      if (!midia) { nf.innerHTML = ''; return; }
-      nf.innerHTML = '<div class="miniat"><div class="m">' + (midia.tipo === 'video' ? '<video src="' + midia.url + '" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>' : '<img src="' + midia.url + '">' + (window.Editor ? '<button class="ed-edit" id="ned" aria-label="Editar">✏️</button>' : '')) + '<button id="nx">✕</button></div></div>' + (midia.tipo === 'video' ? avisoCorteHtml(midia) : '');
-      U.$('#nx', m.el).onclick = function () { midia = null; mostra(); };
-      if (U.$('#ned', m.el)) U.$('#ned', m.el).onclick = function () { var atual = midia; prepararFoto(atual.blob, 'post', atual.blob.flIdade).then(function (f) { if (f && midia === atual) { midia = { tipo: 'foto', blob: f, url: URL.createObjectURL(f) }; mostra(); } }); };
+      if (!itens.length) { nf.innerHTML = ''; return; }
+      var n = itens.length, varios = n > 1;
+      nf.innerHTML = '<div class="miniat nl">' + itens.map(function (x, k) {
+        return '<div class="m" data-k="' + k + '">' + (x.tipo === 'video' ? '<video src="' + x.url + '" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;border-radius:10px"></video><span class="nvid">▶</span>' : '<img src="' + x.url + '" alt="">' + (window.Editor ? '<button class="ed-edit" data-ed="' + k + '"' + (k === 0 ? ' id="ned"' : '') + ' aria-label="Editar foto ' + (k + 1) + '">✏️</button>' : '')) +
+          '<button class="nrm" data-rm="' + k + '"' + (k === 0 ? ' id="nx"' : '') + ' aria-label="Tirar ' + (k + 1) + '">✕</button>' +
+          (varios ? '<span class="nk">' + (k + 1) + '</span><div class="nord"><button type="button" data-mv="' + k + ':-1" aria-label="Mover para a esquerda"' + (k === 0 ? ' disabled' : '') + '>‹</button><button type="button" data-mv="' + k + ':1" aria-label="Mover para a direita"' + (k === n - 1 ? ' disabled' : '') + '>›</button></div>' : '') + '</div>';
+      }).join('') + (n < MAX ? '<button type="button" class="m madd" id="nadd" aria-label="Adicionar foto ou vídeo">＋<small>Adicionar</small></button>' : '') + '</div>' +
+        '<p class="mu sm" id="ncont">' + n + '/' + MAX + (varios ? ' · a 1ª aparece primeiro; use ‹ › para mudar a ordem' : '') + (total() > 5242880 ? ' · ' + mb(total()) + ' de ' + mb(FL.POST_MAX_B) : '') + '</p>' +
+        itens.filter(function (x) { return x.tipo === 'video'; }).map(avisoCorteHtml).filter(Boolean).slice(0, 1).join('');
+      U.$$('[data-rm]', m.el).forEach(function (b) { b.onclick = function () { itens.splice(+b.dataset.rm, 1); mostra(); }; });
+      U.$$('[data-mv]', m.el).forEach(function (b) { b.onclick = function () {
+        var p = b.dataset.mv.split(':'), k = +p[0], j = k + +p[1]; if (j < 0 || j >= itens.length) return;
+        var t = itens[k]; itens[k] = itens[j]; itens[j] = t; mostra();
+      }; });
+      U.$$('[data-ed]', m.el).forEach(function (b) { b.onclick = function () {
+        var atual = itens[+b.dataset.ed];
+        prepararFoto(atual.blob, 'post', atual.blob.flIdade).then(function (f) { var k = itens.indexOf(atual); if (f && k >= 0) { itens[k] = { tipo: 'foto', blob: f, url: URL.createObjectURL(f) }; mostra(); } });
+      }; });
+      if (U.$('#nadd', m.el)) U.$('#nadd', m.el).onclick = function () { U.$('#n2', m.el).click(); };
     };
-    var setFoto = function (b) { if (!b) return; prepararFoto(b, 'post').then(function (f) { if (f) { midia = { tipo: 'foto', blob: f, url: URL.createObjectURL(f) }; mostra(); } }); };
-    U.$('#n1', m.el).onclick = function () { FL.tirarFoto(false).then(setFoto); };
-    U.$('#n2', m.el).onclick = function () { escolherFoto(false).then(function (fs) { if (fs[0]) return FL.reduzir(fs[0]).then(setFoto); }).catch(function (e) { aviso(FL.erro(e)); }); };
+    var ehVideo = function (f) { return /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name || ''); };
+    var cabe = function () { if (itens.length < MAX) return true; toast('Máximo de ' + MAX + ' fotos/vídeos por postagem.'); return false; };
+    /* foto já reduzida -> editor (se pediu) ou só os filtros do ADM (se ligados) -> entra na lista */
+    var addFoto = function (b, editar) {
+      if (!b) return Promise.resolve();
+      var pr = editar ? prepararFoto(b, 'post') : FL.filtros.fotos ? verIdade(b, 'post').then(function (r) { return r ? fotoLimpa(b, 'post', false, r) : null; }) : Promise.resolve(b);
+      return pr.then(function (f) { if (f && itens.length < MAX) { itens.push({ tipo: 'foto', blob: f, url: URL.createObjectURL(f) }); mostra(); } });
+    };
+    var addArquivos = function (fs) {
+      fs = fs || []; if (!fs.length || !cabe()) return Promise.resolve();
+      var vagas = MAX - itens.length;
+      if (fs.length > vagas) aviso('O máximo é ' + MAX + ' fotos/vídeos por postagem. Entraram só ' + (vagas === 1 ? 'a primeira' : 'as ' + vagas + ' primeiras') + '.');
+      fs = fs.slice(0, vagas);
+      var semVideo = !prem && fs.some(ehVideo); if (semVideo) { fs = fs.filter(function (f) { return !ehVideo(f); }); toast('Vídeos são do Premium: entraram só as fotos.'); }
+      var editar = fs.length === 1 && !ehVideo(fs[0]), nFotos = fs.filter(function (f) { return !ehVideo(f); }).length, feitas = 0;
+      var p = Promise.resolve();
+      fs.forEach(function (f) {
+        p = p.then(function () {
+          if (ehVideo(f)) return validarVideo(f, 'post').then(function (v) { if (v && itens.length < MAX) { itens.push(v); mostra(); } });
+          feitas++; if (nFotos > 1) carregando(true, 'Preparando fotos (' + feitas + ' de ' + nFotos + ')...');
+          return FL.reduzir(f).then(function (b) { if (nFotos > 1) carregando(false); return addFoto(b, editar); }, function (e) { carregando(false); toast(FL.erro(e)); });
+        });
+      });
+      return p.then(function () { carregando(false); mostra(); }).catch(function (e) { carregando(false); aviso(FL.erro(e)); mostra(); });
+    };
+    U.$('#n1', m.el).onclick = function () { if (cabe()) FL.tirarFoto(false).then(function (b) { return addFoto(b, true); }); };
+    U.$('#n2', m.el).onclick = function () { if (cabe()) escolherFoto(false, true, prem).then(addArquivos).catch(function (e) { aviso(FL.erro(e)); }); };
     U.$('#n3', m.el).onclick = function () {
       if (!prem) { m.fechar(); return travado('video'); }
-      escolherFoto(false, false, true).then(function (fs) {
-        var f = fs[0]; if (!f) return;
-        if (!/^video\//.test(f.type) && !/\.(mp4|mov|m4v|webm)$/i.test(f.name)) return FL.reduzir(f).then(setFoto);
-        return validarVideo(f, 'post').then(function (v) { if (v) { midia = v; mostra(); } });
-      }).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+      if (cabe()) escolherFoto(false, true, true).then(addArquivos).catch(function (e) { carregando(false); aviso(FL.erro(e)); });
     };
     U.$('#np', m.el).onclick = function () {
-      var t = U.$('#nt', m.el).value.trim(); if (!t && !midia) return toast('Escreva algo ou escolha uma foto.');
+      var bt = this, t = U.$('#nt', m.el).value.trim(); if (!t && !itens.length) return toast('Escreva algo ou escolha uma foto.');
       if (t && !FL.textoOk(t, 'post')) return;
       /* 1.7.3: vídeo > 60 s que o corte rápido não conseguiu: corta agora em tempo real (precisa ser no toque) e publica */
-      if (midia && midia.gravar) { var mm = midia, bt = this; return gravarCorteUI(mm).then(function (v) { if (v && midia === mm && document.body.contains(bt)) bt.click(); }); }
-      var ri = midia ? (midia.idade || midia.blob.flIdade || { status: FL.filtros.fotos ? 'revisao' : 'ok', idade: null }) : null, pend = FL.filtros.fotos && !!ri && (ri.status !== 'ok' || !!midia.motivoRev);
-      carregando(true, midia && midia.tipo === 'video' ? 'Enviando o vídeo...' : 'Publicando...');
-      var orig = null, temp = th || null;
-      (pend && midia.tipo === 'foto' ? subirOriginal(ri, midia.blob) : Promise.resolve(null)).then(function (o) {
-        orig = o;
-        /* 1.7: marca d'água "@perfil" queimada na foto antes do envio (a miniatura sai da foto já marcada) */
-        return midia && midia.tipo === 'foto' && FL.marcaOn(S.cfg) ? FL.marcaDagua(midia.blob, S.me.apelido).then(function (b) { midia.blob = b; }) : null;
-      }).then(function () {
-        return midia ? FL.enviar('posts', S.me.id, midia.blob, midia.ext || 'jpg', midia.ctype || 'image/jpeg') : null;
-      }).then(function (p) {
-        /* 1.6: miniatura para a grade "Fotos" (falhou? a grade usa a foto grande) */
-        if (!p || midia.tipo !== 'foto') return [p, null];
-        return FL.miniatura(midia.blob).then(function (tb) { return tb ? FL.enviar('posts', S.me.id, tb, 'jpg', 'image/jpeg') : null; }).catch(function () { return null; }).then(function (t2) { return [p, t2]; });
-      }).then(function (pp) {
-        var p = pp && pp[0], th = pp && pp[1];
-        return sb.from('fl_posts').insert({ user_id: S.me.id, texto: t || null, midia: p, thumb: th, tipo: midia ? midia.tipo : null, visibilidade: vis, revisao: pend ? 'pendente' : 'ok', verif: midia && midia.tipo === 'video' ? 2 : null, revisao_motivo: midia && midia.motivoRev || null, idade_est: ri && ri.idade != null ? ri.idade : null, revisao_orig: orig, temp_horas: temp }).then(function (r) { if (r.error) { if (p) FL.apagarArquivos([p, th]); throw r.error; } });
-      }).then(function () { carregando(false); m.fechar(); if (pend) avisoRevisao('a postagem', midia && midia.motivoRev); else toast(temp ? 'Publicado! ⏱ Some em ' + (temp === 168 ? '7 dias' : temp + ' h') + '.' : 'Publicado! 🔥'); S.pilha = []; S.feedAba = 'todos'; abrirAba('feed'); })   /* 1.7.7: "Para você" não mostra os meus; abre Todos (o post novo no topo) */.catch(function (e) { carregando(false); aviso(FL.erro(e)); });
+      var gr = itens.filter(function (x) { return x.gravar; })[0];
+      if (gr) return gravarCorteUI(gr).then(function (v) { if (v && itens.indexOf(gr) >= 0 && document.body.contains(bt)) bt.click(); });
+      if (total() > FL.POST_MAX_B) return aviso('A postagem passou de ' + mb(FL.POST_MAX_B) + ' somando as fotos e vídeos (' + mb(total()) + '). Tire algum vídeo ou publique em outra postagem.');
+      var lista = itens.slice(), n = lista.length, rev = lista.filter(function (x) { return FL.filtros.fotos && (x.idade || x.blob.flIdade || { status: 'revisao' }).status !== 'ok' || (FL.filtros.fotos && x.motivoRev); });
+      var pend = FL.filtros.fotos && rev.length > 0, r0 = rev[0], ri = r0 ? (r0.idade || r0.blob.flIdade || { status: 'revisao', idade: null }) : null;
+      var temVid = lista.some(function (x) { return x.tipo === 'video'; });
+      carregando(true, n > 1 ? 'Enviando 1 de ' + n + '...' : temVid ? 'Enviando o vídeo...' : 'Publicando...');
+      var orig = null, temp = th || null, subidos = [], caminhos = [], thumb = null;
+      var envia = function (k) {
+        if (k >= n) return Promise.resolve();
+        var x = lista[k];
+        if (n > 1) carregando(true, 'Enviando ' + (k + 1) + ' de ' + n + (x.tipo === 'video' ? ' (vídeo)' : '') + '...');
+        /* 1.7: marca d'água "@perfil" queimada em CADA foto antes do envio (a miniatura sai da 1ª foto já marcada) */
+        return (x.tipo === 'foto' && FL.marcaOn(S.cfg) ? FL.marcaDagua(x.blob, S.me.apelido) : Promise.resolve(x.blob)).then(function (b) {
+          return FL.enviar('posts', S.me.id, b, x.ext || 'jpg', x.ctype || 'image/jpeg').then(function (pth) {
+            subidos.push(pth); caminhos.push({ p: pth, t: x.tipo });
+            if (k !== 0 || x.tipo !== 'foto') return;
+            /* 1.6: miniatura para a grade "Fotos" (falhou? a grade usa a foto grande) */
+            return FL.miniatura(b).then(function (tb) { return tb ? FL.enviar('posts', S.me.id, tb, 'jpg', 'image/jpeg') : null; }).catch(function () { return null; }).then(function (t2) { if (t2) { thumb = t2; subidos.push(t2); } });
+          });
+        }).then(function () { return envia(k + 1); });
+      };
+      (pend && r0.tipo === 'foto' ? subirOriginal(ri, r0.blob) : Promise.resolve(null)).then(function (o) { orig = o; return envia(0); }).then(function () {
+        var c0 = caminhos[0] || null;
+        return sb.from('fl_posts').insert({ user_id: S.me.id, texto: t || null, midia: c0 && c0.p, midias: n > 1 ? caminhos : null, thumb: thumb, tipo: c0 ? c0.t : null, visibilidade: vis, revisao: pend ? 'pendente' : 'ok', verif: temVid ? 2 : null, revisao_motivo: r0 && r0.motivoRev || null, idade_est: ri && ri.idade != null ? ri.idade : null, revisao_orig: orig, temp_horas: temp }).then(function (r) { if (r.error) throw r.error; });
+      }).then(function () { carregando(false); m.fechar(); if (pend) avisoRevisao('a postagem', r0 && r0.motivoRev); else toast(temp ? 'Publicado! ⏱ Some em ' + (temp === 168 ? '7 dias' : temp + ' h') + '.' : 'Publicado! 🔥'); S.pilha = []; S.feedAba = 'todos'; abrirAba('feed'); })   /* 1.7.7: "Para você" não mostra os meus; abre Todos (o post novo no topo) */
+        .catch(function (e) { carregando(false); if (subidos.length) FL.apagarArquivos(subidos); aviso(FL.erro(e)); });
     };
   }
 
