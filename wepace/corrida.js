@@ -396,17 +396,54 @@ var Corrida = (function () {
   }
   window.tabelaParciais = tabelaParciais;
   function recTxtCurto(recorde) { return recorde ? 'Novo recorde ' + (Geo.NOMES[recorde.dist] || '') + ' (−' + (recorde.antes - recorde.agora) + ' s)' : null; }
+  /* arte final (canvas 1080x1350) em JPEG leve: 0,82; se passar de 400 KB, 0,7 */
+  function blobArte(c) { return Arte.blob(c, 'image/jpeg', 0.82).then(function (b) { return b.size <= WP.FOTO_ALVO ? b : Arte.blob(c, 'image/jpeg', 0.7); }); }
+  /* foto escolhida para selfie/traçado: abre, reduz e confere (detector) em segundo plano, sem travar a tela */
+  function abrirFotoCorrida(f) {
+    return WP.arquivoImg(f).then(function (img) { return WP.redimensionar(img, 1600, 0.88); }).then(function (b) {
+      var chk = WP.checarFoto(b).then(function (r) { if (r.nudez) { aviso(WP.AVISO_NUDEZ, '🚫 Não permitido'); throw new Error('bloqueado'); } });
+      chk.catch(function () {});
+      return WP.carregarImg(URL.createObjectURL(b)).then(function (im) { return { img: im, chk: chk }; });
+    });
+  }
+  /* controla o envio da arte em segundo plano: cada nova arte cancela o envio anterior e começa outro.
+     Devolve {get, novo(promArte, chk), cancelar, marcarPublicado} */
+  function envioArte(aoMudar) {
+    var env = null, publicado = false;
+    var A = { get: function () { return env; } };
+    A.novo = function (promArte, chk) {
+      if (env) env.cancelar();
+      if (!promArte) { env = null; aoMudar(null); return; }
+      var P = { estado: 'preparando', pct: 0, video: false, cancelar: function () { P.c = true; } }; env = P; aoMudar(P);
+      P.preparo = Promise.all([promArte, chk || true]).then(function (r) {
+        var c = r[0]; if (P.c || env !== P) return; if (!c) { env = null; aoMudar(null); return; }
+        return blobArte(c).then(function (b) { if (P.c || env !== P) return; env = WP.Envio(b, null, false, function (E) { if (env === E) aoMudar(E); }, true); aoMudar(env); });
+      }, function (e) { if (env === P) { env = null; aoMudar(null); } if (WP.erro(e) !== 'bloqueado') aviso(WP.erro(e)); });
+      return P.preparo;
+    };
+    A.publicado = function () { publicado = true; };
+    A.fechar = function () { if (env && !publicado) env.cancelar(); };
+    return A;
+  }
+  function envioTxt(el, E) {
+    if (!el) return; var st = E && E.estado;
+    el.innerHTML = !E ? '' : st === 'preparando' ? '⏳ Preparando a imagem…' : st === 'enviando' ? '⬆️ Enviando a imagem… ' + E.pct + '%<div class="prog"><i style="width:' + E.pct + '%"></i></div>' :
+      st === 'pronto' ? '✅ Imagem pronta (' + Math.round(E.blob.size / 1024) + ' KB)' : st === 'erro' ? '⚠️ ' + U.esc(E.erro || 'Falha ao enviar.') + ' <button class="s p" data-envrep>🔄 Tentar de novo</button>' : '';
+    var r = U.$('[data-envrep]', el); if (r) r.onclick = function () { E.iniciar(); };
+  }
+  K.envioArte = envioArte;
   /* POSTAR: estilo Mapa (cartão) ou Selfie (foto + números, 3 layouts). A imagem final vai para o feed e serve para compartilhar. */
   function postarCorrida(rec, recorde, grupo, opts0) {
     if (!WP.exigir('postar', 'Postar')) return;
-    var estilo = 'mapa', layout = 'faixa', foto = null, arte = null;
+    var estilo = 'mapa', layout = 'faixa', foto = null, arte = null, fotoChk = null, atualBt = function () {};
+    var EA = envioArte(function (E) { envioTxt(U.$('#senv', m.el), E); atualBt(); });
     var m = modal('<div class="estilos tres"><button class="on" data-es="mapa"><b>🗺️</b>Mapa</button><button data-es="selfie"><b>🤳</b>Selfie com métricas</button><button data-es="tracado"><b>〰️</b>Traçado na foto</button></div>' +
       '<div id="self" hidden><div class="row" style="margin-top:10px"><button class="s" id="scam">📸 Câmera (selfie)</button><button class="s" id="sgal">🖼️ Galeria</button></div><div class="lay" id="slay">' + Arte.LAYOUTS.map(function (l, i) { return '<button class="s' + (i ? '' : ' p') + '" data-lay="' + l[0] + '">' + l[1] + '</button>'; }).join('') + '</div></div>' +
-      '<canvas class="prev-arte" id="sprev" width="1080" height="1350"></canvas>' +
+      '<canvas class="prev-arte" id="sprev" width="1080" height="1350"></canvas><div class="mu sm" id="senv" style="margin-top:4px"></div>' +
       '<label>Legenda</label><textarea id="sleg" maxlength="2000" placeholder="Como foi? Marque com @ quem correu junto"></textarea>' +
       '<label>Onde postar</label><select id="sdest"><option value="">📰 Feed (todos)</option><option value="seg">👥 Feed (só seguidores)</option></select>' +
       '<label>Mapa da corrida para quem vê</label><select id="smp"><option value="cortado">Sem início/fim (esconde 200 m) — recomendado</option><option value="completo">Trajeto completo</option><option value="oculto">Sem mapa (só números)</option></select>' +
-      '<button class="b" id="spub">Publicar</button><button class="b neo" id="sshr2">↗️ Compartilhar esta imagem</button>', { titulo: 'Postar corrida' });
+      '<button class="b" id="spub">Publicar</button><button class="b neo" id="sshr2">↗️ Compartilhar esta imagem</button>', { titulo: 'Postar corrida', aoFechar: function () { EA.fechar(); } });
     ligarMencao(U.$('#sleg', m.el));
     if (WP.online()) sb.from('grupo_membros').select('grupo_id,grupos(id,nome)').eq('user_id', WP.uid()).eq('status', 'ativo').then(function (r) {
       (r.data || []).forEach(function (g) { if (g.grupos) U.$('#sdest', m.el).insertAdjacentHTML('beforeend', '<option value="g:' + g.grupos.id + '">👥 Grupo: ' + U.esc(g.grupos.nome) + '</option>'); });
@@ -418,9 +455,11 @@ var Corrida = (function () {
       var cv = U.$('#sprev', m.el), minha = ++geracao;
       var o = { recorde: recTxtCurto(recorde), trajeto: trajeto() };
       var p = estilo === 'mapa' ? Arte.cartaoMapa(rec, o) : !foto ? null : estilo === 'tracado' ? Arte.tracado(foto, rec, o) : Arte.selfie(foto, rec, layout, o);
-      if (!p) { arte = null; cv.dataset.pronto = ''; var g0 = cv.getContext('2d'); g0.fillStyle = '#1b1e21'; g0.fillRect(0, 0, cv.width, cv.height); g0.fillStyle = '#9aa3ab'; g0.font = '600 44px system-ui,sans-serif'; g0.textAlign = 'center'; g0.fillText('Tire ou escolha a foto', cv.width / 2, cv.height / 2); return; }
+      if (!p) { arte = null; EA.novo(null); cv.dataset.pronto = ''; var g0 = cv.getContext('2d'); g0.fillStyle = '#1b1e21'; g0.fillRect(0, 0, cv.width, cv.height); g0.fillStyle = '#9aa3ab'; g0.font = '600 44px system-ui,sans-serif'; g0.textAlign = 'center'; g0.fillText('Tire ou escolha a foto', cv.width / 2, cv.height / 2); return; }
       cv.dataset.pronto = '';
-      return p.then(function (c) { if (minha !== geracao) return; arte = c; cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0); cv.dataset.pronto = '1'; });   /* só a última escolha desenha */
+      var pa = p.then(function (c) { if (minha !== geracao) return null; arte = c; cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0); cv.dataset.pronto = '1'; return c; });   /* só a última escolha desenha */
+      EA.novo(pa, estilo === 'mapa' ? null : fotoChk);   /* já envia a arte em segundo plano */
+      return pa;
     }
     U.$$('[data-es]', m.el).forEach(function (b) { b.onclick = function () { estilo = b.dataset.es; U.$$('[data-es]', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); U.$('#self', m.el).hidden = estilo === 'mapa'; U.$('#slay', m.el).style.display = estilo === 'selfie' ? '' : 'none'; gerar(); }; });
     if (opts0 && opts0.estilo) { var be = U.$('[data-es="' + opts0.estilo + '"]', m.el); if (be) be.click(); }
@@ -430,30 +469,28 @@ var Corrida = (function () {
       var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (camera) i.setAttribute('capture', 'user'); i.style.display = 'none'; document.body.appendChild(i);
       i.onchange = function () {
         var f = i.files && i.files[0]; i.remove(); if (!f) return;
-        WP.arquivoImg(f).then(function (img) { return WP.redimensionar(img, 1600, 0.9).then(function (b) { return WP.liberarMidia(b, false).then(function (ok) { if (!ok) return; return WP.carregarImg(URL.createObjectURL(b)).then(function (im) { foto = im; return gerar(); }); }); }); }).catch(function (e) { aviso(WP.erro(e)); });
+        /* Publicar já espera esta foto (estado "preparando") */
+        EA.novo(abrirFotoCorrida(f).then(function (r) { foto = r.img; fotoChk = r.chk.catch(function (e) { foto = null; fotoChk = null; gerar(); throw e; }); fotoChk.catch(function () {}); gerar(); return null; }));
       };
       i.click();
     }
     U.$('#scam', m.el).onclick = function () { pegar(true); }; U.$('#sgal', m.el).onclick = function () { pegar(false); };
+    WP.nsfwCarregar().catch(function () {});
     gerar();
     U.$('#sshr2', m.el).onclick = function () { if (!arte) return aviso(estilo !== 'mapa' ? 'Tire ou escolha a foto primeiro.' : 'Gerando a imagem…'); Arte.blob(arte).then(function (b) { Arte.compartilhar(b, 'Corri ' + Geo.fmtKm(rec.dist_m) + ' km no We Pace 🏃'); }); };
-    U.$('#spub', m.el).onclick = function () {
-      if (!arte) return aviso(estilo !== 'mapa' ? 'Tire ou escolha a foto primeiro.' : 'Gerando a imagem, aguarde.');
+    atualBt = publicarComEnvio(U.$('#spub', m.el), EA.get, function (E, offline) {
+      if (!E || !arte) { aviso(estilo !== 'mapa' ? 'Tire ou escolha a foto primeiro.' : 'Gerando a imagem, aguarde.'); return; }
       var dest = U.$('#sdest', m.el).value, mapaPriv = U.$('#smp', m.el).value;
-      Arte.blob(arte, 'image/jpeg', 0.9).then(function (b) {
-        return Arte.blob(arte, 'image/jpeg', 0.6).then(function (th) {
-          var dados = { texto: U.$('#sleg', m.el).value.trim() || null, visibilidade: dest === 'seg' ? 'seguidores' : 'todos', grupo_id: /^g:/.test(dest) ? dest.slice(2) : null, run_client: rec.client_id, estilo: estilo, midia_tipo: 'foto' };
-          rec.mapa = mapaPriv;
-          var fim = function (msg) { m.fechar(); toast(msg); S.feedAba = 'todos'; S.pilha = []; abrirAba(dados.grupo_id ? 'grupos' : 'feed'); };
-          if (!WP.online()) return WP.enfileirar('post', dados, { midia: b }).then(function () { fim('Sem internet: a postagem vai na fila e é enviada sozinha depois.'); });
-          carregando(true, 'Publicando…');
-          return WP.sincronizar().then(function () { return WP.runIdPorClient(rec.client_id); }).then(function (rid) {
-            if (rid && mapaPriv !== 'cortado') sb.from('runs').update({ mapa: mapaPriv }).eq('id', rid);
-            return WP.enviarPost(dados, { midia: b });
-          }).then(function () { carregando(false); fim('Publicado!'); }, function (e) { carregando(false); if (/internet|enviada/.test(WP.erro(e))) return WP.enfileirar('post', dados, { midia: b }).then(function () { fim('Postagem na fila (envia quando a internet voltar).'); }); aviso(WP.erro(e)); });
-        });
-      });
-    };
+      var dados = { texto: U.$('#sleg', m.el).value.trim() || null, visibilidade: dest === 'seg' ? 'seguidores' : 'todos', grupo_id: /^g:/.test(dest) ? dest.slice(2) : null, run_client: rec.client_id, estilo: estilo, midia_tipo: 'foto' };
+      rec.mapa = mapaPriv;
+      var fim = function (msg) { EA.publicado(); m.fechar(); toast(msg); S.feedAba = 'todos'; S.pilha = []; abrirAba(dados.grupo_id ? 'grupos' : 'feed'); };
+      var bl = E.blobs();
+      if (offline || !WP.online()) return WP.enfileirar('post', dados, bl).then(function () { fim('Sem internet: a postagem vai na fila e é enviada sozinha depois.'); });
+      return WP.sincronizar().then(function () { return WP.runIdPorClient(rec.client_id); }).then(function (rid) {
+        if (rid && mapaPriv !== 'cortado') sb.from('runs').update({ mapa: mapaPriv }).eq('id', rid);
+        return WP.enviarPost(dados, bl);
+      }).then(function () { fim('Publicado!'); }, function (e) { if (/internet|enviada/.test(WP.erro(e))) return WP.enfileirar('post', dados, bl).then(function () { fim('Postagem na fila (envia quando a internet voltar).'); }); aviso(WP.erro(e)); });
+    }, 'Publicar');
   }
   K.postarCorrida = postarCorrida;
   /* ---------- 1.1: VÍDEO DO PERCURSO ---------- */
@@ -462,32 +499,35 @@ var Corrida = (function () {
     return Arte.video(rec, { trajeto: trajetoDe(rec, priv), recorde: recTxtCurto(recorde) }, function (u) { if (barra) barra.style.width = Math.round(u * 100) + '%'; });
   }
   function videoCorrida(rec, recorde) {
-    var vid = null;
+    var vid = null, V = null, publicado = false, atualBt = function () {};
     var m = modal('<p class="mu sm" style="margin-top:0">Vídeo vertical (~12 s): o mapa desce até o percurso, a linha se desenha do início ao fim e fecha com seus números e a logo. Gerado no seu celular.</p>' +
       '<label>Mapa no vídeo</label><select id="vmp"><option value="cortado">Sem início/fim (esconde 200 m) — recomendado</option><option value="completo">Trajeto completo</option><option value="oculto">Sem mapa (só números)</option></select>' +
       '<button class="b" id="vger">🎬 Gerar vídeo</button><div id="vprog" hidden><div class="prog n" style="margin-top:10px"><i id="vbar" style="width:0%"></i></div><p class="mu xs">Gravando o vídeo… (leva uns 13 s; não saia desta tela)</p></div>' +
-      '<div id="vok" hidden><video id="vprev" controls playsinline muted loop style="width:100%;border-radius:14px;margin-top:10px;background:#000"></video><p class="mu xs" id="vfmt"></p>' +
-      '<label>Legenda</label><textarea id="vleg" maxlength="2000" placeholder="Como foi?"></textarea><button class="b" id="vpub">📰 Postar no feed</button><div class="row"><button class="b neo" id="vshr" style="margin:0">↗️ Compartilhar</button><button class="b b2" id="vsav" style="margin:0">💾 Salvar</button></div></div>', { titulo: 'Vídeo do percurso' });
+      '<div id="vok" hidden><video id="vprev" controls playsinline muted loop style="width:100%;border-radius:14px;margin-top:10px;background:#000"></video><p class="mu xs" id="vfmt"></p><div class="mu sm" id="venv"></div>' +
+      '<label>Legenda</label><textarea id="vleg" maxlength="2000" placeholder="Como foi?"></textarea><button class="b" id="vpub">📰 Postar no feed</button><div class="row"><button class="b neo" id="vshr" style="margin:0">↗️ Compartilhar</button><button class="b b2" id="vsav" style="margin:0">💾 Salvar</button></div></div>', { titulo: 'Vídeo do percurso', aoFechar: function () { if (V && !publicado) V.cancelar(); } });
     U.$('#vger', m.el).onclick = function () {
       var bt = this; bt.disabled = true; U.$('#vprog', m.el).hidden = false; U.$('#vok', m.el).hidden = true;
       gerarVideo(rec, recorde, U.$('#vmp', m.el).value, U.$('#vbar', m.el)).then(function (v) {
         vid = v; bt.disabled = false; bt.textContent = '🔄 Gerar de novo'; U.$('#vprog', m.el).hidden = true; U.$('#vok', m.el).hidden = false;
         U.$('#vprev', m.el).src = URL.createObjectURL(v.blob); U.$('#vfmt', m.el).textContent = 'Formato: ' + v.ext.toUpperCase() + ' · ' + (v.blob.size / 1048576).toFixed(1).replace('.', ',') + ' MB' + (v.ext === 'webm' ? ' (alguns apps, como o Instagram, podem não aceitar WEBM; o WhatsApp e o feed do We Pace aceitam na maioria dos Android)' : '');
         m.el.dataset.video = v.ext; m.el.dataset.tam = v.blob.size;
+        /* já sobe o vídeo em segundo plano (com %), para o "Postar no feed" sair rápido */
+        if (V) V.cancelar(); V = null;
+        if (WP.online()) { var vb = /^video\//.test(v.blob.type) ? new Blob([v.blob], { type: v.blob.type.split(';')[0] }) : v.blob; V = WP.Envio(vb, v.thumb, true, function (x) { if (V === x) { envioTxt(U.$('#venv', m.el), x); atualBt(); } }, true); }
       }, function (e) { bt.disabled = false; U.$('#vprog', m.el).hidden = true; aviso(WP.erro(e)); });
     };
     U.$('#vshr', m.el).onclick = function () { if (vid) Arte.compartilhar(vid.blob, 'Meu percurso no We Pace 🏃 ' + Geo.fmtKm(rec.dist_m) + ' km'); };
     U.$('#vsav', m.el).onclick = function () { if (vid) Arte.baixar(vid.blob, 'wepace-percurso-' + Date.now() + '.' + vid.ext, 'Meu percurso no We Pace 🏃'); };
-    U.$('#vpub', m.el).onclick = function () {
+    atualBt = publicarComEnvio(U.$('#vpub', m.el), function () { return V; }, function (E, offline) {
       if (!vid) return; var leg = U.$('#vleg', m.el).value.trim() || null;
-      publicarMidia(rec, { texto: leg, visibilidade: 'todos', estilo: 'video', midia_tipo: 'video' }, vid.blob, vid.thumb, U.$('#vmp', m.el).value).then(function (msg) { m.fechar(); toast(msg); S.feedAba = 'todos'; S.pilha = []; abrirAba('feed'); }, function (e) { aviso(WP.erro(e)); });
-    };
+      return publicarMidia(rec, { texto: leg, visibilidade: 'todos', estilo: 'video', midia_tipo: 'video' }, vid.blob, vid.thumb, U.$('#vmp', m.el).value, E && !offline ? E.blobs() : null).then(function (msg) { publicado = true; m.fechar(); toast(msg); S.feedAba = 'todos'; S.pilha = []; abrirAba('feed'); }, function (e) { aviso(WP.erro(e)); });
+    }, '📰 Postar no feed');
   }
   K.videoCorrida = videoCorrida;
   /* publica no feed (foto ou vídeo) — usado pelo vídeo e pelo "Postar em todos" */
-  function publicarMidia(rec, dados, blob, thumb, mapaPriv) {
+  function publicarMidia(rec, dados, blob, thumb, mapaPriv, pre) {   /* pre = blobs já enviados em segundo plano (Envio.blobs()) */
     dados.run_client = rec.client_id; rec.mapa = mapaPriv || rec.mapa;
-    var b = /^video\//.test(blob.type) ? new Blob([blob], { type: blob.type.split(';')[0] }) : blob, bl = { midia: b }; if (thumb) bl.thumb = thumb;
+    var b = /^video\//.test(blob.type) ? new Blob([blob], { type: blob.type.split(';')[0] }) : blob, bl = pre || { midia: b }; if (thumb && !pre) bl.thumb = thumb;
     if (!WP.online()) return WP.enfileirar('post', dados, bl).then(function () { return 'Sem internet: a postagem vai na fila e é enviada sozinha depois.'; });
     carregando(true, 'Publicando…');
     return WP.sincronizar().then(function () { return WP.runIdPorClient(rec.client_id); }).then(function (rid) {
@@ -503,45 +543,60 @@ var Corrida = (function () {
     var foto = null, midia = null, sel = JSON.parse(SafeLS.getItem('wp-redes') || '["feed","instagram","whatsapp"]');
     var m = modal('<label style="margin-top:0">O que compartilhar</label><div class="estilos tres"><button class="on" data-tm="mapa"><b>🗺️</b>Mapa</button><button data-tm="tracado"><b>〰️</b>Traçado na foto</button><button data-tm="video"><b>🎬</b>Vídeo</button></div>' +
       '<div id="tfoto" hidden class="row" style="margin-top:8px"><button class="s" id="tcam">📸 Câmera</button><button class="s" id="tgal">🖼️ Galeria</button></div>' +
-      '<canvas class="prev-arte" id="tprev" width="1080" height="1350"></canvas><div id="tvid" hidden><div class="prog n"><i id="tbar" style="width:0%"></i></div><p class="mu xs">O vídeo é gerado quando você tocar em Compartilhar (~13 s).</p></div>' +
+      '<canvas class="prev-arte" id="tprev" width="1080" height="1350"></canvas><div class="mu sm" id="tenv" style="margin-top:4px"></div><div id="tvid" hidden><div class="prog n"><i id="tbar" style="width:0%"></i></div><p class="mu xs">O vídeo é gerado quando você tocar em Compartilhar (~13 s).</p></div>' +
       '<label>Onde</label><div class="redes">' + REDES.map(function (r) { return '<label class="chk"><input type="checkbox" data-rede="' + r[0] + '"' + (sel.indexOf(r[0]) >= 0 ? ' checked' : '') + '> ' + r[1] + '</label>'; }).join('') + '</div>' +
       '<label>Legenda</label><textarea id="tleg" maxlength="2000" placeholder="Como foi?">Corri ' + Geo.fmtKm(rec.dist_m) + ' km em ' + Geo.fmtTempo(rec.dur_s) + ' no We Pace 🏃</textarea>' +
       '<label>Mapa para quem vê</label><select id="tmp"><option value="cortado">Sem início/fim (esconde 200 m) — recomendado</option><option value="completo">Trajeto completo</option><option value="oculto">Sem mapa</option></select>' +
-      '<button class="b" id="tgo">🚀 Compartilhar</button><div id="tpassos"></div><p class="mu xs">Instagram, Facebook e WhatsApp sempre pedem para você confirmar a postagem dentro de cada app: o We Pace abre um de cada vez, já com a imagem/vídeo.</p>', { titulo: 'Postar em todos de uma vez' });
-    var tipo = 'mapa';
+      '<button class="b" id="tgo">🚀 Compartilhar</button><div id="tpassos"></div><p class="mu xs">Instagram, Facebook e WhatsApp sempre pedem para você confirmar a postagem dentro de cada app: o We Pace abre um de cada vez, já com a imagem/vídeo.</p>', { titulo: 'Postar em todos de uma vez', aoFechar: function () { EA.fechar(); } });
+    var tipo = 'mapa', fotoChk = null, atualBt = function () {};
+    var EA = envioArte(function (E) { envioTxt(U.$('#tenv', m.el), E); atualBt(); });
     function prev() {
       var cv = U.$('#tprev', m.el), o = { recorde: recTxtCurto(recorde), trajeto: trajetoDe(rec, U.$('#tmp', m.el).value) };
       cv.hidden = tipo === 'video'; U.$('#tvid', m.el).hidden = tipo !== 'video'; U.$('#tfoto', m.el).hidden = tipo !== 'tracado';
       var minha = ++K.gerTodos;
-      if (tipo === 'video') { midia = null; return; }
+      if (tipo === 'video') { midia = null; EA.novo(null); return; }
       var p = tipo === 'mapa' ? Arte.cartaoMapa(rec, o) : foto ? Arte.tracado(foto, rec, o) : null;
-      if (!p) { midia = null; var g0 = cv.getContext('2d'); g0.fillStyle = '#1b1e21'; g0.fillRect(0, 0, cv.width, cv.height); g0.fillStyle = '#9aa3ab'; g0.font = '600 44px system-ui,sans-serif'; g0.textAlign = 'center'; g0.fillText('Tire ou escolha a foto', cv.width / 2, cv.height / 2); return; }
-      return p.then(function (c) { if (minha !== K.gerTodos) return null; cv.getContext('2d').drawImage(c, 0, 0); return Arte.blob(c, 'image/jpeg', 0.9); }).then(function (b) { if (b) midia = { blob: b, thumb: null }; });
+      if (!p) { midia = null; EA.novo(null); var g0 = cv.getContext('2d'); g0.fillStyle = '#1b1e21'; g0.fillRect(0, 0, cv.width, cv.height); g0.fillStyle = '#9aa3ab'; g0.font = '600 44px system-ui,sans-serif'; g0.textAlign = 'center'; g0.fillText('Tire ou escolha a foto', cv.width / 2, cv.height / 2); return; }
+      var pa = p.then(function (c) { if (minha !== K.gerTodos) return null; cv.getContext('2d').drawImage(c, 0, 0); midia = { arte: c }; return c; });
+      EA.novo(pa, tipo === 'tracado' ? fotoChk : null);   /* imagem do feed já sobe em segundo plano */
+      return pa;
     }
     U.$$('[data-tm]', m.el).forEach(function (b) { b.onclick = function () { tipo = b.dataset.tm; U.$$('[data-tm]', m.el).forEach(function (x) { x.classList.toggle('on', x === b); }); prev(); }; });
     U.$('#tmp', m.el).onchange = prev;
     function pegar(camera) {
       var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (camera) i.setAttribute('capture', 'user'); i.style.display = 'none'; document.body.appendChild(i);
       i.onchange = function () { var f = i.files && i.files[0]; i.remove(); if (!f) return;
-        WP.arquivoImg(f).then(function (img) { return WP.redimensionar(img, 1600, 0.9).then(function (b) { return WP.liberarMidia(b, false).then(function (ok) { if (!ok) return; return WP.carregarImg(URL.createObjectURL(b)).then(function (im) { foto = im; return prev(); }); }); }); }).catch(function (e) { aviso(WP.erro(e)); }); };
+        EA.novo(abrirFotoCorrida(f).then(function (r) { foto = r.img; fotoChk = r.chk.catch(function (e) { foto = null; fotoChk = null; prev(); throw e; }); fotoChk.catch(function () {}); prev(); return null; })); };
       i.click();
     }
     U.$('#tcam', m.el).onclick = function () { pegar(true); }; U.$('#tgal', m.el).onclick = function () { pegar(false); };
+    WP.nsfwCarregar().catch(function () {});
     prev();
-    U.$('#tgo', m.el).onclick = function () {
+    var tgo = U.$('#tgo', m.el);
+    atualBt = publicarComEnvio(tgo, function () { return tipo === 'video' ? null : EA.get(); }, function (E) { return compartilharTudo(E); }, '🚀 Compartilhar');
+    function compartilharTudo(E) {
       var redes = U.$$('[data-rede]', m.el).filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.rede; });
       if (!redes.length) return aviso('Marque pelo menos um lugar.');
       SafeLS.setItem('wp-redes', JSON.stringify(redes));
-      var leg = U.$('#tleg', m.el).value.trim(), priv = U.$('#tmp', m.el).value, bt = this;
-      var pronto = tipo === 'video' ? gerarVideo(rec, recorde, priv, U.$('#tbar', m.el)).then(function (v) { midia = { blob: v.blob, thumb: v.thumb }; }) : Promise.resolve();
-      if (tipo !== 'video' && !midia) return aviso(tipo === 'tracado' ? 'Tire ou escolha a foto primeiro.' : 'Gerando a imagem, aguarde.');
-      bt.disabled = true; bt.textContent = tipo === 'video' ? 'Gerando o vídeo…' : 'Compartilhando…';
-      pronto.then(function () {
+      var leg = U.$('#tleg', m.el).value.trim(), priv = U.$('#tmp', m.el).value, bt = tgo, querFeed = redes.indexOf('feed') >= 0, bl = null;
+      if (tipo !== 'video' && !E) return aviso(tipo === 'tracado' ? 'Tire ou escolha a foto primeiro.' : 'Gerando a imagem, aguarde.');
+      var pronto;
+      if (tipo === 'video') {
+        bt.disabled = true; bt.textContent = 'Gerando o vídeo…';
+        pronto = gerarVideo(rec, recorde, priv, U.$('#tbar', m.el)).then(function (v) {
+          midia = { blob: /^video\//.test(v.blob.type) ? new Blob([v.blob], { type: v.blob.type.split(';')[0] }) : v.blob, thumb: v.thumb };
+          if (!querFeed || !WP.online()) { bl = { midia: midia.blob, thumb: midia.thumb }; return; }
+          /* sobe o vídeo com porcentagem no botão; erro = aviso + Tentar de novo, sem publicar sem o vídeo */
+          var V = WP.Envio(midia.blob, midia.thumb, true, function (x) { if (x.estado === 'enviando') bt.textContent = '⬆️ Enviando vídeo… ' + x.pct + '%'; envioTxt(U.$('#tenv', m.el), x); }, true);
+          return V.pronto().then(function () { bl = V.blobs(); EA.publicado(); });
+        });
+      } else { midia = { blob: E.blob, thumb: null }; bl = E.blobs(); bt.disabled = true; bt.textContent = 'Compartilhando…'; pronto = Promise.resolve(); }
+      return pronto.then(function () {
         var video = /^video\//.test(midia.blob.type), passos = U.$('#tpassos', m.el), nome = 'wepace-' + Date.now() + (video ? '.' + (/mp4/.test(midia.blob.type) ? 'mp4' : 'webm') : '.jpg');
         passos.innerHTML = '<div class="card" style="margin-top:10px">' + redes.map(function (r) { return '<div class="between conv" data-passo="' + r + '"><span>' + REDES.filter(function (x) { return x[0] === r; })[0][1] + '</span><b class="mu">aguardando</b></div>'; }).join('') + '</div>';
         function marca(r, t, cls) { var el = U.$('[data-passo="' + r + '"] b', passos); if (el) { el.textContent = t; el.className = cls || ''; } }
         var fila = redes.slice();
-        var feed = fila.indexOf('feed') >= 0 ? publicarMidia(rec, { texto: leg || null, visibilidade: 'todos', estilo: tipo === 'video' ? 'video' : tipo, midia_tipo: video ? 'video' : 'foto' }, midia.blob, midia.thumb, priv).then(function () { marca('feed', '✅ publicado', 'neon'); }, function (e) { marca('feed', '⚠️ ' + WP.erro(e)); }) : Promise.resolve();
+        var feed = querFeed ? publicarMidia(rec, { texto: leg || null, visibilidade: 'todos', estilo: tipo === 'video' ? 'video' : tipo, midia_tipo: video ? 'video' : 'foto' }, midia.blob, midia.thumb, priv, bl).then(function () { EA.publicado(); marca('feed', '✅ publicado', 'neon'); }, function (e) { marca('feed', '⚠️ ' + WP.erro(e)); }) : Promise.resolve();
         fila = fila.filter(function (r) { return r !== 'feed'; });
         return feed.then(function () {
           bt.disabled = false; bt.textContent = '🚀 Compartilhar de novo';
@@ -564,8 +619,8 @@ var Corrida = (function () {
             };
           })();
         });
-      }).catch(function (e) { bt.disabled = false; bt.textContent = '🚀 Compartilhar'; aviso(WP.erro(e)); });
-    };
+      }).catch(function (e) { bt.disabled = false; bt.textContent = '🚀 Compartilhar'; aviso(WP.erro(e) + ' Nada foi publicado; toque em Compartilhar para tentar de novo.', '⚠️ Não enviado'); });
+    }
   }
   K.postarTodos = postarTodos;
   function compartilharCorrida(rec, recorde) {

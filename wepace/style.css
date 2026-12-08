@@ -295,3 +295,11 @@ label.chk input{width:auto;margin:0}
 .anuncio.peq .adpt{padding:8px 12px}
 .anuncio.peq .adpt b{font-size:13px}
 .anuncio.peq .adbtn{padding:7px 12px;font-size:13px}
+/* envio da foto/vídeo do post em segundo plano */
+.upmid{display:flex;gap:10px;align-items:center;background:#1b1e21;border:1px solid var(--bd);border-radius:14px;padding:8px}
+.upmid .envmin{width:84px;height:84px;flex:none;border-radius:10px;object-fit:cover;background:#2a2e32}
+.upmid .envinfo{flex:1;min-width:0}
+.upmid.erro{border-color:#ff5a5a}.upmid.pronto{border-color:var(--neon)}
+.upmid .row .s{flex:none}
+.anuncio video.vert{aspect-ratio:4/5;object-fit:contain}
+.anuncio.peq video.vert{aspect-ratio:auto;height:150px}

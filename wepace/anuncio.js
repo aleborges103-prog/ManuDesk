@@ -63,6 +63,10 @@ var Anuncio = (function () {
       U.$$('[data-adlink]', card).forEach(function (l) { l.addEventListener('click', function () { reg(id, 'clique', local); if (v) v.pause(); }); });
       U.$('[data-adx]', card).onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); if (v) v.pause(); fechados[id] = 1; try { sessionStorage.setItem('wp-ad-fechados', JSON.stringify(fechados)); } catch (e) {} reg(id, 'fechou', local); card.remove(); };
       if (v) {
+        /* vídeo em pé (9:16): caixa 4:5 sem cortar (faixas pretas nas laterais) */
+        var vert = function (w, h) { if (h > w * 1.05) { v.classList.add('vert'); card.classList.add('vert'); } };
+        if (v.poster) { var pim = new Image(); pim.onload = function () { vert(pim.naturalWidth, pim.naturalHeight); }; pim.src = v.poster; }
+        v.addEventListener('loadedmetadata', function () { vert(v.videoWidth, v.videoHeight); });
         var alternar = function (ev) { if (ev) { ev.preventDefault(); ev.stopPropagation(); }
           if (!v.src && v.dataset.src) v.src = v.dataset.src;
           if (v.muted) { U.$$('.anuncio video', document).forEach(function (o) { if (o !== v) o.muted = true; }); v.muted = false; v.play().catch(function () {}); som.textContent = '🔊 Som ligado'; card._som || reg(id, 'som', local); card._som = 1; }

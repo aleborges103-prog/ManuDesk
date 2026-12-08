@@ -410,44 +410,105 @@ function abrirComentarios(box, p, atualizarN) {
   });
 }
 /* nova postagem: foto/vídeo + legenda (@) — com detector de nudez antes do envio. o = {grupo_id} */
+/* ---------- envio da mídia em segundo plano (miniatura + barra) e Publicar que espera a foto ---------- */
+function envioHtml(E, urlPrev) {
+  var st = E.estado, pct = E.pct || 0;
+  var txt = st === 'preparando' ? '⏳ Preparando a foto…' : st === 'enviando' ? '⬆️ Enviando ' + (E.video ? 'vídeo' : 'foto') + '… ' + pct + '%' : st === 'pronto' ? '✅ ' + (E.video ? 'Vídeo' : 'Foto') + ' pronta' + (E.video ? '' : ' (' + Math.round(E.blob.size / 1024) + ' KB)') :
+    st === 'erro' ? '⚠️ ' + U.esc(E.erro || 'Falha ao enviar.') : st === 'bloqueado' ? '🚫 Não permitido' : '';
+  return '<div class="upmid ' + st + '">' + (urlPrev ? (E.video ? '<video src="' + urlPrev + '" playsinline muted class="envmin"></video>' : '<img src="' + urlPrev + '" class="envmin" alt="">') : '<div class="envmin"></div>') +
+    '<div class="envinfo"><div class="sm" data-envtxt>' + txt + '</div>' + (st === 'enviando' || st === 'preparando' ? '<div class="prog"><i data-envbar style="width:' + pct + '%"></i></div>' : '') +
+    '<div class="row" style="margin-top:6px">' + (st === 'erro' ? '<button class="s p" data-envrep>🔄 Tentar de novo</button>' : '') + '<button class="s" data-envrem>✕ Remover</button></div></div></div>';
+}
+/* liga um envio a um container. o: {aoRemover, aoMudar} */
+function envioPainel(box, E, urlPrev, o) {
+  o = o || {};
+  function desenha() {
+    if (!box.isConnected) return;
+    var bar = U.$('[data-envbar]', box), tx = U.$('[data-envtxt]', box);
+    if (bar && E.estado === 'enviando' && box.dataset.st === 'enviando') { bar.style.width = E.pct + '%'; tx.textContent = '⬆️ Enviando ' + (E.video ? 'vídeo' : 'foto') + '… ' + E.pct + '%'; }
+    else { box.dataset.st = E.estado; box.innerHTML = envioHtml(E, urlPrev); ligar(); }
+    if (o.aoMudar) o.aoMudar(E);
+  }
+  function ligar() {
+    var r = U.$('[data-envrep]', box); if (r) r.onclick = function () { E.iniciar(); };
+    var x = U.$('[data-envrem]', box); if (x) x.onclick = function () { E.cancelar(); box.innerHTML = ''; box.dataset.st = ''; if (o.aoRemover) o.aoRemover(); };
+  }
+  box.dataset.st = ''; return desenha;
+}
+/* botão Publicar: nunca publica sem a mídia escolhida. Se ainda está subindo, mostra "Enviando foto… X%" e publica sozinho ao terminar. */
+function publicarComEnvio(btn, getE, fazer, rotulo) {
+  rotulo = rotulo || btn.textContent;
+  function atualizar() {
+    var E = getE();
+    if (btn._esperando && E && (E.estado === 'enviando' || E.estado === 'preparando')) { btn.disabled = true; btn.textContent = E.estado === 'preparando' ? '⏳ Preparando a foto…' : '⬆️ Enviando ' + (E.video ? 'vídeo' : 'foto') + '… ' + (E.pct || 0) + '% (publica sozinho)'; }
+    else if (!btn._ocupado) { btn.disabled = false; btn.textContent = rotulo; }
+  }
+  btn.onclick = function () {
+    var E = getE();
+    if (btn._ocupado || btn._esperando) return;
+    if (!E) return go(null);
+    if (E.estado === 'bloqueado') return;
+    if (!WP.online() && E.blobs) return go(E, true);   /* sem internet: vai para a fila com a foto */
+    if (E.estado === 'erro') return avisoErro(E);
+    if (E.estado === 'pronto') return go(E);
+    btn._esperando = true; atualizar(); esperar();
+  };
+  function avisoErro(E) { aviso((E.video ? 'O vídeo' : 'A foto') + ' não subiu: ' + (E.erro || '') + ' Toque em "Tentar de novo" (ou remova). Sua legenda continua aqui; nada foi publicado.', '⚠️ Não enviado'); }
+  function esperar() {
+    var at = getE();
+    if (!at || !btn.isConnected || at.estado === 'bloqueado') { btn._esperando = false; return atualizar(); }
+    if (at.estado === 'pronto') { btn._esperando = false; return go(at); }
+    if (!WP.online() && at.blobs) { btn._esperando = false; return go(at, true); }
+    if (at.estado === 'erro') { btn._esperando = false; atualizar(); return avisoErro(at); }
+    (at.estado === 'preparando' ? at.preparo : at.pronto()).then(esperar, esperar);
+  }
+  function go(E, off) { btn._ocupado = true; btn.disabled = true; btn.textContent = 'Publicando…'; Promise.resolve(fazer(E, !!off)).then(function () { btn._ocupado = false; atualizar(); }, function () { btn._ocupado = false; atualizar(); }); }
+  return atualizar;
+}
 function novaPostagem(o) {
   o = o || {};
   if (!WP.exigir('postar', 'Postar')) return;
+  var E = null, publicado = false;
   var m = modal('<textarea id="ptx" placeholder="Escreva algo… (@ para marcar quem correu com você)" maxlength="2000"></textarea>' +
     '<div class="row" style="margin-top:8px"><button class="s" id="pfo">📷 Foto/vídeo</button><select id="pvis"><option value="todos">🌎 Todos</option><option value="seguidores">👥 Só seguidores</option></select></div>' +
-    '<div id="pprev" style="margin-top:10px"></div><button class="b" id="ppub">Publicar</button>', { titulo: o.grupo_nome ? 'Postar em ' + o.grupo_nome : 'Nova postagem' });
-  var arq = null, tipo = null, thumb = null;
+    '<div id="pprev" style="margin-top:10px"></div><button class="b" id="ppub">Publicar</button>', { titulo: o.grupo_nome ? 'Postar em ' + o.grupo_nome : 'Nova postagem', aoFechar: function () { if (E && !publicado) E.cancelar(); } });
   ligarMencao(U.$('#ptx', m.el));
   if (o.grupo_id) U.$('#pvis', m.el).style.display = 'none';
+  WP.nsfwCarregar().catch(function () {});   /* já baixa o verificador enquanto a pessoa escreve */
+  var btn = U.$('#ppub', m.el), atual = function () {};
   U.$('#pfo', m.el).onclick = function () {
     escolherFoto(false, false, true).then(function (fs) {
       var f = fs[0]; if (!f) return; var video = /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name);
-      var prep = video ? WP.duracaoVideo(f).then(function (d) {
+      if (E) E.cancelar();
+      var box = U.$('#pprev', m.el), urlPrev = URL.createObjectURL(f);
+      /* estado "preparando" já conta como foto escolhida: Publicar espera */
+      var P = { estado: 'preparando', pct: 0, video: video, blob: f, cancelar: function () { P.cancelado = true; }, pronto: function () { return P.preparo; } };
+      E = P;
+      var desenha = envioPainel(box, P, urlPrev, { aoRemover: function () { E = null; atual(); }, aoMudar: function () { atual(); } }); desenha();
+      P.preparo = (video ? WP.duracaoVideo(f).then(function (d) {
         if (f.size > WP.VIDEO_MAX_B && !(d > WP.VIDEO_MAX_S)) throw new Error('Vídeo maior que 50 MB.');
-        if (d > WP.VIDEO_MAX_S + 0.5) return WP.cortarVideo(f).then(function (c) { if (!c) throw new Error('O vídeo passa de 60 segundos e não deu para cortar neste aparelho. Escolha um vídeo de até 60 s.'); toast('✂️ Vídeo cortado nos primeiros 60 s.'); return c; });
-        return f;
-      }) : WP.arquivoImg(f).then(function (img) { return Promise.all([WP.redimensionar(img, 1600, 0.86), WP.redimensionar(img, 420, 0.8)]); }).then(function (b) { thumb = b[1]; return b[0]; });
-      prep.then(function (blob) {
-        return WP.liberarMidia(blob, video).then(function (ok) {
-          if (!ok) return;
-          arq = blob; tipo = video ? 'video' : 'foto';
-          var u = URL.createObjectURL(blob);
-          U.$('#pprev', m.el).innerHTML = video ? '<video src="' + u + '" controls playsinline style="width:100%;border-radius:12px"></video>' : '<img src="' + u + '" style="width:100%;border-radius:12px">';
-        });
-      }).catch(function (e) { aviso(WP.erro(e)); });
+        if (d > WP.VIDEO_MAX_S + 0.5) return WP.cortarVideo(f).then(function (c) { if (!c) throw new Error('O vídeo passa de 60 segundos e não deu para cortar neste aparelho. Escolha um vídeo de até 60 s.'); toast('✂️ Vídeo cortado nos primeiros 60 s.'); return { blob: c, thumb: null }; });
+        return { blob: f, thumb: null };
+      }) : WP.comprimirFoto(f)).then(function (r) {
+        if (P.cancelado || E !== P) return;
+        var N = WP.Envio(r.blob, r.thumb, video, function () { if (E === N) desenha2(); });
+        var desenha2 = envioPainel(box, N, video ? urlPrev : URL.createObjectURL(r.thumb || r.blob), { aoRemover: function () { E = null; atual(); }, aoMudar: function () { atual(); } });
+        E = N; desenha2();
+        N.promise.catch(function () { if (N.estado === 'bloqueado') { aviso(WP.AVISO_NUDEZ, '🚫 Não permitido'); box.innerHTML = ''; if (E === N) E = null; atual(); } });
+      }, function (e) { if (E === P) { E = null; box.innerHTML = ''; atual(); } aviso(WP.erro(e)); });
     });
   };
-  U.$('#ppub', m.el).onclick = function () {
-    var t = U.$('#ptx', m.el).value.trim(); if (!t && !arq) return aviso('Escreva algo ou escolha uma foto/vídeo.');
-    var dados = { texto: t || null, visibilidade: U.$('#pvis', m.el).value, grupo_id: o.grupo_id || null, midia_tipo: tipo };
-    if (!WP.online()) { WP.enfileirar('post', dados, { midia: arq, thumb: thumb }).then(function () { m.fechar(); toast('Sem internet: a postagem vai na fila e é enviada sozinha depois.'); }); return; }
-    carregando(true, 'Publicando…');
-    WP.enviarPost(dados, { midia: arq, thumb: thumb }).then(function () { carregando(false); m.fechar(); toast('Publicado!'); if (o.depois) o.depois(); else { S.feedAba = 'todos'; S.pilha = []; abrirAba('feed'); } }, function (e) {
-      carregando(false);
-      if (/internet/.test(WP.erro(e))) { WP.enfileirar('post', dados, { midia: arq, thumb: thumb }); m.fechar(); toast('Conexão caiu: postagem na fila.'); return; }
+  atual = publicarComEnvio(btn, function () { return E; }, function (Ex, offline) {
+    var t = U.$('#ptx', m.el).value.trim(); if (!t && !Ex) { aviso('Escreva algo ou escolha uma foto/vídeo.'); return; }
+    var dados = { texto: t || null, visibilidade: U.$('#pvis', m.el).value, grupo_id: o.grupo_id || null, midia_tipo: Ex ? (Ex.video ? 'video' : 'foto') : null };
+    var bl = Ex ? Ex.blobs() : {};
+    if (offline || !WP.online()) { publicado = true; return WP.enfileirar('post', dados, bl).then(function () { m.fechar(); toast('Sem internet: a postagem vai na fila e é enviada sozinha depois.'); }); }
+    if (Ex && !bl.midiaPath) { aviso('A foto ainda não subiu. Nada foi publicado.'); return; }
+    return WP.enviarPost(dados, bl).then(function () { publicado = true; m.fechar(); toast('Publicado!'); if (o.depois) o.depois(); else { S.feedAba = 'todos'; S.pilha = []; abrirAba('feed'); } }, function (e) {
+      if (/internet/.test(WP.erro(e))) { publicado = true; WP.enfileirar('post', dados, bl); m.fechar(); toast('Conexão caiu: postagem na fila.'); return; }
       aviso(WP.erro(e));
     });
-  };
+  }, 'Publicar');
 }
 
 /* =================== AVISOS (sino) =================== */

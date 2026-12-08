@@ -142,7 +142,9 @@ var WP = (function () {
   D.enviarPost = function (p, blobs) {
     var base = 'posts/' + D.uid() + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), row = { texto: p.texto || null, visibilidade: p.visibilidade || 'todos', grupo_id: p.grupo_id || null, estilo: p.estilo || null };
     var up = Promise.resolve();
-    if (blobs && blobs.midia) {
+    if (blobs && blobs.midiaPath) {   /* já subiu em segundo plano (D.Envio) */
+      row.midia = blobs.midiaPath; row.midia_tipo = p.midia_tipo || 'foto'; if (blobs.thumbPath) row.thumb = blobs.thumbPath;
+    } else if (blobs && blobs.midia) {
       var ext = p.midia_tipo === 'video' ? ((blobs.midia.type || '').indexOf('webm') >= 0 ? '.webm' : (blobs.midia.type || '').indexOf('quicktime') >= 0 ? '.mov' : '.mp4') : (blobs.midia.type === 'image/png' ? '.png' : '.jpg');
       up = D.subir(base + ext, blobs.midia).then(function (path) { row.midia = path; row.midia_tipo = p.midia_tipo || 'foto'; });
       if (blobs.thumb) up = up.then(function () { return D.subir(base + '-t.jpg', blobs.thumb).then(function (t) { row.thumb = t; }); });
@@ -155,6 +157,87 @@ var WP = (function () {
   };
   D.subir = function (path, blob, bucket) {
     return D.sb.storage.from(bucket || C.pub).upload(path, blob, { contentType: blob.type || 'application/octet-stream', upsert: false, cacheControl: '31536000' }).then(function (r) { if (r.error) throw r.error; return path; });
+  };
+  /* upload com porcentagem (XHR direto na API do Storage, com o token da sessão). Devolve {promise, abortar}. */
+  D.subirProgresso = function (path, blob, onPct, bucket) {
+    var xhr = null, abortado = false;
+    var pr = D.sb.auth.getSession().then(function (r) {
+      var tok = r.data && r.data.session && r.data.session.access_token;
+      if (!tok) throw new Error('Sessão expirada: entre de novo.');
+      if (abortado) throw new Error('cancelado');
+      return new Promise(function (res, rej) {
+        xhr = new XMLHttpRequest();
+        xhr.open('POST', C.url + '/storage/v1/object/' + (bucket || C.pub) + '/' + path.split('/').map(encodeURIComponent).join('/'));
+        xhr.setRequestHeader('apikey', C.key); xhr.setRequestHeader('Authorization', 'Bearer ' + tok);
+        xhr.setRequestHeader('Content-Type', blob.type || 'application/octet-stream'); xhr.setRequestHeader('cache-control', 'max-age=31536000'); xhr.setRequestHeader('x-upsert', 'false');
+        xhr.timeout = 180000;
+        if (xhr.upload) xhr.upload.onprogress = function (e) { if (e.lengthComputable && onPct) onPct(Math.min(99, Math.round(100 * e.loaded / e.total))); };
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 300) { if (onPct) onPct(100); return res(path); }
+          var m = ''; try { m = JSON.parse(xhr.responseText).message || ''; } catch (e) {}
+          rej(new Error('Falha ao enviar a foto (' + xhr.status + (m ? ': ' + m : '') + ').'));
+        };
+        xhr.onerror = function () { rej(new Error(abortado ? 'cancelado' : 'Sem internet ou conexão instável: a foto não subiu.')); };
+        xhr.ontimeout = function () { rej(new Error('A conexão está muito lenta: a foto não terminou de subir.')); };
+        xhr.onabort = function () { rej(new Error('cancelado')); };
+        xhr.send(blob);
+      });
+    });
+    return { promise: pr, abortar: function () { abortado = true; try { if (xhr) xhr.abort(); } catch (e) {} } };
+  };
+  /* foto para postar: comprime no aparelho (lado maior 1280 px, JPEG 0,8; alvo < 400 KB) + miniatura 420 px */
+  D.FOTO_MAX = 1280; D.FOTO_Q = 0.8; D.FOTO_ALVO = 400 * 1024;
+  D.comprimirFoto = function (fileOuImg) {
+    var abrir = fileOuImg instanceof Blob ? D.arquivoImg(fileOuImg) : Promise.resolve(fileOuImg);
+    return abrir.then(function (img) {
+      var tent = [[D.FOTO_MAX, D.FOTO_Q], [D.FOTO_MAX, 0.7], [1080, 0.68], [960, 0.62]];
+      function vai(i) { return D.redimensionar(img, tent[i][0], tent[i][1]).then(function (b) { return b.size <= D.FOTO_ALVO || i === tent.length - 1 ? b : vai(i + 1); }); }
+      return Promise.all([vai(0), D.redimensionar(img, 420, 0.75)]).then(function (r) { if (img._url) URL.revokeObjectURL(img._url); return { blob: r[0], thumb: r[1] }; });
+    });
+  };
+  /* Envio de mídia de uma postagem, começa na hora em que a pessoa escolhe a foto:
+     upload (com %) e verificação de nudez em paralelo. Estados: enviando | pronto | erro | bloqueado. */
+  D.Envio = function (blob, thumb, video, aoMudar, semChecar) {   /* semChecar: a imagem já passou pelo detector (ex.: arte gerada de foto já conferida) */
+    var E = { blob: blob, thumb: thumb, video: !!video, pct: 0, estado: 'enviando', erro: null, path: null, thumbPath: null, t0: Date.now(), tent: 0, checado: !!semChecar };
+    var base = 'posts/' + D.uid() + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var ext = video ? ((blob.type || '').indexOf('webm') >= 0 ? '.webm' : (blob.type || '').indexOf('quicktime') >= 0 ? '.mov' : '.mp4') : (blob.type === 'image/png' ? '.png' : '.jpg');
+    var ups = [];
+    function mudou() { if (aoMudar) try { aoMudar(E); } catch (e) {} }
+    E.iniciar = function () {
+      E.estado = 'enviando'; E.erro = null; E.pct = 0; mudou();
+      var tamT = thumb ? thumb.size : 0, tot = blob.size + tamT, pm = 0, pt = 0;
+      var conta = function () { E.pct = Math.min(E.estado === 'pronto' ? 100 : 99, Math.round((pm * blob.size + pt * tamT) / tot)); mudou(); };
+      var nome = base + '-' + (++E.tent);
+      var pr = []; ups = [];
+      if (!E.path) { var um = D.subirProgresso(nome + ext, blob, function (p) { pm = p; conta(); }); ups.push(um); pr.push(um.promise.then(function (p) { E.path = p; })); } else pm = 100;
+      if (thumb && !E.thumbPath) { var ut = D.subirProgresso(nome + '-t.jpg', thumb, function (p) { pt = p; conta(); }); ups.push(ut); pr.push(ut.promise.then(function (p) { E.thumbPath = p; })); } else pt = 100;
+      if (!E.checado) pr.push(E.checagem());
+      E.promise = Promise.all(pr).then(function () {
+        if (E.estado === 'bloqueado' || E.estado === 'cancelado') throw new Error(E.estado);
+        E.estado = 'pronto'; E.pct = 100; E.t1 = Date.now(); mudou(); return E;
+      }, function (e) {
+        if (E.estado !== 'bloqueado' && E.estado !== 'cancelado') { E.estado = 'erro'; E.erro = D.erro(e); mudou(); }
+        throw e;
+      });
+      E.promise.catch(function () {});
+      return E.promise;
+    };
+    E.checagem = function () {
+      return (video ? D.checarVideo(blob) : D.checarFoto(blob)).then(function (r) {
+        E.checado = true;
+        if (r.nudez) { E.estado = 'bloqueado'; E.cancelar(); mudou(); throw new Error('bloqueado'); }
+      }, function (e) { if (E.estado === 'bloqueado') throw e; throw new Error('Não foi possível verificar ' + (video ? 'o vídeo' : 'a foto') + ' neste aparelho (' + D.erro(e) + ').'); });
+    };
+    /* espera ficar pronto (para o Publicar) */
+    E.pronto = function () { return E.estado === 'pronto' ? Promise.resolve(E) : E.promise; };
+    E.cancelar = function () {
+      if (E.estado !== 'bloqueado') E.estado = 'cancelado';
+      ups.forEach(function (u) { u.abortar(); });
+      D.apagarArquivos([E.path, E.thumbPath]); E.path = E.thumbPath = null;
+    };
+    E.blobs = function () { return E.estado === 'pronto' ? { midiaPath: E.path, thumbPath: E.thumbPath, midia: blob, thumb: thumb } : { midia: blob, thumb: thumb }; };
+    E.iniciar();
+    return E;
   };
   D.apagarArquivos = function (paths, bucket) { paths = (paths || []).filter(Boolean); if (paths.length) D.sb.storage.from(bucket || C.pub).remove(paths).then(function () {}, function () {}); };
 
