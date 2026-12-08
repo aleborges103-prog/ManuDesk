@@ -458,7 +458,7 @@ function generate(opts) {
   });
 }
 
-var API = { schedule: schedule, priceClips: priceClips, nameClip: nameClip, normPlans: normPlans, drawEnd: drawEnd, background: background, load: load, generate: generate,
+var API = { versao: '1.8.3', schedule: schedule, priceClips: priceClips, nameClip: nameClip, normPlans: normPlans, drawEnd: drawEnd, background: background, load: load, generate: generate,
   pickMime: pickMime, supported: supported, fixWebmDuration: fixWebmDuration, money: money, assets: A, W: W0, H: H0, DEF_LINKS: DEF_LINKS,
   setAssets: function (o) { for (var k in o) A[k] = o[k]; cache = {}; } };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.FLComercial = API;
