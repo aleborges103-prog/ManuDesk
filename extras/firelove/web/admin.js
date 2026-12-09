@@ -11,7 +11,7 @@
 
   /* ================= ACESSO ================= */
   function telaAcesso() {
-    S.logado = false; document.body.classList.remove('comtabs');
+    S.logado = false; RENDER.tab = null; document.body.classList.remove('comtabs');
     app('<div class="hero"><div class="logo"><img src="icon-admin-192.png" class="logo-img" alt=""><h1>FireLove</h1><p>Painel do administrador</p></div><div class="card"><h3>Entrar</h3><label>E-mail</label><input id="ae" type="email" autocomplete="username"><label>Senha</label><input id="as" type="password" autocomplete="current-password"><button class="b" id="aok">Entrar</button><button class="lnk" id="aes" style="color:var(--c)">Esqueci / criar minha senha</button></div></div>');
     U.$('#aok').onclick = function () {
       carregando(true, 'Entrando...');
@@ -40,14 +40,27 @@
       });
     }).catch(function (e) { aviso(FL.erro(e)); telaAcesso(); });
   }
+  /* 1.8.7: redesenhar a MESMA aba (↻, alerta de pagamento/revisão/print, toque em notificação) não volta mais ao topo:
+     guarda a rolagem e a altura antigas e devolve a posição quando o conteúdo novo chega. */
+  var RENDER = { tab: null };
+  function guardarRolagem(mn, y, h) {
+    if (!y) return;
+    mn.style.minHeight = h + 'px'; window.scrollTo(0, y);
+    var fim = false, acabar = function () { if (fim) return; fim = true; ob.disconnect(); setTimeout(function () { if (!mn.isConnected) return; mn.style.minHeight = ''; }, 400); };
+    var ob = new MutationObserver(function () { if (!U.$('.vazio .spin', mn)) { window.scrollTo(0, Math.min(y, document.documentElement.scrollHeight)); acabar(); } });
+    ob.observe(mn, { childList: true }); setTimeout(acabar, 8000);
+  }
   function casca(titulo, corpo) {
+    var mesma = RENDER.tab === S.tab && U.$('#mn'), y0 = mesma ? window.scrollY : 0, h0 = mesma ? U.$('#mn').offsetHeight : 0;
+    RENDER.tab = S.tab;
     document.body.classList.add('comtabs');
     app('<header><h1>' + U.esc(titulo) + '</h1><button id="hr">↻</button></header><main id="mn">' + corpo + '</main><nav class="tabs rolar">' +
       ABAS.map(function (a) { return '<button data-aba="' + a[0] + '" class="' + (S.tab === a[0] ? 'on' : '') + '"><b>' + a[1] + '</b>' + a[2] + '</button>'; }).join('') + '</nav>');
     U.$$('[data-aba]').forEach(function (b) { b.onclick = function () { abrir(b.dataset.aba); }; });
     U.$('#hr').onclick = function () { abrir(S.tab); };
     window.FL_TELA = 'admin-' + S.tab;
-    return U.$('#mn');
+    var mn = U.$('#mn'); if (mesma) guardarRolagem(mn, y0, h0); else window.scrollTo(0, 0);
+    return mn;
   }
   function abrir(t) { S.tab = t; ({ inicio: abaInicio, casais: abaCasais, conteudo: abaConteudo, denuncias: abaDenuncias, seguranca: abaSeguranca, pagamentos: abaPagamentos, planos: abaPlanos, ajustes: abaAjustes }[t] || abaInicio)(); }
   function chips(lista, atual, attr) { return '<div class="wrap" style="margin-bottom:12px">' + lista.map(function (f) { return '<button class="chip' + (atual === f[0] ? ' on' : '') + '" data-' + attr + '="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>'; }
@@ -65,33 +78,79 @@
   var nm = function (mp, id) { return id && mp[id] ? U.esc(mp[id].apelido) + FL.estrela(mp[id]) : '<i>conta excluída</i>'; };
 
   /* ================= INÍCIO ================= */
-  function abaInicio() {
-    var mn = casca('FireLove · Admin', carreg);
-    Promise.all([sb.rpc('fl_stats'), sb.from('fl_settings').select('*').eq('id', 1).single()]).then(function (rs) {
+  /* 1.8.7: a aba é desenhada UMA vez; depois só os números mudam no lugar (a cada 60 s com a aba na tela, ao voltar para o app e no ↻),
+     sem trocar os cards, sem piscar e sem mexer na rolagem. */
+  var INI = { timer: null, busy: false };
+  var INI_BOX = [['casais', 'perfis', 'casais:todos'], ['pendentes', 'aguardando aprovação', 'casais:pendente'], ['premium', 'Premium ativos', 'casais:premium'], ['bloqueados', 'bloqueados', 'casais:bloqueado'],
+    ['banidos', 'e-mails banidos', 'seguranca:banidos'], ['sem_cpf', 'sem CPF (pedido no próximo acesso)', 'casais:semcpf'], ['cpfs_banidos', 'CPFs banidos', 'seguranca:cpfs'],
+    ['pag_aguardando', 'pagamentos em aberto', 'pagamentos'], ['revisao', 'em revisão', 'conteudo:revisao'], ['denuncias_abertas', 'denúncias abertas', 'denuncias'], ['receita_mes', 'recebido no mês', '', 1], ['receita_total', 'recebido no total', '', 1],
+    ['posts', 'postagens', 'conteudo:posts'], ['comentarios', 'comentários', 'conteudo:comentarios'], ['lives_agora', 'lives agora', 'conteudo:lives'], ['curtidas', 'curtidas', ''], ['seguidores', 'seguidas', ''], ['mensagens', 'mensagens', '']];
+  function iniValor(s, b) { var v = s[b[0]]; return b[3] ? U.money(v || 0) : (v == null ? 0 : v); }
+  function iniTexto(el, v) { if (el && el.textContent !== String(v)) el.textContent = v; }
+  function buscarInicio() {
+    return Promise.all([sb.rpc('fl_stats'), sb.from('fl_settings').select('pix_chave').eq('id', 1).single(), contarSitePend().catch(function () { return 0; }), contarPrints7d().catch(function () { return null; })]).then(function (rs) {
       if (rs[0].error) throw rs[0].error;
-      var s = rs[0].data, c = rs[1].data || {};
-      var box = function (n, t, go) { return '<div class="card"' + (go ? ' data-go="' + go + '" style="cursor:pointer"' : '') + '><b>' + n + '</b><span class="mu sm">' + t + '</span></div>'; };
-      mn.innerHTML = (!c.pix_chave ? '<div class="banner e">⚠️ Cadastre sua chave PIX em Ajustes para os perfis poderem pagar.</div>' : '') +
-        '<div id="sitepend"></div>' +
-        (s.revisao ? '<div class="banner e" data-go="conteudo:revisao" style="cursor:pointer">🧒 ' + s.revisao + ' item(ns) antigos aguardando revisão — toque para revisar.</div>' : '') +
-        '<div class="stat">' + box(s.casais, 'perfis', 'casais:todos') + box(s.pendentes, 'aguardando aprovação', 'casais:pendente') + box(s.premium, 'Premium ativos', 'casais:premium') + box(s.bloqueados, 'bloqueados', 'casais:bloqueado') +
-        box(s.banidos, 'e-mails banidos', 'seguranca:banidos') + box(s.sem_cpf || 0, 'sem CPF (pedido no próximo acesso)', 'casais:semcpf') + box(s.cpfs_banidos || 0, 'CPFs banidos', 'seguranca:cpfs') +
-        box(s.pag_aguardando, 'pagamentos em aberto', 'pagamentos') + box(s.revisao || 0, 'em revisão', 'conteudo:revisao') + box(s.denuncias_abertas, 'denúncias abertas', 'denuncias') + box(U.money(s.receita_mes), 'recebido no mês', '') + box(U.money(s.receita_total), 'recebido no total', '') +
-        box(s.posts, 'postagens', 'conteudo:posts') + box(s.comentarios, 'comentários', 'conteudo:comentarios') + box(s.lives_agora, 'lives agora', 'conteudo:lives') + box(s.curtidas, 'curtidas', '') + box(s.seguidores, 'seguidas', '') + box(s.mensagens, 'mensagens', '') +
-        box(s.prints_7d, 'tentativas de print (7 dias)', 'seguranca:prints') + '<div class="card" data-go="seguranca:prints" style="cursor:pointer" id="prsplit"><span class="mu sm">prints 7 dias por plataforma…</span></div>' + box(s.filtro_7d, 'registros do filtro (7 dias)', 'seguranca:filtro') + '</div>' + cardSite() + cardComercial() + cardLinks() + cardEncurtador();
-      ligarLinks(mn); ligarComercial(mn); ligarSite(mn); ligarEncurtador(mn);
-      contarSitePend().then(function (n) {
-        var d = U.$('#sitepend', mn); if (!d || !n) return;
-        d.innerHTML = '<div class="banner e" style="cursor:pointer">🌐 ' + n + ' comentário(s) do site aguardando aprovação — toque para ver.</div>';
-        d.onclick = function () { S.conteudo = 'site'; S.siteF = 'pend'; abrir('conteudo'); };
-      }).catch(function () {});
-      contarPrints7d().then(function (k) {
-        var d = U.$('#prsplit', mn); if (!d) return;
-        d.innerHTML = '<div class="plat and">🛡️ ANDROID — BLOQUEADO: ' + k.and + '</div><div class="plat sus">⚠️ IPHONE/WEB — SUSPEITA (NÃO CONFIRMADO): ' + k.sus + '</div>' + (k.unk ? '<div class="plat unk">❔ PLATAFORMA DESCONHECIDA: ' + k.unk + '</div>' : '') + '<span class="mu sm">tentativas de print (7 dias)</span>';
-      }).catch(function () {});
+      return { s: rs[0].data || {}, c: rs[1].data || {}, site: rs[2], pr: rs[3] };
+    });
+  }
+  /* banners do topo: mudar a altura deles empurraria a tela; a rolagem é compensada pelo card que está no meio da tela */
+  function semPular(fn) {
+    var y = window.innerHeight / 2, el = document.elementFromPoint(window.innerWidth / 2, y), a = el && el.closest ? el.closest('.card,.banner') : null, t0 = a ? a.getBoundingClientRect().top : 0;
+    fn();
+    if (a && a.isConnected && window.scrollY > 0) { var d = a.getBoundingClientRect().top - t0; if (Math.abs(d) > 0.5) window.scrollBy(0, d); }
+  }
+  function iniBanners(mn, D) {
+    var html = function (id, h) { var d = U.$('#' + id, mn); if (d && d.dataset.h !== h) { d.dataset.h = h; d.innerHTML = h; } };
+    html('iniPix', !D.c.pix_chave ? '<div class="banner e">⚠️ Cadastre sua chave PIX em Ajustes para os perfis poderem pagar.</div>' : '');
+    html('sitepend', D.site ? '<div class="banner e" style="cursor:pointer">🌐 ' + D.site + ' comentário(s) do site aguardando aprovação — toque para ver.</div>' : '');
+    html('iniRev', D.s.revisao ? '<div class="banner e" style="cursor:pointer">🧒 ' + D.s.revisao + ' item(ns) antigos aguardando revisão — toque para revisar.</div>' : '');
+  }
+  function iniPrints(mn, k) {
+    var d = U.$('#prsplit', mn); if (!d || !k) return;
+    iniTexto(U.$('[data-pk="and"]', d), k.and); iniTexto(U.$('[data-pk="sus"]', d), k.sus);
+    var u = U.$('#prUnk', d); if (u) { u.hidden = !k.unk; iniTexto(U.$('[data-pk="unk"]', d), k.unk); }
+  }
+  function iniAtualizar(mn, D) {
+    semPular(function () {
+      iniBanners(mn, D);
+      INI_BOX.forEach(function (b) { iniTexto(U.$('[data-k="' + b[0] + '"]', mn), iniValor(D.s, b)); });
+      iniTexto(U.$('[data-k="prints_7d"]', mn), D.s.prints_7d || 0); iniTexto(U.$('[data-k="filtro_7d"]', mn), D.s.filtro_7d || 0);
+      iniPrints(mn, D.pr);
+    });
+  }
+  /* silencioso: só números (timer, volta ao app, ↻ na própria aba). Se a aba ainda não está desenhada, desenha. */
+  function atualizarInicio() {
+    var mn = U.$('#mn'); if (S.tab !== 'inicio' || !mn || !U.$('#iniStat', mn)) return Promise.resolve(false);
+    if (INI.busy) return Promise.resolve(false); INI.busy = true;
+    return buscarInicio().then(function (D) { if (S.tab === 'inicio' && U.$('#iniStat', mn)) iniAtualizar(mn, D); return true; }).catch(function () { return false; }).then(function (r) { INI.busy = false; return r; });
+  }
+  function vigiarInicio() {
+    if (INI.timer) return;
+    INI.timer = setInterval(function () { if (S.logado && S.tab === 'inicio' && !document.hidden && !document.querySelector('.mdl')) atualizarInicio(); }, 60000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && S.logado && S.tab === 'inicio') atualizarInicio(); });
+  }
+  function abaInicio() {
+    if (S.tab === 'inicio' && RENDER.tab === 'inicio' && U.$('#iniStat')) { atualizarInicio().then(function (ok) { if (ok) toast('Números atualizados.'); }); return; }
+    var mn = casca('FireLove · Admin', carreg);
+    vigiarInicio();
+    buscarInicio().then(function (D) {
+      var box = function (k, n, t, go) { return '<div class="card"' + (go ? ' data-go="' + go + '" style="cursor:pointer"' : '') + '><b data-k="' + k + '">' + n + '</b><span class="mu sm">' + t + '</span></div>'; };
+      mn.innerHTML = '<div id="iniPix"></div><div id="sitepend"></div><div id="iniRev" data-go="conteudo:revisao"></div>' +
+        '<div class="stat" id="iniStat">' + INI_BOX.map(function (b) { return box(b[0], iniValor(D.s, b), b[1], b[2]); }).join('') +
+        '<div class="card larga prints" data-go="seguranca:prints" style="cursor:pointer" id="prsplit">' +
+          '<div class="pr-top"><b data-k="prints_7d">' + (D.s.prints_7d || 0) + '</b><span class="mu sm">tentativas de print (7 dias)</span></div>' +
+          '<div class="pr-plats"><div class="plat2 and"><b data-pk="and">' + (D.pr ? D.pr.and : '…') + '</b><span>🛡️ Android<br>bloqueado</span></div>' +
+          '<div class="plat2 sus"><b data-pk="sus">' + (D.pr ? D.pr.sus : '…') + '</b><span>⚠️ iPhone/Web<br>suspeita (não confirmado)</span></div>' +
+          '<div class="plat2 unk" id="prUnk"' + (D.pr && D.pr.unk ? '' : ' hidden') + '><b data-pk="unk">' + (D.pr ? D.pr.unk : 0) + '</b><span>❔ plataforma<br>desconhecida</span></div></div>' +
+          '<div class="mu sm pr-nota">Histórico: desde a 1.8 print e gravação são liberados e o app não registra mais.</div></div>' +
+        '<div class="card larga filtro" data-go="seguranca:filtro" style="cursor:pointer"><b data-k="filtro_7d">' + (D.s.filtro_7d || 0) + '</b><span class="mu sm">registros do filtro (7 dias)</span></div>' +
+        '</div>' + cardSite() + cardComercial() + cardLinks();
+      iniBanners(mn, D);
+      ligarLinks(mn); ligarComercial(mn); ligarSite(mn);
+      U.$('#sitepend', mn).onclick = function () { if (!this.innerHTML) return; S.conteudo = 'site'; S.siteF = 'pend'; abrir('conteudo'); };
       U.$$('[data-go]', mn).forEach(function (d) {
         if (!d.dataset.go) return;
-        d.onclick = function () { var p = d.dataset.go.split(':'); if (p[0] === 'casais' && p[1]) S.filtroCasais = p[1]; if (p[0] === 'conteudo' && p[1]) S.conteudo = p[1]; if (p[0] === 'seguranca' && p[1]) S.seg = p[1]; abrir(p[0]); };
+        d.onclick = function () { if (d.id === 'iniRev' && !d.innerHTML) return; var p = d.dataset.go.split(':'); if (p[0] === 'casais' && p[1]) S.filtroCasais = p[1]; if (p[0] === 'conteudo' && p[1]) S.conteudo = p[1]; if (p[0] === 'seguranca' && p[1]) S.seg = p[1]; abrir(p[0]); };
       });
     }).catch(falha(mn));
   }
@@ -204,7 +263,7 @@
   function cardSite() {
     return '<div class="card" style="margin-top:12px"><b>🌐 Site do FireLove</b><div class="mu sm" style="word-break:break-all;margin-top:4px">' + U.esc(SITE_URL) + '</div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="s" id="stcp">📋 Copiar link</button><button class="s" id="stsh">↗️ Compartilhar</button>' +
-      '<button class="s p" id="stwa">💬 Enviar no WhatsApp</button><button class="s" id="stab">🔗 Abrir</button><button class="s" data-enc="' + U.esc(SITE_URL) + '">✂️ Encurtar</button><button class="s" id="stcm">💬 Comentários do site</button></div></div>';
+      '<button class="s p" id="stwa">💬 Enviar no WhatsApp</button><button class="s" id="stab">🔗 Abrir</button><button class="s" id="stcm">💬 Comentários do site</button></div></div>';
   }
   function ligarSite(mn) {
     U.$('#stcp', mn).onclick = function () { copiar(SITE_URL, 'Link copiado!'); };
@@ -273,7 +332,7 @@
       if (i === 2) h += '<div class="mu sm" style="margin-top:10px">Só para você (administrador):</div>';
       h += '<div style="margin-top:8px"><div class="sm">' + l[1] + '</div><div class="mu sm" style="word-break:break-all">' + l[2] + '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="s" data-lk="cp" data-u="' + l[2] + '">Copiar</button>' +
-        '<button class="s" data-lk="ab" data-u="' + l[2] + '">' + (l[0].indexOf('and') >= 0 ? 'Baixar' : 'Abrir') + '</button><button class="s" data-enc="' + l[2] + '">✂️ Encurtar</button></div></div>';
+        '<button class="s" data-lk="ab" data-u="' + l[2] + '">' + (l[0].indexOf('and') >= 0 ? 'Baixar' : 'Abrir') + '</button></div></div>';
     });
     h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><button class="s p" id="lkwa">💬 Enviar no WhatsApp</button><button class="s" id="lksh">↗️ Compartilhar</button><button class="s" id="lkcp">📋 Copiar mensagem</button></div></div>';
     return h;
@@ -286,34 +345,6 @@
       if (navigator.share) navigator.share({ title: 'FireLove', text: MSG_DIV }).catch(function () {});
       else abrirUrl('https://wa.me/?text=' + encodeURIComponent(MSG_DIV));
     };
-  }
-
-  /* ================= 1.8.2: ENCURTADOR DE LINKS (site grátis do dono, embutido) =================
-     O site não manda X-Frame-Options nem CSP frame-ancestors (conferido 08/12/2026) -> iframe funciona.
-     Ele NÃO aceita o link por parâmetro na URL: o botão "✂️ Encurtar" copia o link, abre o encurtador aqui e o ADM toca em "Colar" lá. */
-  var ENC_URL = 'https://encurtador-de-links-app.netlify.app/';
-  function cardEncurtador() {
-    return '<div class="card enc-card" id="encCard" style="margin-top:12px"><div class="between"><b>🔗 Encurtador</b><span><button class="s" id="encTg">Mostrar</button> <button class="s" id="encNv">↗️ Nova aba</button></span></div>' +
-      '<p class="mu sm" style="margin:6px 0 0">Cria links curtos is.gd com o nome que você quiser (grátis). Nos links acima, <b>✂️ Encurtar</b> copia o link e abre o encurtador aqui: toque em <b>Colar</b> no campo 1 (ou segure o campo e cole).</p>' +
-      '<div id="encDica" class="banner i" hidden style="margin-top:8px"></div><div id="encBox" hidden></div></div>';
-  }
-  function ligarEncurtador(mn) {
-    var box = U.$('#encBox', mn), tg = U.$('#encTg', mn);
-    function mostrar(abrir) {
-      if (abrir && !box.firstChild) box.innerHTML = '<iframe class="enc-frame" src="' + ENC_URL + '" title="Encurtador de links" allow="clipboard-read; clipboard-write" referrerpolicy="no-referrer"></iframe>';
-      box.hidden = !abrir; tg.textContent = abrir ? 'Esconder' : 'Mostrar';
-    }
-    tg.onclick = function () { mostrar(box.hidden); };
-    U.$('#encNv', mn).onclick = function () { abrirUrl(ENC_URL); };
-    U.$$('[data-enc]', mn).forEach(function (b) {
-      b.onclick = function () {
-        var u = b.dataset.enc;
-        copiar(u, 'Link copiado! No encurtador, toque em Colar.');
-        var d = U.$('#encDica', mn); d.hidden = false; d.innerHTML = '📋 Copiado: <b style="word-break:break-all">' + U.esc(u) + '</b><br>Toque em <b>Colar</b> no campo 1 abaixo (ou segure o campo e cole) e depois em <b>Encurtar agora</b>.';
-        mostrar(true);
-        setTimeout(function () { U.$('#encCard', mn).scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
-      };
-    });
   }
 
   /* ================= PERFIS (casais e solteiros; a aba continua com id 'casais') ================= */
