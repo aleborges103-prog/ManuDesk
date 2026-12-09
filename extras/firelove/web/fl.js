@@ -937,7 +937,7 @@ var FL = (function () {
     var v = document.createElement('div'); v.className = 'visor visor-car';
     var slides = itens.map(function (x, k) {
       var src = x.url ? ' src="' + x.url + '"' : '', dp = x.url ? '' : (x.t === 'video' ? ' data-video="' : ' data-foto="') + String(x.p).replace(/"/g, '') + '"';
-      return x.t === 'video' ? '<div class="wm-v">' + '<video controls playsinline preload="metadata"' + src + dp + '></video>' + (D.marcaOn(D.CFG) ? D.marcaVideoHtml(apelido) : '') + '</div>'
+      return x.t === 'video' ? '<div class="wm-v">' + '<video controls playsinline preload="metadata"' + src + dp + '></video>' + (D.marcaOn(D.CFG) && apelido !== false ? D.marcaVideoHtml(apelido) : '') + '</div>'
         : '<img alt=""' + src + dp + '>';
     });
     v.innerHTML = '<button class="visor-x" aria-label="Fechar">✕</button>' + D.carHtml(slides, { cls: 'tela', inicio: inicio || 0 }) + D.espHtml(dono, 'tela') + D.lkChip(post);

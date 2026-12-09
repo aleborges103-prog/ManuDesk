@@ -490,7 +490,7 @@
   function avatar(c, cls) { var d = c && c.id !== (S.me && S.me.id) ? FL.onDot(c) : ''; return d ? '<span class="avw' + (/mini/.test(cls || '') ? ' mini' : '') + '">' + avatar0(c, cls) + d + '</span>' : avatar0(c, cls); }
 
   /* ================= FEED ================= */
-  var SEL_POST = 'id,user_id,texto,midia,midias,thumb,tipo,visibilidade,revisao,created_at,expira_em,autor:fl_profiles!fl_posts_user_id_fkey(id,apelido,fotos,premium_until,status,tipo,cidade,uf,visto_em),fl_comments(count),fl_post_likes(count),fl_mencoes!fl_mencoes_post_id_fkey(token,alvo,comment_id)';
+  var SEL_POST = 'id,user_id,oficial,texto,midia,midias,thumb,tipo,visibilidade,revisao,created_at,expira_em,autor:fl_profiles!fl_posts_user_id_fkey(id,apelido,fotos,premium_until,status,tipo,cidade,uf,visto_em),fl_comments(count),fl_post_likes(count),fl_mencoes!fl_mencoes_post_id_fkey(token,alvo,comment_id)';
   /* 1.6: abas "Principal" (feed de sempre) e "Fotos" (grade de todas as fotos que o perfil pode ver) */
   function abasPF(id, nFotos) {
     var a = S[id] || 'principal';
@@ -638,7 +638,7 @@
     prep.then(function (q) { return q ? q : { data: [] }; }).then(function (r) {
       if (el.flReq !== meu) return;
       if (r.error) throw r.error;
-      var ps = (r.data || []).filter(function (p) { return p.autor; });
+      var ps = (r.data || []).filter(function (p) { if (p.oficial) p.autor = admAutor(); return p.autor; });   /* 1.8.9: postagem oficial do ADM (só aparece em Todos/post aberto) */
       if (ordem) { var pos = {}; ordem.forEach(function (id, k) { pos[id] = k; }); ps.sort(function (a, b) { return pos[a.id] - pos[b.id]; }); }
       if (!ps.length) {
         el.innerHTML = '<div class="vazio">' + (doCasal ? 'Nenhuma postagem ainda.' : /^post:/.test(modo) ? 'Esta postagem não está mais disponível.' : S.me.status !== 'aprovado' ? 'O feed aparece quando o perfil for aprovado. Vocês já podem postar.' :
@@ -982,16 +982,20 @@
      cada vídeo ganha a marca por cima (como sempre) e a marca do espectador vale por item. Toque na foto = tela cheia deslizando. */
   function carrosselPost(p, ms, cls) {
     var a = p.autor;
+    if (p.oficial) return FL.carHtml(ms.map(function (x, k) {   /* 1.8.9: oficial = sem marca de usuário */
+      return x.t === 'video' ? '<video data-video="' + U.esc(x.p) + '" controls playsinline preload="metadata" class="car-m"></video>' : '<img class="car-m" alt="" data-foto="' + U.esc(x.p) + '" data-car-ver="' + k + '">';
+    }), { cls: cls || 'pm' });
     return FL.carHtml(ms.map(function (x, k) {
       return x.t === 'video' ? videoMarcado('<video data-video="' + U.esc(x.p) + '" controls playsinline preload="metadata" class="car-m"></video>', a.apelido, a.id)
         : fotoEsp('<img class="car-m" alt="" data-foto="' + U.esc(x.p) + '" data-car-ver="' + k + '">', a.id);
     }), { cls: cls || 'pm' });
   }
   function ligarVerCarrossel(el, p) {
-    U.$$('.car', el).forEach(function (car) { car.flVer = function (k) { FL.verMidias(FL.midiasDe(p), k, p.autor && p.autor.id, p.autor && p.autor.apelido, p.id); }; });
+    U.$$('.car', el).forEach(function (car) { car.flVer = function (k) { FL.verMidias(FL.midiasDe(p), k, p.oficial ? null : p.autor && p.autor.id, p.oficial ? false : p.autor && p.autor.apelido, p.id); }; });
   }
   function arquivosPost(p) { return [p.midia, p.thumb].concat(FL.midiasDe(p).map(function (x) { return x.p; })); }
   function postCard(p, euCurti) {
+    if (p.oficial) return postCardOficial(p, euCurti);
     var a = p.autor, nc = (p.fl_comments[0] || {}).count || 0, nl = (p.fl_post_likes[0] || {}).count || 0;
     var rev = p.revisao === 'pendente' ? '<div class="rev-tag">⏳ <b>Aguardando revisão</b> — só vocês veem esta postagem até a administração aprovar.</div>'
       : p.revisao === 'rejeitada' ? '<div class="rev-tag e">🚫 <b>Não aprovada</b> — a administração recusou esta imagem (fotos de crianças ou menores de idade são proibidas). Só vocês veem este aviso.</div>' : '';
@@ -1000,6 +1004,16 @@
     if (p.expira_em) rev = '<div class="tmp-tag" data-exp="' + U.esc(p.expira_em) + '">⏱ Temporária · some em ' + FL.resta(p.expira_em) + '</div>' + rev;
     return '<div class="card post" data-p="' + p.id + '"><div class="ph" data-autor="' + a.id + '">' + avatar(a) + '<div class="t"><b>' + U.esc(a.apelido) + FL.estrela(a) + '</b><span class="ptipo">' + FL.linhaTipo(a) + '</span><span class="mu sm">' + U.quando(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? (p.user_id === S.me.id ? '👥 Só quem eu sigo' : '👥 Restrito') : '🌎 Todos') + '</span></div>' +
       '<button class="s menu" data-menu="' + p.id + '">⋯</button></div>' + rev + (p.texto ? '<p class="ptx">' + mencoesHtml(p.texto, (p.fl_mencoes || []).filter(function (m) { return !m.comment_id; })) + '</p>' : '') + midia +
+      '<div class="pacoes"><button data-like="' + p.id + '" class="' + (euCurti ? 'on' : '') + '">' + (euCurti ? '❤️' : '🤍') + ' ' + '<span class="lkn" data-qc="' + p.id + '" role="button" tabindex="0" aria-label="Ver quem curtiu">' + nl + '</span></button><button data-com="' + p.id + '">💬 <span>' + nc + '</span> comentário' + (nc === 1 ? '' : 's') + '</button></div><div class="coms" id="cm_' + p.id + '"></div></div>';
+  }
+  /* 1.8.9: POSTAGEM OFICIAL do ADM (aba Todos). Identidade "transparente": nome/foto oficiais (Ajustes do ADM), nome azul + ✔ OFICIAL,
+     nada abre perfil/seguir/chat/denúncia (sem data-autor e sem ⋯). Mídia sem marca d'água de @ (o ADM não grava marca). Curtir,
+     ver quem curtiu, comentar e responder iguais aos posts dos perfis. */
+  function postCardOficial(p, euCurti) {
+    var nc = (p.fl_comments[0] || {}).count || 0, nl = (p.fl_post_likes[0] || {}).count || 0, ms = FL.midiasDe(p);
+    var midia = !p.midia ? '' : ms.length > 1 ? carrosselPost(p, ms) : p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>' : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '" data-qc="' + p.id + '">';
+    return '<div class="card post post-of" data-p="' + p.id + '"><div class="ph ph-of">' + admAvatar('av') + '<div class="t"><b class="nome-of">' + U.esc(admNome()) + ' ' + SELO_OF + '</b><span class="ptipo">Postagem oficial do FireLove</span><span class="mu sm">' + U.quando(p.created_at) + ' · 🌎 Todos</span></div></div>' +
+      (p.texto ? '<p class="ptx">' + mencoesHtml(p.texto, (p.fl_mencoes || []).filter(function (m) { return !m.comment_id; })) + '</p>' : '') + midia +
       '<div class="pacoes"><button data-like="' + p.id + '" class="' + (euCurti ? 'on' : '') + '">' + (euCurti ? '❤️' : '🤍') + ' ' + '<span class="lkn" data-qc="' + p.id + '" role="button" tabindex="0" aria-label="Ver quem curtiu">' + nl + '</span></button><button data-com="' + p.id + '">💬 <span>' + nc + '</span> comentário' + (nc === 1 ? '' : 's') + '</button></div><div class="coms" id="cm_' + p.id + '"></div></div>';
   }
   function ligarPosts(el, ps, curti, recarregar) {
