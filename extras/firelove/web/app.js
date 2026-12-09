@@ -2181,12 +2181,13 @@
     conferirLive();
     sb.from('fl_lives').select('id,user_id,titulo,started_at,autor:fl_profiles!fl_lives_user_id_fkey(id,apelido,fotos,premium_until,status,visto_em)').eq('status', 'ao_vivo').order('started_at', { ascending: false }).limit(50).then(function (r) {
       var l = (r.data || []).filter(function (x) { return x.autor && x.user_id !== S.me.id; });
-      mn.innerHTML = '<div class="card"><button class="b" id="li" style="margin-top:0">🔴 Iniciar minha live</button><p class="mu sm">O vídeo vai direto do seu aparelho (sem servidor pago); a partir do 7º espectador quem assiste repassa para os próximos: até ' + (S.cfg.live_max || 6) + ' espectadores por live. Dá para chamar até ' + Live.MAX_CONVIDADOS + ' perfis online para entrar ao vivo junto (👥). Use Wi-Fi. Só conteúdo de vocês, todos 18+ e de acordo. Proibido menores e conteúdo de outras pessoas.</p></div>' +
+      mn.innerHTML = '<div class="card"><button class="b" id="li" style="margin-top:0">🔴 Iniciar minha live</button><button class="b b2" id="lm">🎭 Máscara (prévia)</button><p class="mu sm">O vídeo vai direto do seu aparelho (sem servidor pago); a partir do 7º espectador quem assiste repassa para os próximos: até ' + (S.cfg.live_max || 6) + ' espectadores por live. Dá para chamar até ' + Live.MAX_CONVIDADOS + ' perfis online para entrar ao vivo junto (👥). Use Wi-Fi. Só conteúdo de vocês, todos 18+ e de acordo. Proibido menores e conteúdo de outras pessoas.</p></div>' +
         '<h3 class="sec">Ao vivo agora</h3>' + (l.length ? l.map(function (x) {
           return '<div class="card conv" data-live="' + x.id + '">' + avatar(x.autor) + '<div class="t"><b>' + U.esc(x.autor.apelido) + FL.estrela(x.autor) + '</b><span>' + U.esc(x.titulo || 'Ao vivo') + ' · desde ' + U.hora(x.started_at) + '</span></div><span class="live-badge">● AO VIVO</span></div>';
         }).join('') : '<div class="vazio">Nenhuma live agora.</div>') + '<button class="b b2" id="lr">↻ Atualizar</button>';
       FL.preencher(mn);
       U.$('#lr').onclick = telaLives;
+      var lb = U.$('#lm'); if (lb) { if (!window.FLMascara) lb.remove(); else lb.onclick = function () { FLMascara.previa(function () { U.$('#li').onclick(); }); }; }   /* 1.9.3 */
       U.$('#li').onclick = function () {
         perguntar('Iniciar live', [{ id: 't', rotulo: 'Título (opcional)', ph: 'Ex.: Bate-papo de sábado' }], 'Começar').then(function (v) {
           if (!v) return; var t = (v.t || '').trim();
