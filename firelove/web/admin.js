@@ -538,12 +538,12 @@
     if (S.conteudo === 'site') return abaSite(el);
     if (S.conteudo === 'feed') return abaFeedAdm(el);
     if (S.conteudo === 'posts') {
-      sb.from('fl_posts').select('*,fl_comments(count),fl_post_likes(count)').order('created_at', { ascending: false }).limit(100).then(function (r) {
+      carregarCfgAdm().catch(function () {}).then(function () { return sb.from('fl_posts').select('*,fl_comments(count),fl_post_likes(count)').order('created_at', { ascending: false }).limit(100); }).then(function (r) {   /* 1.8.9: nome oficial */
         if (r.error) throw r.error; var l = r.data || [];
         return perfis(l.map(function (p) { return p.user_id; })).then(function (mp) {
           el.innerHTML = l.length ? l.map(function (p) {
-            return '<div class="card post"><div class="between"><b>' + nm(mp, p.user_id) + '</b><span class="mu sm">' + U.dataHora(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? '👥 só seguidos' : '🌎 todos') + '</span></div>' + (p.revisao === 'pendente' ? '<span class="tag w">⏳ Aguardando revisão</span>' : p.revisao === 'rejeitada' ? '<span class="tag e">🚫 Recusada</span>' : '') + (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') + midiaHTML(p) +
-              '<div class="between"><span class="mu sm">❤️ ' + ((p.fl_post_likes[0] || {}).count || 0) + ' · 💬 ' + ((p.fl_comments[0] || {}).count || 0) + '</span><div class="row" style="flex:0 0 auto"><button class="s r" data-dp="' + p.id + '">🗑️ Apagar</button><button class="s r" data-bn="' + p.user_id + '">⛔ Banir autor</button></div></div></div>';
+            return '<div class="card post"><div class="between"><b>' + (p.oficial ? U.esc(admNome()) + ' ' + SELO_OF : nm(mp, p.user_id)) + '</b><span class="mu sm">' + U.dataHora(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? '👥 só seguidos' : '🌎 todos') + '</span></div>' + (p.revisao === 'pendente' ? '<span class="tag w">⏳ Aguardando revisão</span>' : p.revisao === 'rejeitada' ? '<span class="tag e">🚫 Recusada</span>' : '') + (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') + midiaHTML(p) +
+              '<div class="between"><span class="mu sm">❤️ ' + ((p.fl_post_likes[0] || {}).count || 0) + ' · 💬 ' + ((p.fl_comments[0] || {}).count || 0) + '</span><div class="row" style="flex:0 0 auto"><button class="s r" data-dp="' + p.id + '">🗑️ Apagar</button>' + (p.oficial ? '' : '<button class="s r" data-bn="' + p.user_id + '">⛔ Banir autor</button>') + '</div></div></div>';
           }).join('') : '<div class="vazio">Nenhuma postagem.</div>';
           FL.preencher(el);
           U.$$('[data-dp]', el).forEach(function (b) { b.onclick = function () { apagarPost(l.filter(function (x) { return x.id === b.dataset.dp; })[0], abaConteudo); }; });
@@ -1126,15 +1126,17 @@
   function carregarCfgAdm() { return sb.from('fl_settings').select('adm_nome,adm_foto').eq('id', 1).single().then(function (r) { S.cfgAdm = r.data || {}; return S.cfgAdm; }); }
   function abaFeedAdm(el) {
     var lim = S.feedAdmLim || 20;
-    Promise.all([carregarCfgAdm(), sb.from('fl_posts').select('id,user_id,texto,midia,midias,thumb,tipo,visibilidade,revisao,created_at,expira_em,autor:fl_profiles!fl_posts_user_id_fkey(id,apelido,fotos,premium_until,status,tipo,cidade,uf),fl_comments(count),fl_post_likes(count)').order('created_at', { ascending: false }).limit(lim)]).then(function (rs) {
+    Promise.all([carregarCfgAdm(), sb.from('fl_posts').select('id,user_id,oficial,texto,midia,midias,thumb,tipo,visibilidade,revisao,created_at,expira_em,autor:fl_profiles!fl_posts_user_id_fkey(id,apelido,fotos,premium_until,status,tipo,cidade,uf),fl_comments(count),fl_post_likes(count)').order('created_at', { ascending: false }).limit(lim)]).then(function (rs) {
       var r = rs[1]; if (r.error) throw r.error;
-      var l = (r.data || []).filter(function (p) { return p.autor; });
-      el.innerHTML = '<div class="banner i">Feed de todos os perfis (mais recentes). Seus comentários aparecem no app como <b>' + U.esc(admNome()) + ' ' + SELO_OF + '</b>, com a foto de Ajustes › Comentários oficiais. O nome e a foto não abrem perfil. Quem recebe o comentário ou a resposta ganha o aviso no sino. Números viram * (mesma regra dos perfis).</div>' +
+      var l = (r.data || []).filter(function (p) { if (p.oficial) p.autor = { id: null, apelido: admNome(), fotos: [], oficial: true }; return p.autor; });
+      el.innerHTML = cardNovaOficial() + '<div class="banner i">Feed de todos os perfis (mais recentes). Seus comentários aparecem no app como <b>' + U.esc(admNome()) + ' ' + SELO_OF + '</b>, com a foto de Ajustes › Comentários oficiais. O nome e a foto não abrem perfil. Quem recebe o comentário ou a resposta ganha o aviso no sino. Números viram * (mesma regra dos perfis).</div>' +
         (l.length ? l.map(cardFeedAdm).join('') + (l.length >= lim ? '<button class="b b2" id="fdmais">Carregar mais</button>' : '') : '<div class="vazio">Nenhuma postagem.</div>');
       FL.preencher(el);
+      ligarNovaOficial(el, function () { abaFeedAdm(el); });
       l.forEach(function (p) {
         var pc = U.$('.post[data-p="' + p.id + '"]', el); if (!pc) return;
-        U.$$('.car', pc).forEach(function (car) { car.flVer = function (k) { FL.verMidias(FL.midiasDe(p), k, null, p.autor.apelido); }; });
+        if (p.oficial) ligarOficialAcoes(pc, p, function () { abaFeedAdm(el); });
+        U.$$('.car', pc).forEach(function (car) { car.flVer = function (k) { FL.verMidias(FL.midiasDe(p), k, null, p.oficial ? false : p.autor.apelido); }; });
         var bc = U.$('[data-fc]', pc), box = U.$('.coms', pc);
         bc.onclick = function () { if (box.innerHTML) { box.innerHTML = ''; return; } comentariosAdm(box, p, function (n) { U.$('span', bc).textContent = n; }); };
       });
@@ -1145,11 +1147,12 @@
     var a = p.autor, ms = FL.midiasDe(p), nl = (p.fl_post_likes[0] || {}).count || 0, nc = (p.fl_comments[0] || {}).count || 0, midia = '';
     if (ms.length > 1) midia = FL.carHtml(ms.map(function (x, k) { return x.t === 'video' ? '<video data-video="' + U.esc(x.p) + '" controls playsinline preload="metadata" class="car-m"></video>' : '<img class="car-m" alt="" data-foto="' + U.esc(x.p) + '" data-car-ver="' + k + '">'; }), { cls: 'pm' });
     else if (p.midia) midia = p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>' : '<img class="pmid" alt="" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">';
-    var av = a.fotos && a.fotos[0] ? '<img class="av" alt="" data-foto="' + U.esc(a.fotos[0]) + '">' : '<div class="av semfoto"></div>';
-    return '<div class="card post" data-p="' + p.id + '"><div class="ph">' + av + '<div class="t"><b>' + U.esc(a.apelido) + FL.estrela(a) + '</b><span class="ptipo">' + FL.linhaTipo(a) + '</span><span class="mu sm">' + U.dataHora(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? '👥 só seguidos' : '🌎 todos') + '</span></div></div>' +
+    var av = p.oficial ? admAvatar('av') : a.fotos && a.fotos[0] ? '<img class="av" alt="" data-foto="' + U.esc(a.fotos[0]) + '">' : '<div class="av semfoto"></div>';
+    return '<div class="card post' + (p.oficial ? ' post-of' : '') + '" data-p="' + p.id + '"><div class="ph">' + av + '<div class="t"><b' + (p.oficial ? ' class="nome-of">' + U.esc(admNome()) + ' ' + SELO_OF : '>' + U.esc(a.apelido) + FL.estrela(a)) + '</b><span class="ptipo">' + (p.oficial ? 'Postagem oficial · aparece na aba Todos' : FL.linhaTipo(a)) + '</span><span class="mu sm">' + U.dataHora(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? '👥 só seguidos' : '🌎 todos') + '</span></div></div>' +
       (p.revisao === 'pendente' ? '<span class="tag w">⏳ Aguardando revisão</span>' : p.revisao === 'rejeitada' ? '<span class="tag e">🚫 Recusada</span>' : '') + (p.expira_em ? '<div class="tmp-tag">⏱ Temporária · some em ' + FL.resta(p.expira_em) + '</div>' : '') +
       (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') + midia +
-      '<div class="pacoes"><button disabled>❤️ <span>' + nl + '</span></button><button data-fc="' + p.id + '">💬 <span>' + nc + '</span> comentário' + (nc === 1 ? '' : 's') + '</button></div><div class="coms"></div></div>';
+      '<div class="pacoes"><button disabled>❤️ <span>' + nl + '</span></button><button data-fc="' + p.id + '">💬 <span>' + nc + '</span> comentário' + (nc === 1 ? '' : 's') + '</button></div>' +
+      (p.oficial ? '<div class="wrap" style="margin-top:6px"><button class="s" data-oe="' + p.id + '">✏️ Editar texto</button><button class="s r" data-od="' + p.id + '">🗑️ Apagar postagem</button></div>' : '') + '<div class="coms"></div></div>';
   }
   function comentariosAdm(box, p, atualizarN, foco) {
     box.innerHTML = '<span class="spin"></span>';
@@ -1200,6 +1203,96 @@
       bt.onclick = env; inp.onkeydown = function (e) { if (e.key === 'Enter') env(); };
       if (foco) { var fe = U.$('[data-cid="' + foco + '"]', box); if (fe) { try { fe.scrollIntoView({ block: 'center' }); } catch (er) {} fe.classList.add('pisca'); setTimeout(function () { fe.classList.remove('pisca'); }, 1600); } }
     }).catch(falha(box));
+  }
+  /* ================= 1.8.9: POSTAGEM OFICIAL DO ADM =================
+     "Nova postagem oficial": texto + até 10 fotos/vídeos (mesmos limites do carrossel: vídeo até 60 s e 50 MB, total 100 MB).
+     Arquivos em fl-midia/posts/oficial/ (sem marca d'água de @). Publica pela RPC fl_adm_postar (só ADM). No app aparece só na aba
+     "Todos", com o nome/foto oficiais (Ajustes › Comentários oficiais), nome azul e ✔ OFICIAL; nome/foto não abrem nada. */
+  var OF_ITENS = [];
+  function cardNovaOficial() {
+    return '<div class="card" id="nof"><h3>📣 Nova postagem oficial</h3><p class="mu sm">Aparece para todos os perfis (Free e Premium) na aba <b>Todos</b> do feed, como <b>' + U.esc(admNome()) + '</b> ' + SELO_OF + '. Todos podem curtir, comentar e responder. Números viram * (mesma regra dos perfis).</p>' +
+      '<textarea id="noft" rows="4" maxlength="3000" placeholder="Escreva a postagem (ex.: boas-vindas ao FireLove)…"></textarea>' +
+      '<div class="nof-lst" id="nofl"></div><div class="between" style="margin-top:8px"><button class="s" id="nofa">🖼️ Fotos/vídeos</button><span class="mu sm" id="nofn"></span></div>' +
+      '<button class="b" id="nofp">Publicar postagem oficial</button></div>';
+  }
+  function ligarNovaOficial(el, depois) {
+    var lst = U.$('#nofl', el), cont = U.$('#nofn', el);
+    function desenhar() {
+      cont.textContent = OF_ITENS.length ? OF_ITENS.length + '/10 · ' + (OF_ITENS.reduce(function (a, x) { return a + x.blob.size; }, 0) / 1048576).toFixed(1) + ' MB' : 'até 10 · 100 MB no total';
+      OF_ITENS.forEach(function (x) { if (!x.url) x.url = URL.createObjectURL(x.blob); });
+      lst.innerHTML = OF_ITENS.map(function (x, k) {
+        return '<div class="nof-i">' + (x.t === 'video' ? '<video src="' + x.url + '" muted playsinline preload="metadata"></video><span class="nof-v">▶</span>' : '<img alt="" src="' + x.url + '">') +
+          '<span class="nk">' + (k + 1) + '</span><button class="nof-x" data-ox="' + k + '" aria-label="Tirar">✕</button>' + (k > 0 ? '<button class="nof-m" data-om="' + k + '" aria-label="Mover para a esquerda">‹</button>' : '') + '</div>';
+      }).join('');
+      U.$$('[data-ox]', lst).forEach(function (b) { b.onclick = function () { var x = OF_ITENS.splice(+b.dataset.ox, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); desenhar(); }; });
+      U.$$('[data-om]', lst).forEach(function (b) { b.onclick = function () { var k = +b.dataset.om, t = OF_ITENS[k]; OF_ITENS[k] = OF_ITENS[k - 1]; OF_ITENS[k - 1] = t; desenhar(); }; });
+    }
+    desenhar();
+    U.$('#nofa', el).onclick = function () {
+      escolherFoto(false, true, true).then(function (fs) {
+        if (!fs || !fs.length) return;
+        var vagas = 10 - OF_ITENS.length;
+        if (fs.length > vagas) { toast('No máximo 10 fotos/vídeos por postagem.'); fs = fs.slice(0, Math.max(0, vagas)); }
+        carregando(true, 'Preparando...');
+        var seq = Promise.resolve();
+        fs.forEach(function (f) {
+          seq = seq.then(function () {
+            var vid = /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name || '');
+            if (!vid) return FL.reduzir(f, 1600, 0.85).then(function (b) { OF_ITENS.push({ t: 'foto', blob: b }); });
+            if (f.size > FL.VIDEO_MAX_B) throw new Error('Vídeo grande demais (máx. 50 MB cada).');
+            return FL.infoVideo(f).then(function (info) {
+              var d = info.dur; FL.soltarVideo(info, true);
+              if (!(d > 0) || d > FL.VIDEO_MAX_S + 0.5) throw new Error('Vídeo com mais de 60 segundos. Corte antes de escolher.');
+              var ext = (/\.(\w+)$/.exec(f.name || '') || [0, 'mp4'])[1].toLowerCase(); if (ext === 'm4v') ext = 'mp4';
+              OF_ITENS.push({ t: 'video', blob: f, ext: ext, mime: f.type || (ext === 'webm' ? 'video/webm' : ext === 'mov' ? 'video/quicktime' : 'video/mp4') });
+            });
+          });
+        });
+        seq.then(function () { carregando(false); desenhar(); }, function (e) { carregando(false); desenhar(); aviso(FL.erro(e)); });
+      });
+    };
+    U.$('#nofp', el).onclick = function () {
+      var t = U.$('#noft', el).value.trim(), itens = OF_ITENS.slice(), tot = itens.reduce(function (a, x) { return a + x.blob.size; }, 0);
+      if (!t && !itens.length) return aviso('Escreva o texto ou escolha fotos/vídeos.');
+      if (tot > FL.POST_MAX_B) return aviso('A postagem passou de 100 MB somando as fotos e vídeos.');
+      dlg('Publicar esta postagem oficial para todos os perfis?', 'Publicar').then(function (ok) {
+        if (!ok) return;
+        var subidos = [], caminhos = [], thumb = null, i = 0;
+        carregando(true, 'Enviando...');
+        var seq = Promise.resolve();
+        itens.forEach(function (x) {
+          seq = seq.then(function () {
+            i++; if (itens.length > 1) carregando(true, 'Enviando ' + i + ' de ' + itens.length + '...');
+            return FL.enviar('posts', 'oficial', x.blob, x.t === 'foto' ? 'jpg' : x.ext, x.t === 'foto' ? 'image/jpeg' : x.mime).then(function (p) { subidos.push(p); caminhos.push({ p: p, t: x.t }); });
+          });
+        });
+        seq.then(function () {
+          if (!itens.length || itens[0].t !== 'foto') return;
+          return FL.miniatura(itens[0].blob).then(function (tb) { return tb ? FL.enviar('posts', 'oficial', tb, 'jpg', 'image/jpeg') : null; }).catch(function () { return null; }).then(function (p) { if (p) { thumb = p; subidos.push(p); } });
+        }).then(function () {
+          return sb.rpc('fl_adm_postar', { p_texto: t || null, p_midias: caminhos.length ? caminhos : null, p_thumb: thumb });
+        }).then(function (x) {
+          if (x.error) throw x.error;
+          carregando(false); OF_ITENS.forEach(function (y) { if (y.url) URL.revokeObjectURL(y.url); }); OF_ITENS = [];
+          toast('Postagem oficial publicada.'); depois();
+        }).catch(function (e) { carregando(false); FL.apagarArquivos(subidos); aviso(FL.erro(e)); });
+      });
+    };
+  }
+  function ligarOficialAcoes(pc, p, depois) {
+    var be = U.$('[data-oe]', pc), bd = U.$('[data-od]', pc);
+    if (be) be.onclick = function () {
+      var m = modal('<textarea id="oet" rows="6" maxlength="3000">' + U.esc(p.texto || '') + '</textarea><button class="b" id="oes">Salvar</button>', { titulo: 'Editar postagem oficial' });
+      U.$('#oes', m.el).onclick = function () {
+        sb.rpc('fl_adm_post_editar', { p_post: p.id, p_texto: U.$('#oet', m.el).value }).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); m.fechar(); toast('Postagem oficial atualizada.'); depois(); });
+      };
+    };
+    if (bd) bd.onclick = function () {
+      dlg('Apagar esta postagem oficial? Curtidas e comentários dela também somem.', 'Apagar', true).then(function (ok) {
+        if (!ok) return;
+        sb.from('fl_posts').delete().eq('id', p.id).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); FL.apagarArquivos(arquivosPost(p)); toast('Postagem oficial apagada.'); depois(); });
+      });
+    };
   }
   /* Ajustes › Comentários oficiais: nome + foto (bucket público fl-publico; padrão = adm-avatar.jpg que vai com o app) */
   function cardAdmOficial(c) {

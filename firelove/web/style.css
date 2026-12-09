@@ -653,3 +653,16 @@ a.mencao{color:var(--c);font-weight:700;text-decoration:none}
 .adm-com-id{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-size:13px;color:var(--mu)}
 .adm-foto-prev{display:flex;align-items:center;gap:14px;margin-top:6px}
 .av.adm-prev{width:72px;height:72px;border-radius:50%;object-fit:cover;flex:0 0 auto}
+
+/* 1.8.9: postagem oficial do ADM */
+.post-of .ph-of{cursor:default}
+.post-of .nome-of{color:#1e4fa8}
+.post-of{box-shadow:inset 3px 0 0 #1e6fe0}
+.nof-lst{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.nof-i{position:relative;width:84px;height:84px;border-radius:10px;overflow:hidden;background:#000}
+.nof-i img,.nof-i video{width:100%;height:100%;object-fit:cover;display:block}
+.nof-i .nk{position:absolute;left:4px;top:4px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;border-radius:6px;padding:0 5px}
+.nof-i .nof-v{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-size:22px;text-shadow:0 1px 3px #000}
+.nof-i button{position:absolute;border:0;background:rgba(0,0,0,.65);color:#fff;width:26px;height:26px;border-radius:50%;font-size:13px;padding:0;cursor:pointer}
+.nof-x{right:4px;top:4px}.nof-m{left:4px;bottom:4px}
+#nof textarea{width:100%;box-sizing:border-box}
