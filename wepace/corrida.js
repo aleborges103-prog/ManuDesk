@@ -468,7 +468,7 @@ var Corrida = (function () {
       '<canvas class="prev-arte" id="sprev" width="1080" height="1350"></canvas><div class="mu sm" id="senv" style="margin-top:4px"></div>' +
       '<label>Legenda</label><textarea id="sleg" maxlength="2000" placeholder="Como foi? Marque com @ quem correu junto"></textarea>' +
       '<label>Onde postar</label><select id="sdest"><option value="">📰 Feed (todos)</option><option value="seg">👥 Feed (só seguidores)</option></select>' +
-      '<label>Mapa da corrida para quem vê</label><select id="smp"><option value="cortado">Sem início/fim (esconde 200 m) — recomendado</option><option value="completo">Trajeto completo</option><option value="oculto">Sem mapa (só números)</option></select>' +
+      '<label>Mapa da corrida para quem vê</label><select id="smp"><option value="completo" selected>Trajeto completo</option><option value="cortado">Sem início/fim (esconde 200 m)</option><option value="oculto">Sem mapa (só números)</option></select>' +
       '<button class="b" id="spub">Publicar</button><button class="b neo" id="sshr2">↗️ Compartilhar esta imagem</button>', { titulo: 'Postar corrida', aoFechar: function () { EA.fechar(); } });
     ligarMencao(U.$('#sleg', m.el));
     if (WP.online()) sb.from('grupo_membros').select('grupo_id,grupos(id,nome)').eq('user_id', WP.uid()).eq('status', 'ativo').then(function (r) {
@@ -527,7 +527,7 @@ var Corrida = (function () {
   function videoCorrida(rec, recorde) {
     var vid = null, V = null, publicado = false, atualBt = function () {};
     var m = modal('<p class="mu sm" style="margin-top:0">Vídeo vertical (~12 s): o mapa desce até o percurso, a linha se desenha do início ao fim e fecha com seus números e a logo. Gerado no seu celular.</p>' +
-      '<label>Mapa no vídeo</label><select id="vmp"><option value="cortado">Sem início/fim (esconde 200 m) — recomendado</option><option value="completo">Trajeto completo</option><option value="oculto">Sem mapa (só números)</option></select>' +
+      '<label>Mapa no vídeo</label><select id="vmp"><option value="completo" selected>Trajeto completo</option><option value="cortado">Sem início/fim (esconde 200 m)</option><option value="oculto">Sem mapa (só números)</option></select>' +
       '<button class="b" id="vger">🎬 Gerar vídeo</button><div id="vprog" hidden><div class="prog n" style="margin-top:10px"><i id="vbar" style="width:0%"></i></div><p class="mu xs">Gravando o vídeo… (leva uns 13 s; não saia desta tela)</p></div>' +
       '<div id="vok" hidden><video id="vprev" controls playsinline muted loop style="width:100%;border-radius:14px;margin-top:10px;background:#000"></video><p class="mu xs" id="vfmt"></p><div class="mu sm" id="venv"></div>' +
       '<label>Legenda</label><textarea id="vleg" maxlength="2000" placeholder="Como foi?"></textarea><button class="b" id="vpub">📰 Postar no feed</button><div class="row"><button class="b neo" id="vshr" style="margin:0">↗️ Compartilhar</button><button class="b b2" id="vsav" style="margin:0">💾 Salvar</button></div></div>', { titulo: 'Vídeo do percurso', aoFechar: function () { if (V && !publicado) V.cancelar(); } });
@@ -572,7 +572,7 @@ var Corrida = (function () {
       '<canvas class="prev-arte" id="tprev" width="1080" height="1350"></canvas><div class="mu sm" id="tenv" style="margin-top:4px"></div><div id="tvid" hidden><div class="prog n"><i id="tbar" style="width:0%"></i></div><p class="mu xs">O vídeo é gerado quando você tocar em Compartilhar (~13 s).</p></div>' +
       '<label>Onde</label><div class="redes">' + REDES.map(function (r) { return '<label class="chk"><input type="checkbox" data-rede="' + r[0] + '"' + (sel.indexOf(r[0]) >= 0 ? ' checked' : '') + '> ' + r[1] + '</label>'; }).join('') + '</div>' +
       '<label>Legenda</label><textarea id="tleg" maxlength="2000" placeholder="Como foi?">Corri ' + Geo.fmtKm(rec.dist_m) + ' km em ' + Geo.fmtTempo(rec.dur_s) + ' no We Pace 🏃</textarea>' +
-      '<label>Mapa para quem vê</label><select id="tmp"><option value="cortado">Sem início/fim (esconde 200 m) — recomendado</option><option value="completo">Trajeto completo</option><option value="oculto">Sem mapa</option></select>' +
+      '<label>Mapa para quem vê</label><select id="tmp"><option value="completo" selected>Trajeto completo</option><option value="cortado">Sem início/fim (esconde 200 m)</option><option value="oculto">Sem mapa</option></select>' +
       '<button class="b" id="tgo">🚀 Compartilhar</button><div id="tpassos"></div><p class="mu xs">Instagram, Facebook e WhatsApp sempre pedem para você confirmar a postagem dentro de cada app: o We Pace abre um de cada vez, já com a imagem/vídeo.</p>', { titulo: 'Postar em todos de uma vez', aoFechar: function () { EA.fechar(); } });
     var tipo = 'mapa', fotoChk = null, atualBt = function () {};
     var EA = envioArte(function (E) { envioTxt(U.$('#tenv', m.el), E); atualBt(); });
