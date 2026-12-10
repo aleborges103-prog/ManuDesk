@@ -1,10 +1,10 @@
 {
  "app": {
-  "versionCode": 3,
-  "versionName": "1.2",
+  "versionCode": 4,
+  "versionName": "1.3",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/wepace/WePace.apk",
-  "size": 320294,
-  "sha256": "1f95b4d55e3d3440a07ef8073f9f1f28ed9b706ab42d582f563b1db35fd6d1db",
-  "notes": "Voz motivacional: a cada km fala seu nome e quanto falta para a meta. Na meta, som de final, vibração e \"Você atingiu seus 5 quilômetros!\"."
+  "size": 4892059,
+  "sha256": "76af2439a3ee64c97b484bbd4e615c94b0e65f37be29129bda8756276290ab4a",
+  "notes": "Nova voz masculina motivacional (gravada, natural) avisando cada quilômetro, quanto falta e a meta concluída."
  }
 }
