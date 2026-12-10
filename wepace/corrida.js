@@ -33,11 +33,23 @@ var Corrida = (function () {
     try { var C = window.AudioContext || window.webkitAudioContext; if (!C) return; var c = K.ac || (K.ac = new C()), t0 = c.currentTime;
       [523, 659, 784, 1047].forEach(function (f, i) { var o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.25, t0 + i * 0.18); o.start(t0 + i * 0.18); o.stop(t0 + i * 0.18 + (i === 3 ? 0.7 : 0.16)); }); } catch (e) {}
   }
+  /* 1.3: voz masculina gravada (web/voz/*.mp3, edge-tts AntonioNeural; textos em voz-src/textos.json). Falhou o áudio -> voz do aparelho */
+  function vozSeq(lista, txt) {
+    var i = 0, a = K.vozA || (K.vozA = new Audio());
+    function prox() { if (i >= lista.length) return; a.onended = prox; a.onerror = function () { falar(txt); }; a.src = 'voz/' + lista[i++] + '.mp3'; var pr = a.play(); if (pr && pr.catch) pr.catch(function () { falar(txt); }); }
+    prox();
+  }
+  K.clipsKm = function (km, metaM) {
+    var l = ['feito_' + Math.min(km, 42)];
+    if (metaM > 0) { var f = metaM / 1000 - km; if (f > 0.05) l.push('falta_' + Math.max(1, Math.min(41, Math.round(f)))); }
+    return l;
+  };
+  K.clipMeta = function (metaM) { var k = metaM / 1000; return Math.abs(k - Math.round(k)) < 0.05 && k >= 1 && k <= 42 ? 'meta_' + Math.round(k) : 'meta'; };
   function vib(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
   function avisoKm(km) {
     if (!K.st || natAvisa()) return; var pr = K.st.cfg || K.pref();
     if (pr.vibrar) vib([250, 150, 250]);
-    if (pr.voz) { var s = Math.round(Geo.movS(K.st, Date.now()) / Math.max(1, km)), mt = K.st.auto && K.st.auto.meta || 0; if (!(mt && km * 1000 >= mt * 0.98)) falar(K.fraseKm(km, mt, nome1(), s)); }
+    if (pr.voz) { var s = Math.round(Geo.movS(K.st, Date.now()) / Math.max(1, km)), mt = K.st.auto && K.st.auto.meta || 0; if (!(mt && km * 1000 >= mt * 0.98)) vozSeq(K.clipsKm(km, mt), K.fraseKm(km, mt, '', s)); }
     K.ultAvisoKm = km;
   }
   /* processa UM ponto (GPS do navegador ou lote do APK) — modo automático passa pelo Auto antes do Geo */
@@ -56,7 +68,7 @@ var Corrida = (function () {
     evs.forEach(function (e) {
       if (e.tipo === 'km') avisoKm(e.km);
       else if (e.tipo === 'meta') out.meta = e.ts;
-      else if (e.tipo === 'inicio') { if (!natAvisa()) { vib(400); if ((st.cfg || {}).voz) falar('Movimento detectado. Cronômetro iniciado.'); } K.mudouBotoes = true; }
+      else if (e.tipo === 'inicio') { if (!natAvisa()) { vib(400); if ((st.cfg || {}).voz) vozSeq(['inicio'], 'Movimento detectado. Bora correr!'); } K.mudouBotoes = true; }
       else if (e.tipo === 'pausa' || e.tipo === 'retoma') K.mudouBotoes = true;
     });
     if (st.alvo && st.dist >= st.alvo && !out.meta) out.meta = p.ts;
@@ -137,7 +149,7 @@ var Corrida = (function () {
     if (st && (st.status === 'correndo' || st.status === 'aguardando' || (st.status === 'pausado' && st.auto && !st.auto.travado))) {
       if (Nativo.N.autoConfig && !st.natCfg) {   /* APK 1.1: o serviço roda o mesmo motor (meta/avisos com a tela apagada) */
         var cf = st.cfg || K.pref();
-        try { Nativo.N.autoConfig(JSON.stringify({ modo: st.auto ? 'auto' : 'manual', meta: st.auto ? st.auto.meta || 0 : 0, vAndar: cf.vAndar, cadCorr: cf.cadCorr, voz: !!cf.voz, vibrar: !!cf.vibrar, nome: nome1() })); st.natCfg = true; } catch (e) {}
+        try { Nativo.N.autoConfig(JSON.stringify({ modo: st.auto ? 'auto' : 'manual', meta: st.auto ? st.auto.meta || 0 : 0, vAndar: cf.vAndar, cadCorr: cf.cadCorr, voz: !!cf.voz, vibrar: !!cf.vibrar })); st.natCfg = true; } catch (e) {}
       }
       var r = Nativo.gps.iniciar(st.id);
       if (r && r.ok) {
@@ -353,7 +365,7 @@ var Corrida = (function () {
     if (st.auto) { var ra = Auto.resumo(st); rec.meta_m = st.auto.meta || null; rec.correndo_s = Math.min(ra.correndo_s, rec.dur_s); rec.andando_s = Math.max(0, Math.min(ra.andando_s, rec.dur_s - rec.correndo_s)); }
     rec.cadencia = st.cadMs > 30000 ? Math.round(st.cadSoma / st.cadMs) : null;
     var meta = !!(fimTs && st.auto && st.auto.meta && st.dist >= st.auto.meta * 0.98);
-    if (meta) { rec.metaOk = true; if (!natAvisa()) { fanfarra(); vib([600, 200, 600, 200, 900]); if ((st.cfg || {}).voz) setTimeout(function () { falar(K.fraseMeta(st.auto.meta, nome1())); }, 900); } }
+    if (meta) { rec.metaOk = true; if (!natAvisa()) { fanfarra(); vib([600, 200, 600, 200, 900]); if ((st.cfg || {}).voz) setTimeout(function () { vozSeq([K.clipMeta(st.auto.meta)], K.fraseMeta(st.auto.meta, '')); }, 900); } }
     Auto.passosWeb.desligar(); K.fechando = false;
     if (window.Nativo && Nativo.gps.disponivel()) { Nativo.gps.parar(); } K.nat = false;
     gpsDesligar(); telaAcesa(false); clearInterval(K.timer);
