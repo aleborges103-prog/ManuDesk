@@ -1,10 +1,10 @@
 {
  "app": {
-  "versionCode": 2,
-  "versionName": "1.1",
+  "versionCode": 3,
+  "versionName": "1.2",
   "apk": "https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras/wepace/WePace.apk",
   "size": 320294,
-  "sha256": "739ea48c5212f6e0eca8330266ffb33e64fcb73ac4f65e43db71d503502af879",
-  "notes": "We Pace 1.1: modo automático (começa sozinho, pausa sozinho, correndo x andando, meta que finaliza sozinha com a tela apagada), cadência de passos, avisos por voz a cada km, música no celular com controles na notificação, traçado sobre a foto e vídeo do percurso."
+  "sha256": "1f95b4d55e3d3440a07ef8073f9f1f28ed9b706ab42d582f563b1db35fd6d1db",
+  "notes": "Voz motivacional: a cada km fala seu nome e quanto falta para a meta. Na meta, som de final, vibração e \"Você atingiu seus 5 quilômetros!\"."
  }
 }
