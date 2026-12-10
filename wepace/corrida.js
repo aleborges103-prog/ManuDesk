@@ -19,11 +19,25 @@ var Corrida = (function () {
     try { var C = window.AudioContext || window.webkitAudioContext; if (!C) return; var c = K.ac || (K.ac = new C()), o = c.createOscillator(), g = c.createGain();
       o.frequency.value = longo ? 880 : 660; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.25, c.currentTime); o.start(); o.stop(c.currentTime + (longo ? 1.1 : 0.25)); K.bips = (K.bips || 0) + 1; } catch (e) {}
   }
+  /* 1.2: voz motivacional com o nome (1º nome do perfil) + quanto falta para a meta; texto igual ao do APK (GpsService.fraseKm/fraseMeta) */
+  function nome1() { var m = (window.WP && WP.me) || {}; var n = String(m.nome || m.apelido || '').trim().split(/\s+/)[0] || ''; return n ? n.charAt(0).toUpperCase() + n.slice(1).toLowerCase() : ''; }
+  function kmTxt(k) { return k === 1 ? 'um quilômetro' : k + ' quilômetros'; }
+  K.fraseKm = function (km, metaM, nome, paceS) {
+    var t = 'Parabéns' + (nome ? ', ' + nome : '') + '! Você já fez ' + kmTxt(km) + '.';
+    if (metaM > 0) { var f = Math.round((metaM / 1000 - km) * 10) / 10; if (f > 0) t += f <= 1 ? ' Falta só ' + (f === 1 ? 'um quilômetro' : String(f).replace('.', ',') + ' quilômetro') + ', já tá chegando!' : ' Faltam ' + String(f).replace('.', ',') + ' quilômetros.'; }
+    else if (paceS) t += ' Pace médio ' + Math.floor(paceS / 60) + ' minutos e ' + (paceS % 60) + ' segundos.';
+    return t;
+  };
+  K.fraseMeta = function (metaM, nome) { var k = Math.round(metaM / 100) / 10; return 'Parabéns' + (nome ? ', ' + nome : '') + '! Você atingiu seus ' + (k === 1 ? 'um quilômetro' : String(k).replace('.', ',') + ' quilômetros') + '! Corrida finalizada.'; };
+  function fanfarra() {   /* som de final, diferente do bip de km */
+    try { var C = window.AudioContext || window.webkitAudioContext; if (!C) return; var c = K.ac || (K.ac = new C()), t0 = c.currentTime;
+      [523, 659, 784, 1047].forEach(function (f, i) { var o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.25, t0 + i * 0.18); o.start(t0 + i * 0.18); o.stop(t0 + i * 0.18 + (i === 3 ? 0.7 : 0.16)); }); } catch (e) {}
+  }
   function vib(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
   function avisoKm(km) {
     if (!K.st || natAvisa()) return; var pr = K.st.cfg || K.pref();
     if (pr.vibrar) vib([250, 150, 250]);
-    if (pr.voz) { var s = Math.round(Geo.movS(K.st, Date.now()) / Math.max(1, km)); falar(km + (km === 1 ? ' quilômetro' : ' quilômetros') + '. Pace médio ' + Math.floor(s / 60) + ' minutos e ' + (s % 60) + ' segundos.'); }
+    if (pr.voz) { var s = Math.round(Geo.movS(K.st, Date.now()) / Math.max(1, km)), mt = K.st.auto && K.st.auto.meta || 0; if (!(mt && km * 1000 >= mt * 0.98)) falar(K.fraseKm(km, mt, nome1(), s)); }
     K.ultAvisoKm = km;
   }
   /* processa UM ponto (GPS do navegador ou lote do APK) — modo automático passa pelo Auto antes do Geo */
@@ -123,7 +137,7 @@ var Corrida = (function () {
     if (st && (st.status === 'correndo' || st.status === 'aguardando' || (st.status === 'pausado' && st.auto && !st.auto.travado))) {
       if (Nativo.N.autoConfig && !st.natCfg) {   /* APK 1.1: o serviço roda o mesmo motor (meta/avisos com a tela apagada) */
         var cf = st.cfg || K.pref();
-        try { Nativo.N.autoConfig(JSON.stringify({ modo: st.auto ? 'auto' : 'manual', meta: st.auto ? st.auto.meta || 0 : 0, vAndar: cf.vAndar, cadCorr: cf.cadCorr, voz: !!cf.voz, vibrar: !!cf.vibrar })); st.natCfg = true; } catch (e) {}
+        try { Nativo.N.autoConfig(JSON.stringify({ modo: st.auto ? 'auto' : 'manual', meta: st.auto ? st.auto.meta || 0 : 0, vAndar: cf.vAndar, cadCorr: cf.cadCorr, voz: !!cf.voz, vibrar: !!cf.vibrar, nome: nome1() })); st.natCfg = true; } catch (e) {}
       }
       var r = Nativo.gps.iniciar(st.id);
       if (r && r.ok) {
@@ -339,7 +353,7 @@ var Corrida = (function () {
     if (st.auto) { var ra = Auto.resumo(st); rec.meta_m = st.auto.meta || null; rec.correndo_s = Math.min(ra.correndo_s, rec.dur_s); rec.andando_s = Math.max(0, Math.min(ra.andando_s, rec.dur_s - rec.correndo_s)); }
     rec.cadencia = st.cadMs > 30000 ? Math.round(st.cadSoma / st.cadMs) : null;
     var meta = !!(fimTs && st.auto && st.auto.meta && st.dist >= st.auto.meta * 0.98);
-    if (meta) { rec.metaOk = true; if (!natAvisa()) { bip(true); vib([600, 200, 600, 200, 900]); if ((st.cfg || {}).voz) falar('Parabéns! Meta concluída.'); } }
+    if (meta) { rec.metaOk = true; if (!natAvisa()) { fanfarra(); vib([600, 200, 600, 200, 900]); if ((st.cfg || {}).voz) setTimeout(function () { falar(K.fraseMeta(st.auto.meta, nome1())); }, 900); } }
     Auto.passosWeb.desligar(); K.fechando = false;
     if (window.Nativo && Nativo.gps.disponivel()) { Nativo.gps.parar(); } K.nat = false;
     gpsDesligar(); telaAcesa(false); clearInterval(K.timer);
