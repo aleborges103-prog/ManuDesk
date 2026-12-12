@@ -256,7 +256,21 @@ function playSeq(items, robotId) {
   })();
 }
 function clipsOf(cat) { var a = (CL[cat] || []).filter(function (c) { return !c.L || c.L === LANG; }); return a.length ? a : (CL[cat] || []); }
-function pickIdx(cat) { var arr = clipsOf(cat), i; do { i = rnd(arr.length); } while (arr.length > 1 && i === last[cat]); last[cat] = i; return arr[i]; }
+/* carrossel: passa por TODAS as falas da categoria (ordem embaralhada) antes de repetir; lembra entre aberturas */
+function pickIdx(cat) {
+  var arr = clipsOf(cat), n = arr.length; if (n < 2) return arr[0];
+  var k = 'inm_bag_' + cat + '_' + LANG, b = null;
+  try { b = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) {}
+  if (!b || b.n !== n || !b.o || !b.o.length) {
+    var o = [], i, j, t; for (i = 0; i < n; i++) o.push(i);
+    for (i = n - 1; i > 0; i--) { j = rnd(i + 1); t = o[i]; o[i] = o[j]; o[j] = t; }
+    if (b && o[0] === b.u) { t = o[0]; o[0] = o[n - 1]; o[n - 1] = t; }
+    b = { n: n, o: o };
+  }
+  var x = b.o.shift(); b.u = x; last[cat] = x;
+  try { localStorage.setItem(k, JSON.stringify(b)); } catch (e) {}
+  return arr[x];
+}
 function insultClip(robotId, cat) {
   var nm = firstName();
   if (!S.set.xing || !nm || Math.random() >= 0.5) return playClip(cat, robotId);
