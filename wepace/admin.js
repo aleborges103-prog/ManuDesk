@@ -169,9 +169,13 @@ function ligarVideos(el) {
   function arquivo(v, b) { try { return new File([b], v.arq, { type: 'video/mp4' }); } catch (e) { return null; } }
   function baixar(v) {
     return pegar(v).then(function (b) {
-      if (APKADM && WPNative.salvarArquivo) { st(v, 'Salvando na pasta Download…'); return blobB64(b).then(function (b64) { var ok = WPNative.salvarArquivo(b64, 'video/mp4', v.arq); st(v, ok ? 'Salvo na pasta Download ✔' : ''); if (!ok) aviso('Não consegui salvar. Abra o link ' + v.curto.replace('https://', '') + ' no navegador.'); }); }
+      if (APKADM && WPNative.salvarArquivo) { st(v, 'Salvando na pasta Download…'); return blobB64(b).then(function (b64) { var ok = false; try { ok = WPNative.salvarArquivo(b64, 'video/mp4', v.arq.replace('.mp4', '-' + Date.now().toString(36) + '.mp4')); } catch (e) {} st(v, ok ? 'Salvo na pasta Download ✔' : ''); if (!ok) vidNavegador(v); }); }
       var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = v.arq; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000); toast('Baixando ' + v.arq);
-    }).catch(function () { aviso('Não consegui baixar o vídeo agora. Confira a internet.'); });
+    }).catch(function () { st(v, ''); vidNavegador(v); });
+  }
+  function vidNavegador(v) {   /* plano B: baixa pelo navegador do celular (raw do GitHub força download) */
+    var u = 'https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/c71fce0/extras/wepace/videos/' + v.arq;
+    aviso('Não deu pelo painel. Vou abrir o download no navegador do celular.').then(function () { if (APKADM && WPNative.abrir) WPNative.abrir(u); else window.open(u, '_blank'); });
   }
   function nativo(v, pacote) {   /* ponte do APK ADM (a mesma do 🎬 Gerar comercial) */
     return pegar(v).then(blobB64).then(function (b64) {
