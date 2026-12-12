@@ -36,7 +36,7 @@
       return sb.rpc('fl_is_admin').then(function (x) {
         if (x.data !== true) { sb.auth.signOut(); aviso('Esta conta não é de administrador.'); return telaAcesso(); }
         S.logado = true; vigiarPagamentos(); ativarAvisosAparelho(); vigiarSite();
-        return sb.from('fl_settings').select('filtro_numeros,filtro_fotos').eq('id', 1).maybeSingle().then(function (c) { FL.setFiltros(c.data); }, function () {}).then(function () { abrir(S.tab); });
+        return sb.from('fl_settings').select('filtro_numeros,filtro_fotos,vip_geral').eq('id', 1).maybeSingle().then(function (c) { FL.setFiltros(c.data); FL.CFG = FL.CFG || {}; FL.CFG.vip_geral = !!(c.data && c.data.vip_geral); }, function () {}).then(function () { abrir(S.tab); });
       });
     }).catch(function (e) { aviso(FL.erro(e)); telaAcesso(); });
   }
@@ -461,7 +461,7 @@
       '<div style="flex:1;min-width:0"><div class="between"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b>' + tagStatus(c) + '</div><div class="sm tipo-adm" data-tipo="' + U.esc(c.tipo || 'casal_mf') + '">' + FL.tipoInfo(c.tipo).ic + ' ' + U.esc(FL.tipoInfo(c.tipo).nome) + (c.tipo_ok ? '' : ' <span class="mu">(não confirmado)</span>') + '</div><div class="mu sm">' + FL.pessoas(c) + ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</div>' +
       '<div class="mu sm">' + U.esc(c.email || '') + ' · desde ' + U.data(c.created_at) + (c.criado_por_admin ? ' · adicionado pelo admin' : '') + '</div>' +
       '<div class="mu sm">🪪 CPF: ' + (c.cpf ? '<span class="cpf-m" id="cpf_' + c.id + '">' + FL.mascararCPF(c.cpf.cpf) + '</span> <button class="lnk" data-ac="cpfver" data-id="' + c.id + '" style="padding:0 4px">👁️ mostrar</button>' : '<b style="color:#b35c00">não informado</b> (pedido no próximo acesso)') + '</div>' +
-      (c.premium_until && new Date(c.premium_until) > new Date() ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + (c.status !== 'aprovado' ? ' (vale após aprovar)' : '') + '</span>' : '<span class="tag g">Free</span>') + '</div></div>' +
+      (c.premium_until && new Date(c.premium_until) > new Date() ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + (c.status !== 'aprovado' ? ' (vale após aprovar)' : '') + '</span>' : (FL.isPremium(c) ? '<span class="tag ouro">★ Premium 🎁 grátis (VIP para todos)</span>' : '<span class="tag g">Free</span>')) + '</div></div>' +
       '<div class="wrap" style="margin-top:10px">' + b('ver', '👁️ Ver') + (c.status !== 'aprovado' ? b('aprovar', '✓ Aprovar', 'g') : '') + (c.status !== 'bloqueado' ? b('bloquear', '🚫 Bloquear', 'r') : b('desbloquear', '↩️ Desbloquear')) +
       b('msg', '✉️ Enviar mensagem') + b('banir', '⛔ Banir', 'r') + b('premium', '★ Premium') + b('senha', '🔑 Senha') + b('excluir', '🗑️ Excluir', 'r') + '</div></div>';
   }
@@ -1107,7 +1107,7 @@
       var v = el.checked;
       sb.from('fl_settings').update({ vip_geral: v, updated_at: new Date().toISOString() }).eq('id', 1).then(function (x) {
         if (x.error) { el.checked = !v; return aviso(FL.erro(x.error)); }
-        c.vip_geral = v; toast(v ? 'VIP grátis ligado para todos.' : 'VIP grátis desligado. Voltou ao normal.');
+        c.vip_geral = v; FL.CFG = FL.CFG || {}; FL.CFG.vip_geral = v; toast(v ? 'VIP grátis ligado para todos.' : 'VIP grátis desligado. Voltou ao normal.');
       });
     };
   }
