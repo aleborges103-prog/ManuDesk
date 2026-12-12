@@ -2219,7 +2219,7 @@
     var st = { pendente: '<span class="tag w">⏳ Em análise</span>', aprovado: '<span class="tag ok">✓ Aprovado</span>', bloqueado: '<span class="tag e">Bloqueado</span>' }[c.status];
     var mn = casca('Meu perfil', (c.fotos.length ? '<div class="fotos">' + c.fotos.map(function (f) { return '<img data-foto="' + U.esc(f) + '" data-ver="' + U.esc(f) + '">'; }).join('') + '</div>' : '<div class="banner i">Adicionem fotos do casal (sem nudez).</div>') +
       '<div class="card"><div class="between"><h3>' + U.esc(c.apelido) + FL.estrela(c) + '</h3>' + st + '</div><div class="mu sm">' + nomes(c) + '</div><div id="fi">' + perfilTopo(c, {}, c.visualizacoes) + '</div>' +
-      '<p>' + (prem ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + '</span>' : '<span class="tag g">Conta Free</span>') + '</p>' +
+      '<p>' + (prem ? '<span class="tag ouro">★ Premium' + (FL.diasRestantes(c) > 0 ? ' até ' + U.data(c.premium_until) : ' 🎁 liberado grátis') + '</span>' : '<span class="tag g">Conta Free</span>') + '</p>' +
       bioHTML(c) +
       '<div class="row" style="margin-top:12px"><button class="s" id="pe">✏️ Editar perfil</button><button class="s p" id="pn">➕ Postar</button></div>' +
       '<div class="row" style="margin-top:8px"><button class="s" id="psg">👥 Seguidores</button><button class="s" id="psq">➡️ Seguindo</button></div></div>' +
@@ -2359,7 +2359,7 @@
       var pl = r.data || [];
       mn.innerHTML = (motivo ? '<div class="banner i">🔒 ' + U.esc(motivo) + '</div>' : '') +
         '<div class="card" style="text-align:center"><div style="font-size:42px">👑</div><h3>FireLove Premium</h3>' +
-        (prem ? '<p><span class="tag ouro">Ativo até ' + U.data(S.me.premium_until) + ' (' + FL.diasRestantes(S.me) + ' dias)</span></p><p class="mu sm">Renovando agora, os dias são somados ao que falta.</p>' : '') +
+        (prem && FL.diasRestantes(S.me) <= 0 ? '<p><span class="tag ouro">🎁 VIP grátis liberado pela ADM</span></p>' : '') + (prem && FL.diasRestantes(S.me) > 0 ? '<p><span class="tag ouro">Ativo até ' + U.data(S.me.premium_until) + ' (' + FL.diasRestantes(S.me) + ' dias)</span></p><p class="mu sm">Renovando agora, os dias são somados ao que falta.</p>' : '') +
         '<p style="text-align:left;line-height:1.7">💬 Conversar no privado com qualquer perfil<br>🎬 Postar vídeos (além de fotos)<br>🔴 Transmitir e assistir lives<br>👥 Ver quem segue vocês<br>❤️ Ver quem curtiu vocês e os matches<br><span class="estrela">★</span> Estrela dourada no nome</p><p class="mu sm" style="text-align:left">Na conta Free vocês postam fotos, comentam, curtem e seguem.</p></div>' +
         (pl.length ? pl.map(function (p) {
           var mes = p.preco / (p.dias / 30), eco = p.dias > 31 && pl[0] ? Math.round((1 - mes / (pl[0].preco / (pl[0].dias / 30))) * 100) : 0;
