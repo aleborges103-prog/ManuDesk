@@ -8,6 +8,7 @@ var FL = (function () {
   /* ---------- Regras de plano ---------- */
   D.isPremium = function (c, agora) {
     agora = agora ? new Date(agora) : new Date();
+    if (c && c.status === 'aprovado' && D.CFG && D.CFG.vip_geral) return true;   /* 1.9.9: VIP grátis para todos (ADM) */
     return !!(c && c.status === 'aprovado' && c.premium_until && new Date(c.premium_until).getTime() > agora.getTime());
   };
   D.diasRestantes = function (c) {
