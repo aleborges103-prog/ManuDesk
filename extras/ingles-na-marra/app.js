@@ -3,7 +3,7 @@
 'use strict';
 var COURSES = window.COURSES || { en: window.COURSE }, CMETA = window.COURSE_META || { en: { name: 'Inglês', flag: '🇺🇸', asr: 'en-US', tts: 'en-US' } };
 var LANG = 'en', C = COURSES.en, CL = window.CLIPS;
-var LNAME = { en: 'inglês', es: 'espanhol', fr: 'francês', ru: 'russo', ja: 'japonês', zh: 'chinês' };
+var LNAME = { en: 'inglês', es: 'espanhol', fr: 'francês', ru: 'russo', ja: 'japonês', zh: 'mandarim' };
 function LN() { return LNAME[LANG] || 'inglês'; }
 function CJK() { return LANG === 'ja' || LANG === 'zh'; }
 function NONLAT() { return LANG === 'ru' || CJK(); }
@@ -1462,7 +1462,7 @@ function openLangPick(first) {
   var order = ['en', 'es', 'fr', 'ru', 'ja', 'zh'];
   $('lpList').innerHTML = order.filter(function (c) { return COURSES[c]; }).map(function (c) {
     var m = CMETA[c] || {}, k = courseCount(c);
-    return '<button class="lpb' + (c === LANG && !first ? ' on' : '') + '" data-c="' + c + '"><span class="lpf">' + (m.flag || '') + '</span><span class="lpn"><b>' + esc(m.name || c) + '</b><small>' + (k[0] ? k[0] + ' de ' + k[1] + ' lições feitas' : 'do zero · ' + k[1] + ' lições') + (c === 'ru' ? ' · alfabeto cirílico' : c === 'ja' ? ' · hiragana e katakana' : c === 'zh' ? ' · mandarim, pinyin e tons' : c === 'es' ? ' · da Espanha' : '') + '</small></span></button>';
+    return '<button class="lpb' + (c === LANG && !first ? ' on' : '') + '" data-c="' + c + '"><span class="lpf">' + (m.flag || '') + '</span><span class="lpn"><b>' + esc(m.name || c) + '</b><small>' + (k[0] ? k[0] + ' de ' + k[1] + ' lições feitas' : 'do zero · ' + k[1] + ' lições') + (c === 'ru' ? ' · alfabeto cirílico' : c === 'ja' ? ' · hiragana e katakana' : c === 'zh' ? ' · pinyin e tons' : c === 'es' ? ' · da Espanha' : '') + '</small></span></button>';
   }).join('');
   $('lpClose').style.display = first ? 'none' : '';
   $('mLang').classList.add('on'); mood('lpRobot', 'smug');
