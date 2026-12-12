@@ -216,6 +216,7 @@ var Corrida = (function () {
     (U.$('#rpace') || {}).innerHTML = Geo.fmtPace(pa) + '<small>/km atual</small>';
     U.$('#rmed').textContent = dist > 50 ? Geo.fmtPace(mov / (dist / 1000)) : '--:--';
     U.$('#rkm').textContent = st ? st.splits.length : 0;
+    (U.$('#rkcal') || {}).textContent = st && st.auto && window.Auto ? WP.kcal((function () { var ra = Auto.resumo(st); return { dist_m: dist, correndo_s: ra.correndo_s, andando_s: ra.andando_s }; })()) : WP.kcal({ dist_m: dist });
     var g = U.$('#rgps'), acc = K.gpsQual;
     g.className = 'gps ' + (acc == null ? '' : acc <= 12 ? 'bom' : acc <= 25 ? 'medio' : 'ruim');
     g.innerHTML = '<i></i>' + (K.gpsErro && acc == null ? U.esc(K.gpsErro) : acc == null ? 'Procurando GPS…' : 'GPS ±' + Math.round(acc) + ' m' + (acc > 25 ? ' (fraco: pontos ignorados)' : ''));
@@ -253,7 +254,7 @@ var Corrida = (function () {
     if (!K.st) recuperar();
     if (!K.st && window.Nativo && Nativo.gps.disponivel()) { var ns0 = Nativo.gps.status(); if (ns0 && ns0.estado !== 'parado') Nativo.gps.parar(); }   /* serviço sobrando sem corrida */
     var mn = casca('Correr', '<div class="runbox" id="rbox"><div class="rb-top"><div><div class="rb-dist" id="rdist">0,00<small>km</small></div></div><div class="rb-pace" id="rpace">--:--<small>/km atual</small></div></div>' +
-      '<div class="rb-tempo" id="rtempo">0:00</div><div class="rb-mini"><span>Pace médio <b id="rmed">--:--</b></span><span>Km <b id="rkm">0</b></span><span class="gps" id="rgps"><i></i>GPS</span></div><div id="rauto"></div><div id="rmus"></div><div id="rduelo"></div></div>' +
+      '<div class="rb-tempo" id="rtempo">0:00</div><div class="rb-mini"><span>Pace médio <b id="rmed">--:--</b></span><span>Km <b id="rkm">0</b></span><span>🔥 <b id="rkcal">0</b> kcal</span><span class="gps" id="rgps"><i></i>GPS</span></div><div id="rauto"></div><div id="rmus"></div><div id="rduelo"></div></div>' +
       '<div class="mapa" id="rmapa"></div><div id="rextra" style="margin-top:12px"></div><div class="rb-bt" id="rbt"></div>');
     K.map = K.mapa(U.$('#rmapa')); K.linhas = []; K.marcador = null;
     if (K.map) { K.map.on('dragstart', function () { K.seguir = false; }); }
