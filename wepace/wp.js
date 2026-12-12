@@ -26,6 +26,14 @@ var WP = (function () {
     return '<span class="' + cls + '">' + U.esc(D.iniciais(p)) + '</span>';
   };
   D.vipTag = function (p) { return p && p.vip_until && new Date(p.vip_until) > new Date() && D.set && D.set.cobranca_ativa ? '<span class="vip" title="VIP">★</span>' : ''; };
+  /* calorias: peso fica só no aparelho (localStorage); sem peso, conta 70 kg */
+  D.peso = function () { try { var v = parseFloat(localStorage.getItem('wp_peso')); return v >= 25 && v <= 250 ? Math.round(v * 10) / 10 : 0; } catch (e) { return 0; } };
+  D.pesoSalvar = function (v) { v = parseFloat(String(v || '').replace(',', '.')); try { if (v >= 25 && v <= 250) localStorage.setItem('wp_peso', String(v)); else if (!v) localStorage.removeItem('wp_peso'); } catch (e) {} };
+  D.kcal = function (rec) {   /* correr ≈ 1,0 kcal por kg por km; trecho andando ≈ 0,55 */
+    var kg = D.peso() || 70, km = (rec && rec.dist_m || 0) / 1000, c = rec && rec.correndo_s || 0, an = rec && rec.andando_s || 0;
+    var fr = c + an > 0 ? c / (c + an) : 1;
+    return Math.round(kg * km * (fr * 1.0 + (1 - fr) * 0.55));
+  };
   D.cidade = function (p) { return [p && p.cidade, p && p.uf].filter(Boolean).join('/'); };
 
   /* ---------- ajustes e permissões (planos desligados = tudo liberado) ---------- */
