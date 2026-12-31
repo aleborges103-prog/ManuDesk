@@ -36,7 +36,7 @@
       return sb.rpc('fl_is_admin').then(function (x) {
         if (x.data !== true) { sb.auth.signOut(); aviso('Esta conta não é de administrador.'); return telaAcesso(); }
         S.logado = true; vigiarPagamentos(); ativarAvisosAparelho(); vigiarSite();
-        return sb.from('fl_settings').select('filtro_numeros,filtro_fotos').eq('id', 1).maybeSingle().then(function (c) { FL.setFiltros(c.data); }, function () {}).then(function () { abrir(S.tab); });
+        return sb.from('fl_settings').select('filtro_numeros,filtro_fotos,vip_geral').eq('id', 1).maybeSingle().then(function (c) { FL.setFiltros(c.data); FL.CFG = FL.CFG || {}; FL.CFG.vip_geral = !!(c.data && c.data.vip_geral); }, function () {}).then(function () { abrir(S.tab); });
       });
     }).catch(function (e) { aviso(FL.erro(e)); telaAcesso(); });
   }
@@ -374,7 +374,7 @@
   var sitePendAnt = null, siteTimer = null;
   function vigiarSite() {
     if (siteTimer) return;
-    var f = function () { if (!S.logado) return; contarSitePend().then(function (n) {
+    var f = function () { if (!S.logado || document.hidden) return; contarSitePend().then(function (n) {
       if (sitePendAnt !== null && n > sitePendAnt) toast('🌐 Novo comentário no site aguardando aprovação (' + n + ').');
       sitePendAnt = n; var c = U.$('[data-c="site"]'); if (c) c.innerHTML = '🌐 Site' + (n ? ' (' + n + ')' : '');
     }).catch(function () {}); };
@@ -457,11 +457,11 @@
   function tagStatus(c) { return { pendente: '<span class="tag w">Pendente</span>', aprovado: '<span class="tag ok">Aprovado</span>', bloqueado: '<span class="tag e">Bloqueado</span>' }[c.status] || ''; }
   function cardCasal(c) {
     var b = function (ac, txt, cl) { return '<button class="s ' + (cl || '') + '" data-ac="' + ac + '" data-id="' + c.id + '">' + txt + '</button>'; };
-    return '<div class="card"><div class="row" style="align-items:flex-start">' + (c.fotos[0] ? '<img class="av" data-foto="' + U.esc(c.fotos[0]) + '" style="flex:0 0 52px">' : '<div class="av semfoto" style="flex:0 0 52px"></div>') +
+    return '<div class="card"><div class="row" style="align-items:flex-start">' + (c.fotos[0] ? '<img class="av" data-mini="1" data-foto="' + U.esc(c.fotos[0]) + '" style="flex:0 0 52px">' : '<div class="av semfoto" style="flex:0 0 52px"></div>') +
       '<div style="flex:1;min-width:0"><div class="between"><b>' + U.esc(c.apelido) + FL.estrela(c) + '</b>' + tagStatus(c) + '</div><div class="sm tipo-adm" data-tipo="' + U.esc(c.tipo || 'casal_mf') + '">' + FL.tipoInfo(c.tipo).ic + ' ' + U.esc(FL.tipoInfo(c.tipo).nome) + (c.tipo_ok ? '' : ' <span class="mu">(não confirmado)</span>') + '</div><div class="mu sm">' + FL.pessoas(c) + ' · ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</div>' +
       '<div class="mu sm">' + U.esc(c.email || '') + ' · desde ' + U.data(c.created_at) + (c.criado_por_admin ? ' · adicionado pelo admin' : '') + '</div>' +
       '<div class="mu sm">🪪 CPF: ' + (c.cpf ? '<span class="cpf-m" id="cpf_' + c.id + '">' + FL.mascararCPF(c.cpf.cpf) + '</span> <button class="lnk" data-ac="cpfver" data-id="' + c.id + '" style="padding:0 4px">👁️ mostrar</button>' : '<b style="color:#b35c00">não informado</b> (pedido no próximo acesso)') + '</div>' +
-      (c.premium_until && new Date(c.premium_until) > new Date() ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + (c.status !== 'aprovado' ? ' (vale após aprovar)' : '') + '</span>' : '<span class="tag g">Free</span>') + '</div></div>' +
+      (c.premium_until && new Date(c.premium_until) > new Date() ? '<span class="tag ouro">★ Premium até ' + U.data(c.premium_until) + (c.status !== 'aprovado' ? ' (vale após aprovar)' : '') + '</span>' : (FL.isPremium(c) ? '<span class="tag ouro">★ Premium 🎁 grátis (VIP para todos)</span>' : '<span class="tag g">Free</span>')) + '</div></div>' +
       '<div class="wrap" style="margin-top:10px">' + b('ver', '👁️ Ver') + (c.status !== 'aprovado' ? b('aprovar', '✓ Aprovar', 'g') : '') + (c.status !== 'bloqueado' ? b('bloquear', '🚫 Bloquear', 'r') : b('desbloquear', '↩️ Desbloquear')) +
       b('msg', '✉️ Enviar mensagem') + b('banir', '⛔ Banir', 'r') + b('premium', '★ Premium') + b('senha', '🔑 Senha') + b('excluir', '🗑️ Excluir', 'r') + '</div></div>';
   }
@@ -517,11 +517,11 @@
   /* 1.8.5: post com várias mídias -> o ADM vê TODOS os itens de uma vez (numerados), para moderar cada um */
   function midiaHTML(p) {
     var ms = FL.midiasDe(p);
-    if (ms.length > 1) return '<div class="adm-ms"><div class="mu sm">🖼️ ' + ms.length + ' fotos/vídeos nesta postagem (carrossel):</div>' + ms.map(function (x, k) { return '<div class="adm-mi"><span class="nk">' + (k + 1) + '/' + ms.length + '</span>' + (x.t === 'video' ? '<video data-video="' + U.esc(x.p) + '" controls playsinline preload="metadata"></video>' : '<img data-foto="' + U.esc(x.p) + '" data-ver="' + U.esc(x.p) + '">') + '</div>'; }).join('') + '</div>';
+    if (ms.length > 1) return '<div class="adm-ms"><div class="mu sm">🖼️ ' + ms.length + ' fotos/vídeos nesta postagem (carrossel):</div>' + ms.map(function (x, k) { return '<div class="adm-mi"><span class="nk">' + (k + 1) + '/' + ms.length + '</span>' + (x.t === 'video' ? '<video data-video="' + U.esc(x.p) + '" controls playsinline preload="none"></video>' : '<img data-foto="' + U.esc(x.p) + '" data-ver="' + U.esc(x.p) + '">') + '</div>'; }).join('') + '</div>';
     return midia1(p);
   }
   function arquivosPost(p) { return [p.midia, p.thumb].concat(FL.midiasDe(p).map(function (x) { return x.p; })); }
-  function midia1(p) { return !p.midia ? '' : p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>' : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">'; }
+  function midia1(p) { return !p.midia ? '' : p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="none" class="pmid"></video>' : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">'; }
   function verCasal(c) {
     var m = modal(carreg, { titulo: c.apelido });
     Promise.all([sb.from('fl_posts').select('*').eq('user_id', c.id).order('created_at', { ascending: false }).limit(50), sb.rpc('fl_follow_info', { p_user: c.id })]).then(function (rs) {
@@ -810,7 +810,7 @@
       if (r.error) throw r.error;
       var l = r.data || [], box = U.$('.mdl-b', m.el);
       box.innerHTML = '<p class="mu sm">Entre <b>' + nm(mp, a) + '</b> (quem denunciou, à direita) e <b>' + nm(mp, b) + '</b>. ' + l.length + ' mensagem(ns).</p><div class="chat" style="padding-bottom:10px">' + (l.length ? l.map(function (x) {
-        var fot = !x.foto ? '' : x.midia_tipo === 'video' ? '<video data-video="' + U.esc(x.foto) + '" controls playsinline preload="metadata" style="max-width:100%;border-radius:10px"></video>' : '<img data-foto="' + U.esc(x.foto) + '" data-ver="' + U.esc(x.foto) + '">';
+        var fot = !x.foto ? '' : x.midia_tipo === 'video' ? '<video data-video="' + U.esc(x.foto) + '" controls playsinline preload="none" style="max-width:100%;border-radius:10px"></video>' : '<img data-foto="' + U.esc(x.foto) + '" data-ver="' + U.esc(x.foto) + '">';
         if (x.apagada_em) return '<div class="bal apagada' + (x.from_id === a ? ' eu' : '') + '"><i>🚫 Mensagem apagada ' + (x.apagada_por && x.apagada_por !== x.from_id ? 'pela administração' : 'por quem enviou') + ' em ' + U.dataHora(x.apagada_em) + '</i><small>' + U.dataHora(x.created_at) + '</small></div>';
         if (x.temporaria) fot = '<button class="s" data-admtmp="' + x.id + '">⏱ ' + (x.midia_tipo === 'video' ? 'Vídeo' : 'Foto') + ' temporária · ' + (x.vista_em ? 'aberta ' + U.dataHora(x.vista_em) : 'não aberta') + ' — ver</button>';
         var oc = x.oculta_de && x.oculta_de.length ? '<span class="mu sm"> · 🙈 escondida por ' + x.oculta_de.length + '</span>' : '';
@@ -1070,7 +1070,7 @@
       SafeLS.setItem('fl-adm-vistos', JSON.stringify(VISTOS));
       sb.channel('fl-adm-pagamentos').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'fl_payments', filter: 'status=eq.aguardando' },
         function (ev) { novoPagamento(ev.new); }).subscribe();
-      setInterval(function () { if (S.logado) { conferirPagamentos(false); conferirRevisao(); conferirSuporte(); conferirPrints(); } }, 60000);
+      setInterval(function () { if (S.logado && !document.hidden) { conferirPagamentos(false); conferirRevisao(); conferirSuporte(); conferirPrints(); } }, 60000);
       conferirRevisao(); conferirSuporte(); conferirPrints();
       document.addEventListener('visibilitychange', function () { if (!document.hidden && S.logado) conferirPagamentos(false); });
     });
@@ -1096,6 +1096,21 @@
      fechado, Web Push grátis via Edge Function fl-push) e avisos_off (tipos desligados para todos; cada perfil também escolhe os seus). */
   var AV_TIPOS_ADM = [['mensagem', '💬 Mensagem nova no chat'], ['curtida', '❤️ Curtida em foto/vídeo/postagem'], ['comentario', '💭 Comentário na postagem'], ['curtida_com', '👍 Curtida no comentário'],
     ['resposta', '↩️ Resposta a comentário'], ['mencao', '@ Marcação com @'], ['seguidor', '👥 Novo seguidor'], ['curtida_perfil', '💘 Curtida no perfil']];
+  /* 1.9.9: promoção de lançamento — todo perfil aprovado vira VIP (Premium) enquanto estiver ligado; desligou, volta ao normal */
+  function cardVipGeral(c) {
+    return '<div class="card"><h3>⭐ VIP grátis para todos</h3><p class="mu sm">Ligado: todo perfil aprovado (os de agora e quem entrar) usa tudo do Premium de graça. Desligado: volta ao normal e só fica Premium quem pagou ou ganhou dias.</p>' +
+      '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="vipgeral"' + (c.vip_geral ? ' checked' : '') + '>Liberar Premium para todo mundo agora</label></div>';
+  }
+  function ligarVipGeral(c) {
+    var el = U.$('#vipgeral'); if (!el) return;
+    el.onchange = function () {
+      var v = el.checked;
+      sb.from('fl_settings').update({ vip_geral: v, updated_at: new Date().toISOString() }).eq('id', 1).then(function (x) {
+        if (x.error) { el.checked = !v; return aviso(FL.erro(x.error)); }
+        c.vip_geral = v; FL.CFG = FL.CFG || {}; FL.CFG.vip_geral = v; toast(v ? 'VIP grátis ligado para todos.' : 'VIP grátis desligado. Voltou ao normal.');
+      });
+    };
+  }
   function cardAvisosPerfis(c) {
     var off = c.avisos_off || [];
     return '<div class="card"><h3>🔔 Avisos para os perfis</h3><p class="mu sm">O sino 🔔 do app mostra mensagens, curtidas, comentários, respostas, marcações e novos seguidores (agrupados, sem repetir, nunca de quem está bloqueado). Cada perfil também liga/desliga os seus no sino › ⚙️ Ajustes.</p>' +
@@ -1210,9 +1225,9 @@
   }
   function cardFeedAdm(p) {
     var a = p.autor, ms = FL.midiasDe(p), nl = (p.fl_post_likes[0] || {}).count || 0, nc = (p.fl_comments[0] || {}).count || 0, midia = '';
-    if (ms.length > 1) midia = FL.carHtml(ms.map(function (x, k) { return x.t === 'video' ? '<video data-video="' + U.esc(x.p) + '" controls playsinline preload="metadata" class="car-m"></video>' : '<img class="car-m" alt="" data-foto="' + U.esc(x.p) + '" data-car-ver="' + k + '">'; }), { cls: 'pm' });
-    else if (p.midia) midia = p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>' : '<img class="pmid" alt="" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">';
-    var av = p.oficial ? admAvatar('av') : a.fotos && a.fotos[0] ? '<img class="av" alt="" data-foto="' + U.esc(a.fotos[0]) + '">' : '<div class="av semfoto"></div>';
+    if (ms.length > 1) midia = FL.carHtml(ms.map(function (x, k) { return x.t === 'video' ? '<video data-video="' + U.esc(x.p) + '" controls playsinline preload="none" class="car-m"></video>' : '<img class="car-m" alt="" data-foto="' + U.esc(x.p) + '" data-car-ver="' + k + '">'; }), { cls: 'pm' });
+    else if (p.midia) midia = p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="none" class="pmid"></video>' : '<img class="pmid" alt="" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '">';
+    var av = p.oficial ? admAvatar('av') : a.fotos && a.fotos[0] ? '<img class="av" alt="" data-mini="1" data-foto="' + U.esc(a.fotos[0]) + '">' : '<div class="av semfoto"></div>';
     return '<div class="card post' + (p.oficial ? ' post-of' : '') + '" data-p="' + p.id + '"><div class="ph">' + av + '<div class="t"><b' + (p.oficial ? ' class="nome-of">' + U.esc(admNome()) + ' ' + SELO_OF : '>' + U.esc(a.apelido) + FL.estrela(a)) + '</b><span class="ptipo">' + (p.oficial ? 'Postagem oficial · aparece na aba Todos' : FL.linhaTipo(a)) + '</span><span class="mu sm">' + U.dataHora(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? '👥 só seguidos' : '🌎 todos') + '</span></div></div>' +
       (p.revisao === 'pendente' ? '<span class="tag w">⏳ Aguardando revisão</span>' : p.revisao === 'rejeitada' ? '<span class="tag e">🚫 Recusada</span>' : '') + (p.expira_em ? '<div class="tmp-tag">⏱ Temporária · some em ' + FL.resta(p.expira_em) + '</div>' : '') +
       (p.texto ? '<p class="ptx">' + U.esc(p.texto) + '</p>' : '') + midia +
@@ -1231,7 +1246,7 @@
       var nome = function (c) { return c.oficial ? admNome() : c.autor.apelido; };
       var um = function (c, resp) {
         var nk = (c.fl_comment_likes && c.fl_comment_likes[0] || {}).count || 0;
-        var av = c.oficial ? admAvatar('av mini') : c.autor.fotos && c.autor.fotos[0] ? '<img class="av mini" alt="" data-foto="' + U.esc(c.autor.fotos[0]) + '">' : '<div class="av mini semfoto"></div>';
+        var av = c.oficial ? admAvatar('av mini') : c.autor.fotos && c.autor.fotos[0] ? '<img class="av mini" alt="" data-mini="1" data-foto="' + U.esc(c.autor.fotos[0]) + '">' : '<div class="av mini semfoto"></div>';
         return '<div class="com' + (resp ? ' resp' : '') + (c.oficial ? ' com-of' : '') + '" data-cid="' + c.id + '">' + av + '<div class="cb"><b>' + U.esc(nome(c)) + (c.oficial ? ' ' + SELO_OF : FL.estrela(c.autor)) + '</b> ' + U.esc(c.texto) +
           '<div class="mu sm">' + U.dataHora(c.created_at) + (nk ? ' · ❤️ ' + nk : '') + ' · <a href="#" data-rc="' + c.id + '">Responder</a> · <a href="#" data-dc="' + c.id + '">apagar</a></div></div></div>';
       };
@@ -1386,7 +1401,7 @@
         carregando(true, 'Enviando foto...');
         FL.miniatura(f, 400).then(function (b) {
           var path = 'adm/foto-' + Date.now().toString(36) + '.jpg';
-          return sb.storage.from('fl-publico').upload(path, b, { contentType: 'image/jpeg', upsert: false }).then(function (u) {
+          return sb.storage.from('fl-publico').upload(path, b, { contentType: 'image/jpeg', upsert: false, cacheControl: FL.CACHE_1ANO }).then(function (u) {
             if (u.error) throw u.error;
             return trocar(sb.storage.from('fl-publico').getPublicUrl(path).data.publicUrl);
           });
@@ -1414,7 +1429,7 @@
         '<label style="display:flex;color:var(--tx)"><input type="checkbox" id="ffot"' + (c.filtro_fotos ? ' checked' : '') + '>Filtro de fotos (números/crianças: borra números e estima idade em fotos, vídeos e lives; dúvida vai para Revisão)</label></div>' +
         '<div class="card"><h3>🔏 Marca d\'água</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="mdg"' + (c.marca_dagua !== false ? ' checked' : '') + '>Marca d\'água nas fotos</label><p class="mu sm">Ligada: as fotos postadas no feed e enviadas no chat saem com "@perfil" grande na diagonal e "FireLove · is.gd/fireloveapp" no canto (gravado na própria foto, no aparelho, antes de enviar). Vídeos mostram o "@perfil" por cima no app (não fica gravado no arquivo). Vale para fotos novas.</p>' +
           '<label style="display:flex;color:var(--tx);margin-top:10px"><input type="checkbox" id="mesp"' + (c.marca_espectador === true ? ' checked' : '') + '>Marca de quem está vendo</label><p class="mu sm"><b>1.8: desligada por padrão (print e gravação de tela liberados).</b> Ligada: quando alguém vê foto, vídeo ou live de OUTRO perfil (feed, perfil, fotos, chat, temporária, tela cheia), o app mostra por cima o <b>@ de quem está vendo</b> + data/hora, repetido na diagonal e translúcido. Só na tela (não muda o arquivo); o dono vendo a própria mídia não vê. Qualquer print ou gravação mostra quem printou.</p></div>' +
-        cardAvisosPerfis(c) + cardAdmOficial(c) +
+        cardVipGeral(c) + cardAvisosPerfis(c) + cardAdmOficial(c) +
         '<div class="card"><h3>✅ Aprovação de novos perfis</h3><label style="display:flex;color:var(--tx)"><input type="checkbox" id="aa"' + (c.auto_aprovar ? ' checked' : '') + '>Aprovar automaticamente quem cadastrar CPF válido (18+)</label><p class="mu sm">Desligado: o casal fica "pendente" até você aprovar em Casais. Não há selfie nem reconhecimento facial.</p></div>' +
         '<div class="card"><h3>🔴 Lives</h3><label>Máximo de espectadores por live</label><div class="row"><input id="lm" type="number" min="1" max="30" value="' + (c.live_max || 6) + '"><button class="s p" id="lms" style="flex:0 0 auto">Salvar</button></div><p class="mu sm">Sem servidor pago, cada espectador recebe o vídeo direto do celular de quem transmite. 1.8: a qualidade se ajusta sozinha ao número de espectadores e convidados (o envio total do celular fica perto de 3 Mbps). Até 6 fica bom em Wi-Fi/4G; 10–15 só com Wi-Fi bom e imagem menor; acima disso tende a travar. Padrão: 6. Com convidados ao vivo (até 4), cada um também envia para todos os espectadores.</p><label style="margin-top:12px">Servidor TURN (opcional, 1.8.6)</label><textarea id="lturn" rows="3" placeholder="[{&quot;urls&quot;:&quot;turn:…:3478&quot;,&quot;username&quot;:&quot;…&quot;,&quot;credential&quot;:&quot;…&quot;}]" style="font-family:monospace;font-size:12px">' + U.esc(c.live_ice ? JSON.stringify(c.live_ice) : '') + '</textarea><button class="s p" id="lturns">Salvar TURN</button><p class="mu sm">Sem TURN o vídeo vai direto entre os celulares (grátis). Em algumas redes 4G/5G e Wi-Fi de empresa a conexão direta é bloqueada e a live fica em "Conectando…". Um TURN repassa o vídeo nesses casos, mas não existe TURN público grátis sem conta: crie uma conta grátis num provedor (ex.: Metered, ExpressTURN ou Cloudflare) e cole aqui o que ele der. Vazio = desligado.</p></div>' +
         '<div class="card"><h3>🔐 Sua conta</h3><p class="mu">' + U.esc(S.user.email) + ' · FireLove ' + U.esc(FL_CFG.versao) + '</p><button class="b b2" id="ts">Trocar senha</button><button class="b b3" id="sa">Sair</button></div></div>';
@@ -1442,6 +1457,7 @@
       U.$('#aa').onchange = function () { sb.from('fl_settings').update({ auto_aprovar: U.$('#aa').checked }).eq('id', 1).then(function (x) { if (x.error) return aviso(FL.erro(x.error)); toast('Salvo.'); }); };
       var salvarFiltro = function (campo, el) { var d = {}; d[campo] = el.checked; sb.from('fl_settings').update(d).eq('id', 1).then(function (x) { if (x.error) { el.checked = !el.checked; return aviso(FL.erro(x.error)); } FL.filtros[campo === 'filtro_numeros' ? 'numeros' : 'fotos'] = el.checked; toast(el.checked ? 'Filtro ligado.' : 'Filtro desligado.'); }); };
       ligarAvisosPerfis(c);   /* 1.8.6 */
+      ligarVipGeral(c);   /* 1.9.9 */
       U.$('#lturns').onclick = function () {
         var t = U.$('#lturn').value.trim(), v = null;
         if (t) { try { v = JSON.parse(t); if (!Array.isArray(v)) v = [v]; if (!v.every(function (x) { return x && x.urls; })) throw 0; } catch (e) { return aviso('Formato inválido. Use: [{"urls":"turn:servidor:3478","username":"…","credential":"…"}]'); } }

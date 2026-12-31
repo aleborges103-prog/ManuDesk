@@ -8,6 +8,7 @@ var FL = (function () {
   /* ---------- Regras de plano ---------- */
   D.isPremium = function (c, agora) {
     agora = agora ? new Date(agora) : new Date();
+    if (c && c.status === 'aprovado' && D.CFG && D.CFG.vip_geral) return true;   /* 1.9.9: VIP grátis para todos (ADM) */
     return !!(c && c.status === 'aprovado' && c.premium_until && new Date(c.premium_until).getTime() > agora.getTime());
   };
   D.diasRestantes = function (c) {
@@ -105,16 +106,64 @@ var FL = (function () {
     }, function (e) { URL.revokeObjectURL(url); throw e; });
   };
   D.nomeArq = function (ext) { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '.' + ext; };
+  /* ---------- 2.0 ECONOMIA DE DADOS (egress do Supabase) ----------
+     - Todo arquivo novo sobe com cacheControl de 1 ano (o nome é único e nunca muda: pode ficar em cache para sempre).
+     - Foto nova é compactada no aparelho antes de subir (lado maior até 1080 px, JPEG ~0,72) — só quando fica menor.
+     - Foto de PERFIL nova ganha uma cópia pequena "<nome>.m.jpg" (lado maior 480 px) usada nos avatares e cartões do Explorar;
+       a foto inteira só baixa quando abre. Fotos antigas: o próprio dono gera a cópia pequena ao abrir o app (FL.miniPropria).
+     - URLs assinadas: valem 7 dias e ficam guardadas no aparelho (localStorage) — a MESMA URL volta a cada abertura, então o
+       navegador/WebView usa o cache em vez de baixar de novo. O service worker (web) ainda guarda as imagens pelo caminho. */
+  D.CACHE_1ANO = '31536000';
+  D.FOTO_MAX = 1080; D.FOTO_Q = 0.72; D.MINI_MAX = 480;
+  function lerImg(blob) {
+    var u = URL.createObjectURL(blob);
+    return carregarImg(u).then(function (im) { URL.revokeObjectURL(u); return im; }, function (e) { URL.revokeObjectURL(u); throw e; });
+  }
+  function jpeg(im, max, q) {
+    var w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, k = Math.min(1, max / Math.max(w, h));
+    var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    return new Promise(function (res) { c.toBlob(function (b) { res(b); }, 'image/jpeg', q); });
+  }
+  /* compacta uma foto (já pronta: marca d'água/editor) antes de subir; devolve a original se não ganhar nada ou se der erro */
+  D.compactar = function (blob, max, q) {
+    max = max || D.FOTO_MAX; q = q || D.FOTO_Q;
+    if (!blob || !/^image\/(jpeg|png|webp)$/.test(blob.type || '')) return Promise.resolve(blob);
+    return lerImg(blob).then(function (im) {
+      var w = im.naturalWidth, h = im.naturalHeight;
+      if (Math.max(w, h) <= max && blob.size <= 260 * 1024) return blob;   /* já pequena: não recomprime (sem perda à toa) */
+      return jpeg(im, max, q).then(function (b) { return b && b.size < blob.size ? b : blob; });
+    }).catch(function () { return blob; });
+  };
+  D.miniDe = function (p) { return p && /^perfil\/.+\.(jpe?g|png|webp)$/i.test(p) && !/\.m\.jpg$/i.test(p) ? p.replace(/\.(jpe?g|png|webp)$/i, '.m.jpg') : null; };
   D.enviar = function (pasta, dono, blob, ext, tipo, progresso) {
     ext = ext || 'jpg'; tipo = tipo || 'image/jpeg';
+    var foto = /^image\//.test(tipo);
     var p = pasta + '/' + dono + '/' + D.nomeArq(ext);
-    return D.sb.storage.from(FL_CFG.bucket).upload(p, blob, { contentType: tipo, upsert: false, cacheControl: '3600' }).then(function (r) {
-      if (r.error) throw r.error; return p;
+    return (foto ? D.compactar(blob) : Promise.resolve(blob)).then(function (b) {
+      if (foto && b !== blob && b.type === 'image/jpeg' && ext !== 'jpg') { p = p.replace(/\.\w+$/, '.jpg'); tipo = 'image/jpeg'; }
+      return D.sb.storage.from(FL_CFG.bucket).upload(p, b, { contentType: tipo, upsert: false, cacheControl: D.CACHE_1ANO }).then(function (r) {
+        if (r.error) throw r.error;
+        if (pasta === 'perfil' && foto) return D.subirMini(p, b).then(function () { return p; });
+        return p;
+      });
     });
+  };
+  /* cópia pequena da foto de perfil (melhor esforço: se falhar, o avatar usa a foto inteira como antes) */
+  D.subirMini = function (p, blob) {
+    var mp = D.miniDe(p); if (!mp || !blob) return Promise.resolve(false);
+    return lerImg(blob).then(function (im) { return jpeg(im, D.MINI_MAX, 0.72); }).then(function (b) {
+      if (!b) return false;
+      return D.sb.storage.from(FL_CFG.bucket).upload(mp, b, { contentType: 'image/jpeg', upsert: false, cacheControl: D.CACHE_1ANO }).then(function (r) {
+        if (r.error && !/exist|duplicate|409/i.test(String(r.error.message || r.error.statusCode || ''))) return false;
+        delete neg[mp]; salvarCache(); return true;
+      });
+    }).catch(function () { return false; });
   };
   D.enviarFoto = function (pasta, dono, blob) { return D.enviar(pasta, dono, blob, 'jpg', 'image/jpeg'); };
   D.apagarArquivos = function (paths) {
     paths = (paths || []).filter(Boolean);
+    paths = paths.concat(paths.map(D.miniDe).filter(Boolean));   /* 2.0: leva junto a cópia pequena da foto de perfil */
     if (!paths.length) return Promise.resolve();
     return D.sb.storage.from(FL_CFG.bucket).remove(paths).then(function () {}).catch(function () {});
   };
@@ -139,16 +188,70 @@ var FL = (function () {
       return l.length ? D.sb.storage.from('fl-comprovantes').remove(l) : null;
     }).catch(function () {})]));
   };
-  var cache = {};
+  /* 2.0: URLs assinadas de 7 dias guardadas no aparelho (mesma URL entre aberturas = cache do navegador/WebView funciona).
+     Reaproveita até faltar 1 dia. tmp/ (temporárias "ver uma vez") nunca entram aqui. neg = cópia pequena que não existe (12 h). */
+  var URL_SEG = 7 * 86400, URL_REUSO = 6 * 86400000, NEG_MS = 12 * 3600000, CK = 'fl-urlc-v2', CMAX = 1500;
+  var cache = {}, neg = {}, tSalvar = null;
+  (function () {
+    try {
+      var j = JSON.parse((window.SafeLS && SafeLS.getItem(CK)) || '{}'), agora = Date.now();
+      Object.keys(j.u || {}).forEach(function (p) { var x = j.u[p]; if (x && x[1] > agora && x[2]) cache[p] = { url: x[0], ate: x[1], em: x[2] }; });
+      Object.keys(j.n || {}).forEach(function (p) { if (j.n[p] > agora) neg[p] = j.n[p]; });
+    } catch (e) {}
+  })();
+  function salvarCache() {
+    if (tSalvar) return;
+    tSalvar = setTimeout(function () {
+      tSalvar = null;
+      try {
+        var agora = Date.now(), ks = Object.keys(cache).filter(function (p) { return cache[p].ate > agora && !cache[p].tmp; });
+        if (ks.length > CMAX) ks = ks.sort(function (a, b) { return cache[b].ate - cache[a].ate; }).slice(0, CMAX);
+        var u = {}, n = {}; ks.forEach(function (p) { u[p] = [cache[p].url, cache[p].ate, cache[p].em]; });
+        Object.keys(neg).forEach(function (p) { if (neg[p] > agora) n[p] = neg[p]; });
+        SafeLS.setItem(CK, JSON.stringify({ u: u, n: n }));
+      } catch (e) {}
+    }, 400);
+  }
+  D.limparCacheMidia = function () {
+    cache = {}; neg = {};
+    try { SafeLS.removeItem(CK); SafeLS.removeItem('fl-urlc-v1'); } catch (e) {}
+    try { if (window.caches) caches.delete('fl-midia-v1'); } catch (e) {}
+  };
   D.urls = function (paths) {
     paths = (paths || []).filter(Boolean);
-    var agora = Date.now(), falta = paths.filter(function (p, i, a) { return a.indexOf(p) === i && (!cache[p] || cache[p].ate < agora); });
-    var feito = falta.length ? D.sb.storage.from(FL_CFG.bucket).createSignedUrls(falta, 3600).then(function (r) {
-      (r.data || []).forEach(function (x) { if (x.signedUrl) cache[x.path] = { url: x.signedUrl, ate: agora + 50 * 60000 }; });
-    }).catch(function () {}) : Promise.resolve();
+    var agora = Date.now(), falta = paths.filter(function (p, i, a) {
+      var c = cache[p];
+      return a.indexOf(p) === i && !(neg[p] > agora) && (!c || c.ate < agora + 60000 || (!c.tmp && c.em + URL_REUSO < agora));
+    });
+    var lotes = [], tmp = falta.filter(function (p) { return /^tmp\//.test(p); }), fixos = falta.filter(function (p) { return !/^tmp\//.test(p); });
+    for (var i = 0; i < fixos.length; i += 100) lotes.push(fixos.slice(i, i + 100));
+    if (tmp.length) lotes.push(tmp);   /* temporárias: URL curta (1 h), como antes, e nunca guardadas no aparelho */
+    var feito = Promise.all(lotes.map(function (l) {
+      return D.sb.storage.from(FL_CFG.bucket).createSignedUrls(l, l === tmp ? 3600 : URL_SEG).then(function (r) {
+        var em = Date.now(), ate = em + URL_SEG * 1000 - 120000;
+        (r.data || []).forEach(function (x) {
+          if (x.signedUrl) cache[x.path] = /^tmp\//.test(x.path) ? { url: x.signedUrl, ate: em + 50 * 60000, em: em, tmp: 1 } : { url: x.signedUrl, ate: ate, em: em };
+          else if (x.path && /\.m\.jpg$/i.test(x.path)) neg[x.path] = Date.now() + NEG_MS;   /* cópia pequena ainda não existe: usa a foto inteira */
+        });
+        salvarCache();
+      }).catch(function () {});
+    }));
     return feito.then(function () { var m = {}; paths.forEach(function (p) { if (cache[p]) m[p] = cache[p].url; }); return m; });
   };
-  /* Preenche <img data-foto> e <video data-video> com URL assinada; liga o visualizador em [data-ver] */
+  /* 2.0: o dono gera a cópia pequena da 1ª foto do próprio perfil se ela ainda não existe (fotos de antes da 2.0) */
+  D.miniPropria = function (me) {
+    var p = me && me.fotos && me.fotos[0], mp = D.miniDe(p);
+    if (!mp || !me.id || p.split('/')[1] !== me.id || (window.SafeLS && SafeLS.getItem('fl-mini-ok-' + mp))) return Promise.resolve();
+    return D.urls([mp, p]).then(function (m) {
+      if (m[mp]) { try { SafeLS.setItem('fl-mini-ok-' + mp, '1'); } catch (e) {} return; }
+      if (!m[p]) return;
+      return fetch(m[p], { mode: 'cors', credentials: 'omit' }).then(function (r) { if (!r.ok) throw new Error('foto'); return r.blob(); })
+        .then(function (b) { return D.subirMini(p, b); }).then(function (ok) { if (ok) try { SafeLS.setItem('fl-mini-ok-' + mp, '1'); } catch (e) {} });
+    }).catch(function () {});
+  };
+  /* Preenche <img data-foto> e <video data-video> com URL assinada; liga o visualizador em [data-ver].
+     2.0: imagens com loading="lazy" + decoding="async" (só baixam perto da tela); vídeos com preload="none" (nada baixa até tocar
+     ou deslizar até ele) e capa (data-poster) quando a postagem tem; <img data-mini> = cópia pequena com a foto inteira de reserva. */
   D.preencher = function (el) {
     el = el || document;
     var imgs = U.$$('img[data-foto]', el).filter(function (i) { return i.dataset.ok !== '1'; });
@@ -161,9 +264,27 @@ var FL = (function () {
     D.espProteger(el);   /* 1.7.5: vídeos com a marca do espectador não entram na tela cheia nativa (que esconderia a marca) */
     D.ligarCarrossel(el);   /* 1.8.5: posts com várias mídias */
     if (!imgs.length && !vids.length) return Promise.resolve();
-    return D.urls(imgs.map(function (i) { return i.dataset.foto; }).concat(vids.map(function (v) { return v.dataset.video; }))).then(function (m) {
-      imgs.forEach(function (i) { if (m[i.dataset.foto]) { i.src = m[i.dataset.foto]; i.dataset.ok = '1'; } else i.classList.add('semfoto'); });
-      vids.forEach(function (v) { if (m[v.dataset.video]) { v.src = m[v.dataset.video]; v.dataset.ok = '1'; } });
+    imgs.forEach(function (i) {
+      if (!i.hasAttribute('loading') && !i.dataset.eager) i.setAttribute('loading', 'lazy');
+      if (!i.hasAttribute('decoding')) i.setAttribute('decoding', 'async');
+      var mp = i.dataset.mini === '1' ? D.miniDe(i.dataset.foto) : null; if (mp) i.dataset.pm = mp;
+    });
+    vids.forEach(function (v) { v.preload = 'none'; v.setAttribute('preload', 'none'); });
+    var ps = imgs.map(function (i) { return i.dataset.pm || i.dataset.foto; }).concat(vids.map(function (v) { return v.dataset.video; }), vids.map(function (v) { return v.dataset.poster; }));
+    return D.urls(ps).then(function (m) {
+      var reserva = imgs.filter(function (i) { return i.dataset.pm && !m[i.dataset.pm]; });
+      return (reserva.length ? D.urls(reserva.map(function (i) { return i.dataset.foto; })).then(function (m2) { for (var k in m2) m[k] = m2[k]; return m; }) : m);
+    }).then(function (m) {
+      imgs.forEach(function (i) {
+        var cheia = i.dataset.foto, u = (i.dataset.pm && m[i.dataset.pm]) || m[cheia];
+        if (!u) return i.classList.add('semfoto');
+        if (i.dataset.pm && m[i.dataset.pm]) i.onerror = function () {   /* cópia pequena falhou: volta para a foto inteira */
+          i.onerror = null; neg[i.dataset.pm] = Date.now() + NEG_MS; delete cache[i.dataset.pm]; salvarCache();
+          D.urls([cheia]).then(function (m3) { if (m3[cheia]) i.src = m3[cheia]; });
+        };
+        i.src = u; i.dataset.ok = '1';
+      });
+      vids.forEach(function (v) { if (v.dataset.poster && m[v.dataset.poster]) v.poster = m[v.dataset.poster]; if (m[v.dataset.video]) { v.src = m[v.dataset.video]; v.dataset.ok = '1'; } });
     });
   };
   /* Visualizador de foto em tela cheia com X para fechar */
@@ -524,6 +645,19 @@ var FL = (function () {
   };
   D.capaVideo = function (info) {
     return quadro(info.v, Math.min(1, info.dur / 2)).then(function (c) { return new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.8); }); });
+  };
+
+  /* 2.0: capa leve do vídeo (lado maior 640 px, JPEG 0,7) — vira o "thumb" da postagem: aparece como poster no feed e na grade
+     sem baixar nada do vídeo. Falhou = null (o vídeo fica sem capa, como antes). */
+  D.posterVideo = function (blob) {
+    return D.infoVideo(blob).then(function (info) {
+      return quadro(info.v, Math.min(1, (info.dur || 2) / 2)).then(function (c) {
+        var k = Math.min(1, 640 / Math.max(c.width, c.height)), o = document.createElement('canvas');
+        o.width = Math.max(1, Math.round(c.width * k)); o.height = Math.max(1, Math.round(c.height * k));
+        o.getContext('2d').drawImage(c, 0, 0, o.width, o.height);
+        return new Promise(function (res) { o.toBlob(function (b) { res(b); }, 'image/jpeg', 0.7); });
+      }).then(function (b) { D.soltarVideo(info, true); return b; }, function () { D.soltarVideo(info, true); return null; });
+    }).catch(function () { return null; });
   };
 
   /* 1.5: a checagem de fala nos vídeos (vosk) foi REMOVIDA. Vídeos: até 60 s e 50 MB. */
@@ -967,7 +1101,7 @@ var FL = (function () {
     var v = document.createElement('div'); v.className = 'visor visor-car';
     var slides = itens.map(function (x, k) {
       var src = x.url ? ' src="' + x.url + '"' : '', dp = x.url ? '' : (x.t === 'video' ? ' data-video="' : ' data-foto="') + String(x.p).replace(/"/g, '') + '"';
-      return x.t === 'video' ? '<div class="wm-v">' + '<video controls playsinline preload="metadata"' + src + dp + '></video>' + (D.marcaOn(D.CFG) && apelido !== false ? D.marcaVideoHtml(apelido) : '') + '</div>'
+      return x.t === 'video' ? '<div class="wm-v">' + '<video controls playsinline preload="none"' + src + dp + '></video>' + (D.marcaOn(D.CFG) && apelido !== false ? D.marcaVideoHtml(apelido) : '') + '</div>'
         : '<img alt=""' + src + dp + '>';
     });
     v.innerHTML = '<button class="visor-x" aria-label="Fechar">✕</button>' + D.carHtml(slides, { cls: 'tela', inicio: inicio || 0 }) + D.espHtml(dono, 'tela') + D.lkChip(post);
