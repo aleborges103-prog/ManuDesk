@@ -128,7 +128,7 @@ var FLAudio = (function () {
   /* ---------- envio: sobe o arquivo e grava a mensagem ---------- */
   A.enviar = function (sb, de, para, blob, ms, tipo, resp) {   /* 1.7.8: resp = id da mensagem citada (opcional) */
     var tp = A.base(tipo), p = de + '/' + para + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '.' + A.ext(tp);
-    return sb.storage.from(A.BUCKET).upload(p, blob, { contentType: tp, upsert: false, cacheControl: '3600' }).then(function (r) {
+    return sb.storage.from(A.BUCKET).upload(p, blob, { contentType: tp, upsert: false, cacheControl: '31536000' }   /* 2.0: nome único, cache de 1 ano */).then(function (r) {
       if (r.error) throw r.error;
       var ins = { from_id: de, to_id: para, audio: p, audio_ms: Math.round(ms) }; if (resp) ins.reply_to = resp;
       return sb.from('fl_messages').insert(ins).then(function (x) {
@@ -146,8 +146,8 @@ var FLAudio = (function () {
   var cache = {}, tocando = null;
   function urls(sb, paths) {
     var agora = Date.now(), falta = paths.filter(function (p, i, a) { return a.indexOf(p) === i && (!cache[p] || cache[p].ate < agora); });
-    var f = falta.length ? sb.storage.from(A.BUCKET).createSignedUrls(falta, 3600).then(function (r) {
-      (r.data || []).forEach(function (x) { if (x.signedUrl) cache[x.path] = { url: x.signedUrl, ate: agora + 50 * 60000 }; });
+    var f = falta.length ? sb.storage.from(A.BUCKET).createSignedUrls(falta, 86400).then(function (r) {   /* 2.0: URL de 1 dia (mesma URL enquanto o app está aberto = cache do navegador) */
+      (r.data || []).forEach(function (x) { if (x.signedUrl) cache[x.path] = { url: x.signedUrl, ate: agora + 23 * 3600000 }; });
     }).catch(function () {}) : Promise.resolve();
     return f.then(function () { var m = {}; paths.forEach(function (p) { if (cache[p]) m[p] = cache[p].url; }); return m; });
   }

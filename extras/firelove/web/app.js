@@ -166,7 +166,7 @@
   function subirOriginal(ri, final) {
     if (!ri || !ri.orig || ri.orig === final) return Promise.resolve(null);
     var p = S.me.id + '/' + FL.nomeArq('jpg');
-    return sb.storage.from('fl-revisao').upload(p, ri.orig, { contentType: ri.orig.type || 'image/jpeg', upsert: false })
+    return sb.storage.from('fl-revisao').upload(p, ri.orig, { contentType: ri.orig.type || 'image/jpeg', upsert: false, cacheControl: FL.CACHE_1ANO })
       .then(function (r) { return r.error ? null : p; }, function () { return null; });
   }
   function avisoRevisao(oque) {
@@ -356,9 +356,10 @@
     abrirAba(S.tab || 'feed');
     suporteAoAbrir();
     ping();
-    contarNotif(); if (!S.notifIv) S.notifIv = setInterval(function () { contarNotif(); conferirConvites(); }, 60000);   /* 1.7.7: avisos de @; 1.8: convites de live */
+    contarNotif(); if (!S.notifIv) S.notifIv = setInterval(function () { if (document.visibilityState === 'hidden') return; contarNotif(); conferirConvites(); }, 60000);   /* 2.0: pausa em segundo plano */   /* 1.7.7: avisos de @; 1.8: convites de live */
     ouvirConvites(); conferirConvites();
     iniciarAvisos();   /* 1.8.6 */
+    setTimeout(function () { if (S.me) FL.miniPropria(S.me); }, 6000);   /* 2.0: cópia pequena da foto do próprio perfil (avatares leves) */
     conferirLive();
     if (!S.liveIv) {
       S.liveIv = setInterval(function () { if (document.visibilityState !== 'hidden') conferirLive(); }, 30000);
@@ -435,6 +436,7 @@
   function sair() {
     pararChat(); if (S.canal) { try { sb.removeChannel(S.canal); } catch (e) {} S.canal = null; }
     if (S.canalAv) { try { sb.removeChannel(S.canalAv); } catch (e) {} S.canalAv = null; }
+    try { FL.limparCacheMidia(); } catch (e) {}   /* 2.0: URLs/imagens guardadas no aparelho saem junto com a conta */
     (window.FLAvisos ? FLAvisos.sair(sb) : Promise.resolve()).then(function () {}, function () {}).then(function () { return sb.auth.signOut(); }).finally(function () { S.me = null; S.user = null; sb._uid = null; S.tab = 'feed'; telaLogin(); });
   }
 
@@ -517,7 +519,7 @@
     telaPremium(txt);
   }
   function nomes(c) { return FL.pessoas(c); }
-  function avatar0(c, cls) { return c && c.fotos && c.fotos[0] ? '<img class="' + (cls || 'av') + '" data-foto="' + U.esc(c.fotos[0]) + '">' : '<div class="' + (cls || 'av') + ' semfoto"></div>'; }
+  function avatar0(c, cls) { return c && c.fotos && c.fotos[0] ? '<img class="' + (cls || 'av') + '" data-mini="1" data-foto="' + U.esc(c.fotos[0]) + '">' : '<div class="' + (cls || 'av') + ' semfoto"></div>'; }
   /* 1.8: bolinha verde no canto inferior direito da foto quando o perfil está online (precisa de visto_em no select) */
   function avatar(c, cls) { var d = c && c.id !== (S.me && S.me.id) ? FL.onDot(c) : ''; return d ? '<span class="avw' + (/mini/.test(cls || '') ? ' mini' : '') + '">' + avatar0(c, cls) + d + '</span>' : avatar0(c, cls); }
 
@@ -579,7 +581,7 @@
         if ((r.data || []).length < GRADE_LOTE) g.fim = true;
         var base = g.itens.length;
         g.itens = g.itens.concat(l);
-        var h = l.map(function (p, k) { return '<button class="gf" data-gi="' + (base + k) + '" aria-label="Foto de ' + U.esc(p.autor.apelido) + '">' + (p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" muted playsinline preload="metadata"></video><span class="gf-vid">▶</span>' : '<img loading="lazy" decoding="async" alt="" data-foto="' + U.esc(p.thumb || p.midia) + '">') + FL.espHtml(p.autor.id) + (p.midias && p.midias.length > 1 ? '<span class="gf-multi" title="' + p.midias.length + ' fotos/vídeos" aria-label="' + p.midias.length + ' fotos e vídeos"><i></i></span>' : '') + (p.expira_em ? '<span class="gf-tmp">⏱ ' + FL.resta(p.expira_em) + '</span>' : '') + '</button>'; }).join('');
+        var h = l.map(function (p, k) { return '<button class="gf" data-gi="' + (base + k) + '" aria-label="Foto de ' + U.esc(p.autor.apelido) + '">' + (p.tipo === 'video' ? (p.thumb ? '<img loading="lazy" decoding="async" alt="" data-foto="' + U.esc(p.thumb) + '">' : '<video data-video="' + U.esc(p.midia) + '" muted playsinline preload="none"></video>') + '<span class="gf-vid">▶</span>' : '<img loading="lazy" decoding="async" alt="" data-foto="' + U.esc(p.thumb || p.midia) + '">') + FL.espHtml(p.autor.id) + (p.midias && p.midias.length > 1 ? '<span class="gf-multi" title="' + p.midias.length + ' fotos/vídeos" aria-label="' + p.midias.length + ' fotos e vídeos"><i></i></span>' : '') + (p.expira_em ? '<span class="gf-tmp">⏱ ' + FL.resta(p.expira_em) + '</span>' : '') + '</button>'; }).join('');
         box.insertAdjacentHTML('beforeend', h);
         U.$$('.gf:not([data-l])', box).forEach(function (b) { b.dataset.l = '1'; b.onclick = function () { verFotoGrade(g, +b.dataset.gi); }; });
         FL.preencher(box);
@@ -1252,16 +1254,18 @@
   function carrosselPost(p, ms, cls) {
     var a = p.autor;
     if (p.oficial) return FL.carHtml(ms.map(function (x, k) {   /* 1.8.9: oficial = sem marca de usuário */
-      return x.t === 'video' ? '<video data-video="' + U.esc(x.p) + '" controls playsinline preload="metadata" class="car-m"></video>' : '<img class="car-m" alt="" data-foto="' + U.esc(x.p) + '" data-car-ver="' + k + '">';
+      return x.t === 'video' ? '<video data-video="' + U.esc(x.p) + '"' + (k === 0 ? posterAttr(p) : '') + ' controls playsinline preload="none" class="car-m"></video>' : '<img class="car-m" alt="" data-foto="' + U.esc(x.p) + '" data-car-ver="' + k + '">';
     }), { cls: cls || 'pm' });
     return FL.carHtml(ms.map(function (x, k) {
-      return x.t === 'video' ? videoMarcado('<video data-video="' + U.esc(x.p) + '" controls playsinline preload="metadata" class="car-m"></video>', a.apelido, a.id)
+      return x.t === 'video' ? videoMarcado('<video data-video="' + U.esc(x.p) + '"' + (k === 0 ? posterAttr(p) : '') + ' controls playsinline preload="none" class="car-m"></video>', a.apelido, a.id)
         : fotoEsp('<img class="car-m" alt="" data-foto="' + U.esc(x.p) + '" data-car-ver="' + k + '">', a.id);
     }), { cls: cls || 'pm' });
   }
   function ligarVerCarrossel(el, p) {
     U.$$('.car', el).forEach(function (car) { car.flVer = function (k) { FL.verMidias(FL.midiasDe(p), k, p.oficial ? null : p.autor && p.autor.id, p.oficial ? false : p.autor && p.autor.apelido, p.id); }; });
   }
+  /* 2.0: capa do vídeo (thumb gerado ao postar) — o vídeo só baixa quando a pessoa toca */
+  function posterAttr(p) { return p && p.tipo === 'video' && p.thumb ? ' data-poster="' + U.esc(p.thumb) + '"' : ''; }
   function arquivosPost(p) { return [p.midia, p.thumb].concat(FL.midiasDe(p).map(function (x) { return x.p; })); }
   function postCard(p, euCurti) {
     if (p.oficial) return postCardOficial(p, euCurti);
@@ -1269,7 +1273,7 @@
     var rev = p.revisao === 'pendente' ? '<div class="rev-tag">⏳ <b>Aguardando revisão</b> — só vocês veem esta postagem até a administração aprovar.</div>'
       : p.revisao === 'rejeitada' ? '<div class="rev-tag e">🚫 <b>Não aprovada</b> — a administração recusou esta imagem (fotos de crianças ou menores de idade são proibidas). Só vocês veem este aviso.</div>' : '';
     var ms = FL.midiasDe(p);
-    var midia = !p.midia || p.revisao === 'rejeitada' ? '' : ms.length > 1 ? carrosselPost(p, ms) : p.tipo === 'video' ? videoMarcado('<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>', a.apelido, a.id, FL.espAtivo(a.id) ? 'pm' : '') : fotoEsp('<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '" data-esp="' + U.esc(a.id) + '" data-qc="' + p.id + '">', a.id, 'pm');
+    var midia = !p.midia || p.revisao === 'rejeitada' ? '' : ms.length > 1 ? carrosselPost(p, ms) : p.tipo === 'video' ? videoMarcado('<video data-video="' + U.esc(p.midia) + '"' + posterAttr(p) + ' controls playsinline preload="none" class="pmid"></video>', a.apelido, a.id, FL.espAtivo(a.id) ? 'pm' : '') : fotoEsp('<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '" data-esp="' + U.esc(a.id) + '" data-qc="' + p.id + '">', a.id, 'pm');
     if (p.expira_em) rev = '<div class="tmp-tag" data-exp="' + U.esc(p.expira_em) + '">⏱ Temporária · some em ' + FL.resta(p.expira_em) + '</div>' + rev;
     return '<div class="card post" data-p="' + p.id + '"><div class="ph" data-autor="' + a.id + '">' + avatar(a) + '<div class="t"><b>' + U.esc(a.apelido) + FL.estrela(a) + '</b><span class="ptipo">' + FL.linhaTipo(a) + '</span><span class="mu sm">' + U.quando(p.created_at) + ' · ' + (p.visibilidade === 'seguidos' ? (p.user_id === S.me.id ? '👥 Só quem eu sigo' : '👥 Restrito') : '🌎 Todos') + '</span></div>' +
       '<button class="s menu" data-menu="' + p.id + '">⋯</button></div>' + rev + (p.texto ? '<p class="ptx">' + mencoesHtml(p.texto, (p.fl_mencoes || []).filter(function (m) { return !m.comment_id; })) + '</p>' : '') + midia +
@@ -1280,7 +1284,7 @@
      ver quem curtiu, comentar e responder iguais aos posts dos perfis. */
   function postCardOficial(p, euCurti) {
     var nc = (p.fl_comments[0] || {}).count || 0, nl = (p.fl_post_likes[0] || {}).count || 0, ms = FL.midiasDe(p);
-    var midia = !p.midia ? '' : ms.length > 1 ? carrosselPost(p, ms) : p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '" controls playsinline preload="metadata" class="pmid"></video>' : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '" data-qc="' + p.id + '">';
+    var midia = !p.midia ? '' : ms.length > 1 ? carrosselPost(p, ms) : p.tipo === 'video' ? '<video data-video="' + U.esc(p.midia) + '"' + posterAttr(p) + ' controls playsinline preload="none" class="pmid"></video>' : '<img class="pmid" data-foto="' + U.esc(p.midia) + '" data-ver="' + U.esc(p.midia) + '" data-qc="' + p.id + '">';
     return '<div class="card post post-of" data-p="' + p.id + '"><div class="ph ph-of">' + admAvatar('av') + '<div class="t"><b class="nome-of">' + U.esc(admNome()) + ' ' + SELO_OF + '</b><span class="ptipo">Postagem oficial do FireLove</span><span class="mu sm">' + U.quando(p.created_at) + ' · 🌎 Todos</span></div></div>' +
       (p.texto ? '<p class="ptx">' + mencoesHtml(p.texto, (p.fl_mencoes || []).filter(function (m) { return !m.comment_id; })) + '</p>' : '') + midia +
       '<div class="pacoes">' + rxBtnPost(p.id, 'data-like="' + p.id + '"') + '<button data-com="' + p.id + '">💬 <span>' + nc + '</span> comentário' + (nc === 1 ? '' : 's') + '</button></div><div class="coms" id="cm_' + p.id + '"></div></div>';
@@ -1478,6 +1482,7 @@
         return (x.tipo === 'foto' && FL.marcaOn(S.cfg) ? FL.marcaDagua(x.blob, S.me.apelido) : Promise.resolve(x.blob)).then(function (b) {
           return FL.enviar('posts', S.me.id, b, x.ext || 'jpg', x.ctype || 'image/jpeg').then(function (pth) {
             subidos.push(pth); caminhos.push({ p: pth, t: x.tipo });
+            if (k === 0 && x.tipo === 'video') return FL.posterVideo(x.blob).then(function (pb) { return pb ? FL.enviar('posts', S.me.id, pb, 'jpg', 'image/jpeg') : null; }).catch(function () { return null; }).then(function (t2) { if (t2) { thumb = t2; subidos.push(t2); } });   /* 2.0: capa leve do vídeo */
             if (k !== 0 || x.tipo !== 'foto') return;
             /* 1.6: miniatura para a grade "Fotos" (falhou? a grade usa a foto grande) */
             return FL.miniatura(b).then(function (tb) { return tb ? FL.enviar('posts', S.me.id, tb, 'jpg', 'image/jpeg') : null; }).catch(function () { return null; }).then(function (t2) { if (t2) { thumb = t2; subidos.push(t2); } });
@@ -1568,7 +1573,7 @@
       if (r.error) throw r.error;
       var l = r.data || [];
       U.$('#lst').innerHTML = l.length ? '<div class="grade">' + l.map(function (c) {
-        return '<div class="cc" data-id="' + c.id + '">' + '<div class="cc-fw">' + (c.fotos && c.fotos[0] ? fotoEsp('<img class="ft" data-foto="' + U.esc(c.fotos[0]) + '">', c.id) : '<div class="ft semfoto"></div>') + (FL.estaOnline(c) ? '<i class="on-dot cc-on" title="Online agora"></i>' : '') + '</div>' +
+        return '<div class="cc" data-id="' + c.id + '">' + '<div class="cc-fw">' + (c.fotos && c.fotos[0] ? fotoEsp('<img class="ft" data-mini="1" data-foto="' + U.esc(c.fotos[0]) + '">', c.id) : '<div class="ft semfoto"></div>') + (FL.estaOnline(c) ? '<i class="on-dot cc-on" title="Online agora"></i>' : '') + '</div>' +
           (FL.isPremium(c) ? '<span class="tag ouro pr">★</span>' : '') + '<div class="inf"><b>' + U.esc(c.apelido) + '</b><span class="ctipo">' + FL.tipoInfo(c.tipo).ic + ' ' + U.esc(FL.tipoInfo(c.tipo).nome) + '</span><span class="mu sm">' + nomes(c) + '</span><br><span class="mu sm">📍 ' + U.esc(c.cidade) + '/' + U.esc(c.uf) + '</span></div></div>';
       }).join('') + '</div>' : '<div class="vazio">Nenhum perfil encontrado' + (S.filtro.cidade || S.filtro.uf || S.filtro.tipo ? ' com esse filtro.' : ' ainda.') + '</div>';
       FL.preencher(U.$('#lst'));
@@ -1784,7 +1789,9 @@
         if (S.tab === 'conversas' && !S.pilha.length) abaConversas();
       }).subscribe();
     } catch (e) {}
-    setInterval(contarNaoLidas, 60000);
+    if (S.nlIv) return;
+    S.nlIv = setInterval(function () { if (document.visibilityState !== 'hidden') contarNaoLidas(); }, 60000);   /* 2.0: pausa em segundo plano; ao voltar confere na hora */
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && S.me) { contarNaoLidas(); if (S.chatCom) pollChat(); } });
   }
   function abaConversas() {
     if (!FL.isPremium(S.me)) {
@@ -1866,7 +1873,8 @@
       };
       ligarMenuMsgs(U.$('#ch'));
       carregarChat();
-      S.poll = setInterval(carregarChat, 8000);
+      S.chatMsgs = null; chatTick = 0;
+      S.poll = setInterval(pollChat, 8000);   /* 2.0: consulta leve (ver pollChat) */
     });
   }
   /* 1.8.2: topo do chat como no d4swing: foto redonda, apelido + ★ e, embaixo, "Online agora" / "Hoje, 21:40" / "Ontem, 21:40" / "Segunda-feira, 21:40" / "05/11/2026, 21:40" */
@@ -2087,14 +2095,47 @@
     }
     var ehVid = m.midia_tipo === 'video', outro = U.$('header h1') ? U.$('header h1').textContent : '';
     var fot = !m.foto ? '' : m.revisao === 'rejeitada' ? '<span class="rev-tag e">🚫 ' + (ehVid ? 'Vídeo recusado' : 'Foto recusada') + ' pela administração</span>'
-      : (ehVid ? videoMarcado('<video data-video="' + U.esc(m.foto) + '" controls playsinline preload="metadata" style="max-width:100%;border-radius:10px"></video>', eu ? S.me.apelido : outro, m.from_id) : fotoEsp('<img data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '" data-esp="' + U.esc(m.from_id) + '">', m.from_id)) + (m.revisao === 'pendente' ? '<span class="rev-tag">⏳ Aguardando revisão — o outro casal só vê depois de aprovado</span>' : '');
+      : (ehVid ? videoMarcado('<video data-video="' + U.esc(m.foto) + '" controls playsinline preload="none" style="max-width:100%;border-radius:10px"></video>', eu ? S.me.apelido : outro, m.from_id) : fotoEsp('<img data-foto="' + U.esc(m.foto) + '" data-ver="' + U.esc(m.foto) + '" data-esp="' + U.esc(m.from_id) + '">', m.from_id)) + (m.revisao === 'pendente' ? '<span class="rev-tag">⏳ Aguardando revisão — o outro casal só vê depois de aprovado</span>' : '');
     var aud = m.audio && window.FLAudio ? FLAudio.bolha(m.audio, m.audio_ms) : '';
     return '<div class="bal' + (eu ? ' eu' : '') + (aud ? ' com-aud' : '') + '" data-mid="' + m.id + '">' + menu + cit + fot + aud + (m.texto ? U.esc(m.texto) : '') + '<small>' + U.dataHora(m.created_at) + statusMsg(m) + '</small></div>';
   }
   var ultimoChat = '';
+  function chaveChat(id, l) { return id + ':' + l.length + ':' + (l.length ? l[l.length - 1].id : '') + ':' + l.map(function (m) { return (m.revisao === 'ok' ? '' : String(m.revisao || '')[0] || '') + (m.apagada_em ? 'x' : '') + (m.vista_em ? 'v' : '') + (m.lida ? 'l' : ''); }).join(''); }
+  function filtroConversa(id) { return 'and(from_id.eq.' + S.me.id + ',to_id.eq.' + id + '),and(from_id.eq.' + id + ',to_id.eq.' + S.me.id + ')'; }
+  /* 2.0 ECONOMIA: antes o chat aberto baixava as 300 mensagens inteiras (select *) a cada 8 s, mesmo com o app em segundo plano.
+     Agora, a cada 8 s (só com o app na tela): 1) pergunta só se chegou mensagem nova (id, 1 linha) -> se sim, recarrega como antes;
+     2) se tenho mensagem enviada ainda sem "lida"/"vista"/em revisão, confere só o estado delas (poucas colunas);
+     3) a cada ~32 s confere o estado de todas (5 colunas) para pegar "apagada para todos" -> mudou? recarrega como antes.
+     Mensagem que chega para mim continua aparecendo na hora pelo Realtime. */
+  var chatTick = 0;
+  function pollChat() {
+    var id = S.chatCom; if (!id || !U.$('#ch') || document.visibilityState === 'hidden' || (window.FLAudio && FLAudio.ocupado())) return;
+    if (!S.chatMsgs) return carregarChat();
+    chatTick++;
+    var l = S.chatMsgs, ult = l.length ? l[l.length - 1].created_at : null;
+    var q = sb.from('fl_messages').select('id').or(filtroConversa(id)); if (ult) q = q.gt('created_at', ult);
+    q.limit(1).then(function (r) {
+      if (S.chatCom !== id || r.error) return;
+      if ((r.data || []).length) return carregarChat();
+      var pend = l.filter(function (m) { return m.from_id === S.me.id && !m.apagada_em && (!m.lida || (m.temporaria && !m.vista_em) || (m.revisao && m.revisao !== 'ok')); }).slice(-40);
+      if (chatTick % 4 === 0) {
+        return sb.from('fl_messages').select('id,revisao,apagada_em,vista_em,lida').or(filtroConversa(id)).order('created_at', { ascending: true }).limit(300).then(function (r2) {
+          if (S.chatCom !== id || r2.error) return;
+          if (chaveChat(id, r2.data || []) !== ultimoChat) carregarChat();
+        });
+      }
+      if (!pend.length) return;
+      return sb.from('fl_messages').select('id,revisao,apagada_em,vista_em,lida').in('id', pend.map(function (m) { return m.id; })).then(function (r3) {
+        if (S.chatCom !== id || r3.error) return;
+        var por = {}; pend.forEach(function (m) { por[m.id] = m; });
+        var mudou = (r3.data || []).length !== pend.length || (r3.data || []).some(function (x) { var m = por[x.id]; return !m || !!m.lida !== !!x.lida || !!m.vista_em !== !!x.vista_em || !!m.apagada_em !== !!x.apagada_em || (m.revisao || '') !== (x.revisao || ''); });
+        if (mudou) carregarChat();
+      });
+    });
+  }
   function carregarChat() {
     var id = S.chatCom; if (!id || !U.$('#ch')) return;
-    sb.from('fl_messages').select('*').or('and(from_id.eq.' + S.me.id + ',to_id.eq.' + id + '),and(from_id.eq.' + id + ',to_id.eq.' + S.me.id + ')').order('created_at', { ascending: true }).limit(300).then(function (r) {
+    sb.from('fl_messages').select('*').or(filtroConversa(id)).order('created_at', { ascending: true }).limit(300).then(function (r) {
       if (r.error || !U.$('#ch') || S.chatCom !== id) return;
       S.chatMsgs = r.data || [];
       /* 1.7.8: citadas fora da lista carregada (antigas, ou escondidas para mim) — busca uma vez pelo RLS; sem acesso = indisponível */
@@ -2107,7 +2148,7 @@
           ultimoChat = ''; carregarChat();
         });
       }
-      var l = r.data || [], chave = id + ':' + l.length + ':' + (l.length ? l[l.length - 1].id : '') + ':' + l.map(function (m) { return (m.revisao === 'ok' ? '' : m.revisao[0]) + (m.apagada_em ? 'x' : '') + (m.vista_em ? 'v' : '') + (m.lida ? 'l' : ''); }).join('');
+      var l = r.data || [], chave = chaveChat(id, l);
       if (chave !== ultimoChat && !(window.FLAudio && FLAudio.ocupado())) {   /* não redesenha no meio de um áudio tocando */
         ultimoChat = chave;
         U.$('#ch').innerHTML = l.length ? l.map(function (m) {
@@ -2478,7 +2519,7 @@
           U.$('#cok', el).innerHTML = '<span class="spin"></span> Anexando ao pedido...';
           if (num) { U.$('#cenv', el).style.display = ''; U.$('#cesc', el).textContent = '🔁 Escolher outro comprovante'; }
           var path = S.me.id + '/' + o.id + '-' + Date.now().toString(36) + (pdf ? '.pdf' : '.jpg');
-          return sb.storage.from('fl-comprovantes').upload(path, arq, { contentType: arq.type, upsert: false }).then(function (u) {
+          return sb.storage.from('fl-comprovantes').upload(path, arq, { contentType: arq.type, upsert: false, cacheControl: FL.CACHE_1ANO }).then(function (u) {
             if (u.error) throw u.error;
             return sb.rpc('fl_set_comprovante', { p_id: o.id, p_path: path });
           }).then(function (x) {
