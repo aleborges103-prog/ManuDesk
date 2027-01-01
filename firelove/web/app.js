@@ -361,10 +361,27 @@
     iniciarAvisos();   /* 1.8.6 */
     setTimeout(function () { if (S.me) FL.miniPropria(S.me); }, 6000);   /* 2.0: cópia pequena da foto do próprio perfil (avatares leves) */
     conferirLive();
+    if (!S.vipIv) {   /* 2.0.2: o ADM pode ligar/desligar o VIP grátis com o app aberto -> confere ao voltar para o app (no máx. a cada 2 min) */
+      S.vipIv = 1;
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && S.me) atualizarVip(false); });
+    }
     if (!S.liveIv) {
       S.liveIv = setInterval(function () { if (document.visibilityState !== 'hidden') conferirLive(); }, 30000);
       document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') conferirLive(); });
     }
+  }
+  /* 2.0.2: relê só fl_settings.vip_geral (poucos bytes). forcar = ignora o intervalo de 2 min. Mudou -> redesenha a tela (menos no chat). */
+  function atualizarVip(forcar) {
+    var agora = Date.now();
+    if (!forcar && S.vipEm && agora - S.vipEm < 120000) return Promise.resolve();
+    S.vipEm = agora;
+    return sb.from('fl_settings').select('vip_geral').eq('id', 1).maybeSingle().then(function (r) {
+      if (r.error || !r.data) return;
+      var v = !!r.data.vip_geral; S.cfg = S.cfg || {}; FL.CFG = S.cfg;
+      if (v === !!S.cfg.vip_geral) return;
+      S.cfg.vip_geral = v;
+      if (!S.chatCom && !forcar) { toast(v ? '🎁 VIP grátis liberado para todos!' : 'VIP grátis encerrado.'); S.pilha = []; abrirAba(S.tab); }
+    }, function () {});
   }
   /* 1.9.2: bolinha do botão "Live" do cabeçalho — VERDE (pulsando) quando existe live ativa que este perfil pode ver, vermelha quando não.
      RPC fl_live_agora (security invoker = RLS de sempre: lives só para Premium/ADM, bloqueio nos 2 sentidos, banido/não aprovado fora;
@@ -516,6 +533,7 @@
   function travado(acao) {
     var txt = { chamar: 'Conversar no privado é exclusivo do Premium.', responder: 'Usar as conversas é exclusivo do Premium.', ver_curtidas: 'Ver quem curtiu vocês é exclusivo do Premium.', seguidores: 'Ver quem segue vocês é exclusivo do Premium.', video: 'Postar vídeos é exclusivo do Premium.', live: 'Lives (transmitir e assistir) são exclusivas do Premium.' }[acao];
     if (S.me.status === 'pendente') return aviso('Seu perfil ainda está em análise. Assim que for aprovado, vocês poderão usar tudo.');
+    if (FL.vipGeral()) return atualizarVip(true).then(function () { if (FL.isPremium(S.me)) { aviso('🎁 VIP grátis liberado: vocês já podem usar tudo do Premium, sem pagar nada.', '👑 VIP grátis'); S.pilha = []; abrirAba(S.tab); } else telaPremium(txt); });   /* 2.0.2 */
     telaPremium(txt);
   }
   function nomes(c) { return FL.pessoas(c); }
@@ -2340,13 +2358,13 @@
     var st = { pendente: '<span class="tag w">⏳ Em análise</span>', aprovado: '<span class="tag ok">✓ Aprovado</span>', bloqueado: '<span class="tag e">Bloqueado</span>' }[c.status];
     var mn = casca('Meu perfil', (c.fotos.length ? '<div class="fotos">' + c.fotos.map(function (f) { return '<img data-foto="' + U.esc(f) + '" data-ver="' + U.esc(f) + '">'; }).join('') + '</div>' : '<div class="banner i">Adicionem fotos do casal (sem nudez).</div>') +
       '<div class="card"><div class="between"><h3>' + U.esc(c.apelido) + FL.estrela(c) + '</h3>' + st + '</div><div class="mu sm">' + nomes(c) + '</div><div id="fi">' + perfilTopo(c, {}, c.visualizacoes) + '</div>' +
-      '<p>' + (prem ? '<span class="tag ouro">★ Premium' + (FL.diasRestantes(c) > 0 ? ' até ' + U.data(c.premium_until) : ' 🎁 liberado grátis') + '</span>' : '<span class="tag g">Conta Free</span>') + '</p>' +
+      '<p>' + (prem && FL.vipGeral() ? '<span class="tag ouro">★ Premium · 🎁 VIP grátis liberado</span>' : prem ? '<span class="tag ouro">★ Premium' + (FL.diasRestantes(c) > 0 ? ' até ' + U.data(c.premium_until) : ' 🎁 liberado grátis') + '</span>' : '<span class="tag g">Conta Free</span>') + '</p>' +
       bioHTML(c) +
       '<div class="row" style="margin-top:12px"><button class="s" id="pe">✏️ Editar perfil</button><button class="s p" id="pn">➕ Postar</button></div>' +
       '<div class="row" style="margin-top:8px"><button class="s" id="psg">👥 Seguidores</button><button class="s" id="psq">➡️ Seguindo</button></div></div>' +
       '<div id="mp"></div><div id="convbox"></div>' +
       '<div class="card"><h3>Ajustes</h3>' +
-      '<button class="b bo" id="a1">👑 ' + (prem ? 'Renovar Premium' : 'Planos Premium') + '</button>' +
+      '<button class="b bo" id="a1">' + (FL.vipGeral() ? '🎁 VIP grátis liberado' : '👑 ' + (prem ? 'Renovar Premium' : 'Planos Premium')) + '</button>' +
       '<button class="b b2" id="a2">🧾 Meus pagamentos</button><button class="b b2" id="a3">🚫 Perfis bloqueados</button><button class="b b2" id="a4">📄 Termos de uso e privacidade</button><button class="b b2" id="a8">🔥 FireLove Suporte' + (S.supNaoLidas ? ' <span class="nlida">' + S.supNaoLidas + '</span>' : '') + '</button>' +
       '<button class="b b2" id="a5">Sair</button><button class="b b3" id="a6">Excluir minha conta</button><p class="mu sm" style="text-align:center">' + U.esc(S.user.email) + '</p>' +
       '<p class="mu sm" style="text-align:center;opacity:.7">FireLove ' + U.esc(FL_CFG.versao) + '</p></div>');
@@ -2476,6 +2494,7 @@
     S.pilha.push(S.atual); S.atual = function () { telaPremium(motivo); };
     var prem = FL.isPremium(S.me);
     var mn = casca('Premium', '<div class="vazio"><span class="spin"></span></div>', { voltar: true, semPremium: true, semAviso: true, semLive: true });
+    if (FL.vipGeral()) return telaVipGeral(mn);   /* 2.0.2: VIP grátis ligado pelo ADM -> sem planos, preços, cupom nem PIX */
     sb.from('fl_plans').select('*').eq('ativo', true).order('ordem').then(function (r) {
       var pl = r.data || [];
       mn.innerHTML = (motivo ? '<div class="banner i">🔒 ' + U.esc(motivo) + '</div>' : '') +
@@ -2512,7 +2531,17 @@
       U.$$('[data-pl]', mn).forEach(function (d) { d.onclick = function () { pagar(pl.filter(function (p) { return p.id === d.dataset.pl; })[0], cupom); }; });
     });
   }
+  var BENEFICIOS = '💬 Conversar no privado com qualquer perfil<br>🎬 Postar vídeos (além de fotos)<br>🔴 Transmitir e assistir lives<br>👥 Ver quem segue vocês<br>❤️ Ver quem curtiu vocês e os matches<br>👀 Ver quem visitou o perfil<br><span class="estrela">★</span> Estrela dourada no nome';
+  /* 2.0.2: tela de Premium quando o ADM liga "VIP grátis para todos" */
+  function telaVipGeral(mn) {
+    var pend = S.me && S.me.status === 'pendente';
+    mn.innerHTML = '<div class="card vipg" style="text-align:center"><div style="font-size:42px">🎁</div><h3>VIP grátis liberado</h3>' +
+      '<p><span class="tag ouro">★ Premium liberado para todos</span></p>' +
+      (pend ? '<p class="mu sm">Assim que o perfil de vocês for aprovado, tudo abaixo já fica liberado.</p>' : '<p class="mu sm">Vocês já podem usar tudo do Premium, sem pagar nada.</p>') +
+      '<p style="text-align:left;line-height:1.7">' + BENEFICIOS + '</p></div>';
+  }
   function pagar(plano, cupom) {
+    if (FL.vipGeral()) return aviso('🎁 VIP grátis liberado: não é preciso pagar nada agora.', '👑 VIP grátis');   /* 2.0.2 */
     if (S.me.status === 'pendente') aviso('Vocês podem pagar agora, mas o Premium só funciona depois que o perfil for aprovado.');
     carregando(true, 'Gerando o PIX...');
     sb.from('fl_settings').select('*').eq('id', 1).single().then(function (rs) {
@@ -2635,9 +2664,10 @@
       var l = r.data || [], tg = { pendente: 'w', aguardando: 'w', pago: 'ok', cancelado: 'g', estornado: 'e' }, nm = { pendente: 'Aguardando pagamento', aguardando: 'Em conferência', pago: 'Pago', cancelado: 'Cancelado', estornado: 'Estornado' };
       mn.innerHTML = l.length ? l.map(function (p) {
         return '<div class="card"><div class="between"><b>' + U.esc(p.plano_nome) + ' · ' + U.money(p.valor) + '</b><span class="tag ' + tg[p.status] + '">' + nm[p.status] + '</span></div><div class="mu sm">' + U.dataHora(p.created_at) + ' · pedido ' + U.esc(p.txid) + '</div>' +
-          (p.status === 'pendente' && p.copia_cola ? '<button class="s" data-cc="' + U.esc(p.id) + '" style="margin-top:8px">Ver código PIX</button>' : '') +
+          (p.status === 'pendente' && p.copia_cola && !FL.vipGeral() ? '<button class="s" data-cc="' + U.esc(p.id) + '" style="margin-top:8px">Ver código PIX</button>' : '') +
           (p.status === 'aguardando' ? (p.comprovante ? '<div class="mu sm">📎 Comprovante anexado</div>' : '') + '<button class="s" data-cp="' + U.esc(p.id) + '" style="margin-top:8px">📲 Enviar comprovante</button>' : '') + '</div>';
       }).join('') : '<div class="vazio">Nenhum pagamento ainda.</div>';
+      if (FL.vipGeral()) mn.insertAdjacentHTML('afterbegin', '<div class="banner i">🎁 VIP grátis liberado: não é preciso pagar nada agora.</div>');   /* 2.0.2 */
       U.$$('[data-cc]', mn).forEach(function (b) { b.onclick = function () { var p = l.filter(function (x) { return x.id === b.dataset.cc; })[0]; telaPix({ id: p.id, valor: p.valor, plano_nome: p.plano_nome, txid: p.txid, copia_cola: p.copia_cola, status: p.status }); }; });
       U.$$('[data-cp]', mn).forEach(function (b) { b.onclick = function () {
         var p = l.filter(function (x) { return x.id === b.dataset.cp; })[0];
