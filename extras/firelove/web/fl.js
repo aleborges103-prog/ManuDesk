@@ -6,9 +6,11 @@ var FL = (function () {
   function abs(p) { return new URL(p, location.href).href; }
 
   /* ---------- Regras de plano ---------- */
+  /* 2.0.2: chave "VIP grátis para todos" do ADM (fl_settings.vip_geral). Ligada = todo perfil aprovado é Premium e nenhuma cobrança aparece. */
+  D.vipGeral = function () { return !!(D.CFG && D.CFG.vip_geral); };
   D.isPremium = function (c, agora) {
     agora = agora ? new Date(agora) : new Date();
-    if (c && c.status === 'aprovado' && D.CFG && D.CFG.vip_geral) return true;   /* 1.9.9: VIP grátis para todos (ADM) */
+    if (c && c.status === 'aprovado' && D.vipGeral()) return true;   /* 1.9.9/2.0.2: VIP grátis para todos (ADM) — espelho de fl_is_premium no banco */
     return !!(c && c.status === 'aprovado' && c.premium_until && new Date(c.premium_until).getTime() > agora.getTime());
   };
   D.diasRestantes = function (c) {
@@ -51,6 +53,7 @@ var FL = (function () {
     if (/FL_NUMERO_PROIBIDO/.test(m)) return Filtro.MSG;
     if (/FL_EMAIL_BANIDO|Database error saving new user/i.test(m)) return 'Este e-mail foi banido do FireLove e não pode ser usado.';
     if (/banned/i.test(m)) return 'Esta conta foi banida do FireLove.';
+    if (/FL_VIP_GERAL/.test(m)) return '🎁 VIP grátis liberado: não é preciso pagar nada agora.';   /* 2.0.2 */
     var ct = m.match(/FL_(?:CURTIR|PUSH|POST|REACAO): ?([^\n]*)/); if (ct) return ct[1];   /* 1.8.6 */
     if (/FL_SO_PREMIUM/.test(m)) return 'Isso é exclusivo do Premium.';
     var mi = m.match(/FL_MIDIAS(?:_GRANDE)?: ?([^\n]*)/); if (mi) return mi[1].charAt(0).toUpperCase() + mi[1].slice(1) + '.';   /* 1.8.5 */
