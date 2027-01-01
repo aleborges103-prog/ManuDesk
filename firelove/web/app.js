@@ -1782,7 +1782,7 @@
     try {
       S.canal = sb.channel('fl-msg-' + S.me.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'fl_messages', filter: 'to_id=eq.' + S.me.id }, function (p) {
         var m = p.new;
-        if (S.chatCom === m.from_id) return carregarChat();
+        if (S.chatCom === m.from_id) return carregarNovas();   /* 2.0.1: só a(s) nova(s) */
         contarNaoLidas();
         if (NATIVE && FLNative.alerta) try { FLNative.alerta(); } catch (e) {}
         toast('💬 Nova mensagem');
@@ -1818,7 +1818,7 @@
       });
     }).catch(function (e) { mn.innerHTML = '<div class="vazio">' + U.esc(FL.erro(e)) + '</div>'; });
   }
-  function pararChat() { if (S.poll) clearInterval(S.poll); S.poll = null; S.chatCom = null; ultimoChat = '';   /* 1.7: sem isso, reabrir a MESMA conversa deixava o chat vazio */ if (S.grav) { S.grav.cancelar(); S.grav = null; } if (window.FLAudio) FLAudio.pararTudo(); S.resp = null; document.body.classList.remove('com-resp'); var b = U.$('.envio'); if (b) b.remove(); }
+  function pararChat() { if (S.poll) clearInterval(S.poll); S.poll = null; S.chatCom = null; ultimoChat = ''; S.chatMsgs = null; S.chatMais = false; if (S.chatRolar) { window.removeEventListener('scroll', S.chatRolar); S.chatRolar = null; }   /* 1.7: sem isso, reabrir a MESMA conversa deixava o chat vazio */ if (S.grav) { S.grav.cancelar(); S.grav = null; } if (window.FLAudio) FLAudio.pararTudo(); S.resp = null; document.body.classList.remove('com-resp'); var b = U.$('.envio'); if (b) b.remove(); }
   function abrirChat(id) {
     pararChat();
     if (!FL.isPremium(S.me)) return travado('chamar');
@@ -1844,7 +1844,7 @@
       if (window.FLAudio) S.grav = FLAudio.ligar({ barra: bar, botao: U.$('#cm'), enviar: function (blob, ms, tipo) {
         toast('Enviando áudio…');
         var rp = S.resp;
-        FLAudio.enviar(sb, S.me.id, id, blob, ms, tipo, rp).then(function () { if (S.resp === rp) cancelarResposta(); carregarChat(); }).catch(function (e) { erroResposta(e); });
+        FLAudio.enviar(sb, S.me.id, id, blob, ms, tipo, rp).then(function () { if (S.resp === rp) cancelarResposta(); carregarNovas(); }).catch(function (e) { erroResposta(e); });
       } });
       else U.$('#cm').remove();
       U.$('#ce').onclick = function () {
@@ -1872,8 +1872,9 @@
         };
       };
       ligarMenuMsgs(U.$('#ch'));
+      S.chatMsgs = null; chatTick = 0; S.chatMais = false; S.chatAntigasOn = false; S.chatNlVelhas = false; S.chatSeq = (S.chatSeq || 0) + 1;   /* 2.0.1: zera ANTES de carregar */
       carregarChat();
-      S.chatMsgs = null; chatTick = 0;
+      if (!S.chatRolar) { S.chatRolar = rolarChat; window.addEventListener('scroll', rolarChat, { passive: true }); }
       S.poll = setInterval(pollChat, 8000);   /* 2.0: consulta leve (ver pollChat) */
     });
   }
@@ -1906,7 +1907,7 @@
       if (pend) avisoRevisao(vid ? 'o vídeo' : 'a foto', vid && vid.motivoRev);
       if (U.$('#ct') && txt) U.$('#ct').value = '';
       if (rp && S.resp === rp) cancelarResposta();
-      carregarChat();
+      carregarNovas();
     }).catch(function (e) { erroResposta(e); });
   }
   /* 1.7: prévia antes de enviar no chat, com "⏱ Temporária (some depois de ver)". Igual no iPhone, Android e PC
@@ -1938,7 +1939,7 @@
             carregando(false);
             if (r.error) { FL.apagarArquivos([p]); throw r.error; }
             if (rp && S.resp === rp) cancelarResposta();
-            toast('⏱ Enviada como temporária'); carregarChat();
+            toast('⏱ Enviada como temporária'); carregarNovas();
           });
         });
       }
@@ -2068,7 +2069,7 @@
   }
   function irParaCitada(mid) {
     var b = mid && U.$('#ch .bal[data-mid="' + mid + '"]');
-    if (!b) return toast(mid && msgPorId(mid) && resumoMsg(msgPorId(mid)) !== null ? 'A mensagem original é antiga e não está carregada.' : 'Mensagem indisponível.');
+    if (!b) return toast(mid && msgPorId(mid) && resumoMsg(msgPorId(mid)) !== null ? 'A mensagem original é antiga e não está carregada. Role até o topo para carregar as anteriores.' : 'Mensagem indisponível.');
     try { b.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { b.scrollIntoView(); }
     b.classList.remove('pisca'); void b.offsetWidth; b.classList.add('pisca');
     setTimeout(function () { b.classList.remove('pisca'); }, 1600);
@@ -2108,6 +2109,12 @@
      3) a cada ~32 s confere o estado de todas (5 colunas) para pegar "apagada para todos" -> mudou? recarrega como antes.
      Mensagem que chega para mim continua aparecendo na hora pelo Realtime. */
   var chatTick = 0;
+  /* 2.0.1: o chat carrega só as 50 mensagens MAIS RECENTES (antes: as 300 MAIS ANTIGAS -> conversa com mais de 300 escondia as novas).
+     Rolar até o topo (ou tocar em "Mensagens anteriores") traz mais 50 antigas de cada vez, mantendo a posição da tela.
+     S.chatMsgs = janela carregada (ordem crescente). Recarga completa = só a janela (created_at >= a mais antiga carregada);
+     mensagem nova (Realtime/envio/poll) = só as mais novas que a última (carregarNovas). */
+  var CHAT_PAG = 50;
+  function chatDesde() { var l = S.chatMsgs; return l && l.length ? l[0].created_at : null; }
   function pollChat() {
     var id = S.chatCom; if (!id || !U.$('#ch') || document.visibilityState === 'hidden' || (window.FLAudio && FLAudio.ocupado())) return;
     if (!S.chatMsgs) return carregarChat();
@@ -2116,10 +2123,12 @@
     var q = sb.from('fl_messages').select('id').or(filtroConversa(id)); if (ult) q = q.gt('created_at', ult);
     q.limit(1).then(function (r) {
       if (S.chatCom !== id || r.error) return;
-      if ((r.data || []).length) return carregarChat();
+      if ((r.data || []).length) return carregarNovas();
       var pend = l.filter(function (m) { return m.from_id === S.me.id && !m.apagada_em && (!m.lida || (m.temporaria && !m.vista_em) || (m.revisao && m.revisao !== 'ok')); }).slice(-40);
       if (chatTick % 4 === 0) {
-        return sb.from('fl_messages').select('id,revisao,apagada_em,vista_em,lida').or(filtroConversa(id)).order('created_at', { ascending: true }).limit(300).then(function (r2) {
+        /* 2.0.1: estado geral só das mensagens carregadas (da mais antiga carregada em diante) */
+        var q2 = sb.from('fl_messages').select('id,revisao,apagada_em,vista_em,lida').or(filtroConversa(id)), d = chatDesde(); if (d) q2 = q2.gte('created_at', d);
+        return q2.order('created_at', { ascending: true }).limit(l.length + CHAT_PAG).then(function (r2) {
           if (S.chatCom !== id || r2.error) return;
           if (chaveChat(id, r2.data || []) !== ultimoChat) carregarChat();
         });
@@ -2133,34 +2142,105 @@
       });
     });
   }
+  /* recarga completa da janela carregada (1ª abertura: as 50 mais recentes) */
   function carregarChat() {
     var id = S.chatCom; if (!id || !U.$('#ch')) return;
-    sb.from('fl_messages').select('*').or(filtroConversa(id)).order('created_at', { ascending: true }).limit(300).then(function (r) {
-      if (r.error || !U.$('#ch') || S.chatCom !== id) return;
-      S.chatMsgs = r.data || [];
-      /* 1.7.8: citadas fora da lista carregada (antigas, ou escondidas para mim) — busca uma vez pelo RLS; sem acesso = indisponível */
-      var tem = {}; S.chatMsgs.forEach(function (m) { tem[m.id] = 1; });
-      var falta = S.chatMsgs.filter(function (m) { return m.reply_to && !tem[m.reply_to] && !(m.reply_to in S.citadas); }).map(function (m) { return m.reply_to; });
-      if (falta.length) {
-        return sb.from('fl_messages').select('id,from_id,to_id,texto,foto,midia_tipo,audio,temporaria,apagada_em,revisao').in('id', falta).then(function (rc) {
-          falta.forEach(function (f) { S.citadas[f] = null; });
-          (rc.data || []).forEach(function (o) { S.citadas[o.id] = o; });
-          ultimoChat = ''; carregarChat();
-        });
-      }
-      var l = r.data || [], chave = chaveChat(id, l);
-      if (chave !== ultimoChat && !(window.FLAudio && FLAudio.ocupado())) {   /* não redesenha no meio de um áudio tocando */
-        ultimoChat = chave;
-        U.$('#ch').innerHTML = l.length ? l.map(function (m) {
-          return balMsg(m);
-        }).join('') : '<div class="vazio">Digam oi! 👋<br><span class="sm">Sejam gentis e respeitem os limites do outro perfil.' + (FL.filtros.numeros ? ' Números e contatos são bloqueados.' : '') + '</span></div>';
-        FL.preencher(U.$('#ch')).then(function () { window.scrollTo(0, document.body.scrollHeight); });
-        if (window.FLAudio) FLAudio.preencher(sb, U.$('#ch'));
-        window.scrollTo(0, document.body.scrollHeight);
-      }
-      var nl = l.filter(function (m) { return m.to_id === S.me.id && !m.lida; }).map(function (m) { return m.id; });
-      if (nl.length && document.visibilityState !== 'hidden') sb.from('fl_messages').update({ lida: true }).in('id', nl).then(contarNaoLidas);   /* 1.8: só marca (Visualizada) com o chat na tela */
+    var seq = S.chatSeq = (S.chatSeq || 0) + 1, desde = chatDesde();
+    var q = sb.from('fl_messages').select('*').or(filtroConversa(id));
+    q = desde ? q.gte('created_at', desde).order('created_at', { ascending: false }).limit(Math.max(S.chatMsgs.length + CHAT_PAG, 2 * CHAT_PAG))
+      : q.order('created_at', { ascending: false }).limit(CHAT_PAG);
+    q.then(function (r) {
+      if (r.error || !U.$('#ch') || S.chatCom !== id || seq !== S.chatSeq) return;
+      var l = (r.data || []).slice().reverse(), lim = desde ? Math.max(S.chatMsgs.length + CHAT_PAG, 2 * CHAT_PAG) : CHAT_PAG;
+      if (!desde || l.length >= lim) S.chatMais = l.length >= lim || (!!desde && S.chatMais);
+      aplicarChat(id, l, false);
     });
+  }
+  /* só as mensagens mais novas que a última carregada (Realtime, envio, poll) */
+  function carregarNovas() {
+    var id = S.chatCom; if (!id || !U.$('#ch')) return;
+    var l0 = S.chatMsgs; if (!l0 || !l0.length) return carregarChat();
+    var seq = S.chatSeq, ult = l0[l0.length - 1].created_at;
+    sb.from('fl_messages').select('*').or(filtroConversa(id)).gt('created_at', ult).order('created_at', { ascending: true }).limit(CHAT_PAG).then(function (r) {
+      if (r.error || !U.$('#ch') || S.chatCom !== id) return;
+      if (seq !== S.chatSeq) return;   /* uma recarga completa começou depois: ela já traz tudo */
+      var nv = r.data || []; if (!nv.length) return;
+      if (nv.length >= CHAT_PAG) return carregarChat();
+      var tem = {}; S.chatMsgs.forEach(function (m) { tem[m.id] = 1; });
+      aplicarChat(id, S.chatMsgs.concat(nv.filter(function (m) { return !tem[m.id]; })), false);
+    });
+  }
+  /* mais 50 antigas (rolou até o topo) */
+  function carregarAntigas() {
+    var id = S.chatCom, ch = U.$('#ch'); if (!id || !ch || !S.chatMais || S.chatAntigasOn) return;
+    var d = chatDesde(); if (!d) return;
+    S.chatAntigasOn = true;
+    var bt = U.$('#chmais'); if (bt) bt.innerHTML = '<span class="spin"></span>';
+    var seq = S.chatSeq;
+    sb.from('fl_messages').select('*').or(filtroConversa(id)).lt('created_at', d).order('created_at', { ascending: false }).limit(CHAT_PAG).then(function (r) {
+      S.chatAntigasOn = false;
+      if (!U.$('#ch') || S.chatCom !== id) return;
+      if (r.error) { var b2 = U.$('#chmais'); if (b2) b2.textContent = '⬆ Mensagens anteriores'; return; }
+      if (seq !== S.chatSeq) { S.chatSeq++; }   /* invalida recarga em andamento (ela usava a janela antiga) */
+      var old = (r.data || []).slice().reverse();
+      S.chatMais = old.length >= CHAT_PAG;
+      var tem = {}; S.chatMsgs.forEach(function (m) { tem[m.id] = 1; });
+      aplicarChat(id, old.filter(function (m) { return !tem[m.id]; }).concat(S.chatMsgs), true);
+    }, function () { S.chatAntigasOn = false; });
+  }
+  function rolarChat() {
+    if (!S.chatCom || !U.$('#ch') || !S.chatMais || S.chatAntigasOn) return;
+    if ((window.scrollY || document.documentElement.scrollTop || 0) < 120) carregarAntigas();
+  }
+  function aplicarChat(id, l, antigas) {
+    S.chatMsgs = l;
+    /* 1.7.8: citadas fora da lista carregada (antigas, ou escondidas para mim) — busca uma vez pelo RLS; sem acesso = indisponível */
+    var tem = {}; l.forEach(function (m) { tem[m.id] = 1; });
+    var falta = l.filter(function (m) { return m.reply_to && !tem[m.reply_to] && !(m.reply_to in S.citadas); }).map(function (m) { return m.reply_to; });
+    if (falta.length) {
+      falta.forEach(function (f) { S.citadas[f] = null; });
+      sb.from('fl_messages').select('id,from_id,to_id,texto,foto,midia_tipo,audio,temporaria,apagada_em,revisao').in('id', falta).then(function (rc) {
+        (rc.data || []).forEach(function (o) { S.citadas[o.id] = o; });
+        if (S.chatCom === id && U.$('#ch')) { ultimoChat = ''; desenharChat(id, 'manter'); }
+      });
+    }
+    desenharChat(id, antigas ? 'antigas' : '');
+    var nl = l.filter(function (m) { return m.to_id === S.me.id && !m.lida; }).map(function (m) { return m.id; });
+    if (document.visibilityState === 'hidden') return;   /* 1.8: só marca (Visualizada) com o chat na tela */
+    if (nl.length) sb.from('fl_messages').update({ lida: true }).in('id', nl).then(function (ru) { if (!ru.error) { l.forEach(function (m) { if (nl.indexOf(m.id) >= 0) m.lida = true; }); if (S.chatMsgs === l && ultimoChat) ultimoChat = chaveChat(id, l); } contarNaoLidas(); });
+    /* 2.0.1: não lidas mais antigas que a janela (mais de 50 sem abrir) — só os ids, uma vez por conversa aberta */
+    if (!antigas && S.chatMais && !S.chatNlVelhas && l.length) {
+      S.chatNlVelhas = true;
+      sb.from('fl_messages').select('id').eq('from_id', id).eq('to_id', S.me.id).eq('lida', false).lt('created_at', l[0].created_at).limit(500).then(function (rv) {
+        var ids = (rv.data || []).map(function (x) { return x.id; });
+        if (ids.length && S.chatCom === id) sb.from('fl_messages').update({ lida: true }).in('id', ids).then(contarNaoLidas);
+      });
+    }
+  }
+  function desenharChat(id, modo) {
+    var ch = U.$('#ch'), l = S.chatMsgs || []; if (!ch) return;
+    var antigas = modo === 'antigas', chave = chaveChat(id, l), mais = S.chatMais ? '1' : '0';
+    if ((chave === ultimoChat && mais === ch.dataset.mais) || (window.FLAudio && FLAudio.ocupado())) return;   /* não redesenha no meio de um áudio tocando */
+    var primeira = !ch.dataset.desenhou, ultAntes = ch.dataset.ult || '';
+    var y = window.scrollY || document.documentElement.scrollTop || 0;
+    var noFim = (window.innerHeight + y) >= document.body.scrollHeight - 160;
+    var ancora = antigas ? U.$('.bal[data-mid]', ch) : null, topoAnc = ancora ? ancora.getBoundingClientRect().top : 0, ancId = ancora ? ancora.dataset.mid : '';
+    var ultNova = l.length ? l[l.length - 1] : null, novaMinha = ultNova && ultNova.id !== ultAntes && ultNova.from_id === S.me.id;
+    var fim = !antigas && (primeira || (modo !== 'manter' && (noFim || novaMinha)));
+    ultimoChat = chave; ch.dataset.mais = mais; ch.dataset.desenhou = '1';
+    ch.dataset.ult = ultNova ? ultNova.id : '';
+    ch.innerHTML = l.length ? (S.chatMais ? '<button class="ch-mais" id="chmais">⬆ Mensagens anteriores</button>' : (l.length >= CHAT_PAG ? '<div class="ch-ini">Início da conversa</div>' : '')) + l.map(function (m) {
+      return balMsg(m);
+    }).join('') : '<div class="vazio">Digam oi! 👋<br><span class="sm">Sejam gentis e respeitem os limites do outro perfil.' + (FL.filtros.numeros ? ' Números e contatos são bloqueados.' : '') + '</span></div>';
+    var bm = U.$('#chmais', ch); if (bm) bm.onclick = function (e) { e.stopPropagation(); carregarAntigas(); };
+    var manter = function () {
+      if (!ancId) return;
+      var a = U.$('#ch .bal[data-mid="' + ancId + '"]'); if (!a) return;
+      window.scrollTo(0, (window.scrollY || document.documentElement.scrollTop || 0) + a.getBoundingClientRect().top - topoAnc);
+    };
+    if (antigas) manter(); else if (fim) window.scrollTo(0, document.body.scrollHeight); else window.scrollTo(0, y);
+    FL.preencher(ch).then(function () { if (antigas) manter(); else if (fim) window.scrollTo(0, document.body.scrollHeight); });
+    if (window.FLAudio) FLAudio.preencher(sb, ch);
   }
 
   /* ================= LIVES (só Premium) ================= */

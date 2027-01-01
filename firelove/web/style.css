@@ -757,3 +757,7 @@ header button.live-btn{display:inline-flex;align-items:center;gap:5px}
 /* 1.9.4 convites */
 .conv-prog{height:10px;border-radius:6px;background:#f1e3e0;overflow:hidden;margin-top:8px}.conv-prog i{display:block;height:100%;background:linear-gradient(90deg,#ff5a3c,#e0245e);border-radius:6px}
 .conv-adm .cv-it{border-top:1px solid var(--bd);padding:8px 0}.conv-adm .cv-sub{font-size:12px;margin:4px 0 0 8px}.conv-adm .cv-sub span{display:block}
+/* 2.0.1: chat carrega as 50 mais recentes; topo traz mais 50 antigas */
+.chat .ch-mais{align-self:center;border:0;background:rgba(0,0,0,.06);color:inherit;font:inherit;font-size:13px;font-weight:600;padding:7px 14px;border-radius:999px;margin:4px 0 8px;cursor:pointer;min-height:32px}
+.chat .ch-mais .spin{width:16px;height:16px}
+.chat .ch-ini{align-self:center;font-size:12px;opacity:.6;margin:4px 0 8px}
