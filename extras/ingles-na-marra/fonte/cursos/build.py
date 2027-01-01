@@ -3,7 +3,7 @@
 import asyncio, hashlib, json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 import edge_tts
-from content import UNITS, INSULTS, PRAISE, LESSON_END, PERFECT, GAME_OVER, GREET, REFILL, TROPHY, DEMOTE, STAY, BOTTOM, SPEAK_BAD, WELCOME, SNOOZE, PAY, PAYWALL, NAME_FIRST, NAME_LAST, TRIAL_END
+from content import UNITS, INSULTS, PRAISE, LESSON_END, PERFECT, GAME_OVER, GREET, REFILL, TROPHY, DEMOTE, STAY, BOTTOM, SPEAK_BAD, WELCOME, SNOOZE, PAY, PAYWALL, NAME_FIRST, NAME_LAST, TRIAL_END, BEM, MAU_OK
 from names import NAMES
 from fases import FASES, VOICES, FASE_INTRO, FASE_SOLVED, FASE_FAIL, PONTOS, MES_GRATIS
 import re, unicodedata
@@ -55,6 +55,21 @@ for cat, arr in (('insult', INSULTS), ('praise', PRAISE), ('end', LESSON_END), (
         c = {'t': t, 'a': 'audio/' + fn}
         if BC.EN_ONLY.search(t): c['L'] = 'en'
         clips[cat].append(c)
+# 2026-12-31: Robônzinho do bem (voz mais fofa: tom mais agudo, pouco efeito) + fala do Robôrrento ao confirmar 18 anos
+BEM_FX = ("asetrate=24000*1.08,aresample=24000,atempo=0.926,"
+          "flanger=delay=1:depth=1:regen=10:width=40:speed=0.5,aecho=0.8:0.6:25:0.2,loudnorm=I=-15:TP=-1.5:LRA=11")
+BEMNAME_FX = TRIM + BEM_FX
+for cat, arr in BEM.items():
+    clips['b' + cat] = []
+    for i, t in enumerate(arr):
+        fn = 'robo/b%s%02d.mp3' % (cat, i + 1)
+        jobs.append((t, 'pt-BR-AntonioNeural|+30Hz', '+4%', os.path.join(RAW, 'bem_' + h(t) + '.mp3'), os.path.join(WEB, 'audio', fn), BEMNAME_FX if cat == 'namelast' else BEM_FX))
+        clips['b' + cat].append({'t': t, 'a': 'audio/' + fn})
+clips['mauok'] = []
+for i, t in enumerate(MAU_OK):
+    fn = 'robo/mauok%02d.mp3' % (i + 1)
+    jobs.append((t, 'pt-BR-AntonioNeural', '+8%', os.path.join(RAW, 'pt_' + h(t) + '.mp3'), os.path.join(WEB, 'audio', fn), ROBOT_FX))
+    clips['mauok'].append({'t': t, 'a': 'audio/' + fn})
 for cat, arr in BC.EXTRA_CLIPS.items():
     clips[cat] = []
     for i, t in enumerate(arr):
@@ -116,7 +131,7 @@ async def tts_all():
         async with sem:
             for attempt in range(int(os.environ.get('TTS_TRIES', '6'))):
                 try:
-                    await edge_tts.Communicate(text, voice, rate=rate).save(raw)
+                    vv, _, pt = voice.partition('|'); await edge_tts.Communicate(text, vv, rate=rate, pitch=pt or '+0Hz').save(raw)
                     if os.path.getsize(raw) > 1000: return
                 except Exception as e:
                     print('retry', text, e, file=sys.stderr)
@@ -130,7 +145,7 @@ def fx(job):
     t, v, r, raw, out, f = job
     if os.path.exists(out) and f is LESSON_FX and os.path.getmtime(out) > os.path.getmtime(raw): return
     if os.path.exists(out) and os.path.getmtime(out) > os.path.getmtime(raw) and os.path.getmtime(out) > (NAME_TS if f is NAME_FX else BITRATE_TS): return
-    br = '32k' if (f is NAME_FX or f is LESSON_FX) else '40k'
+    br = '32k' if (f is NAME_FX or f is LESSON_FX or f is BEMNAME_FX) else '40k'
     r = subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', raw, '-af', f, '-ar', '24000', '-ac', '1', '-b:a', br, out], capture_output=True)
     if r.returncode != 0:  # áudio curtinho (ex.: uma sílaba) às vezes quebra o corte de silêncio: vai sem corte
         print('fx sem corte:', t, file=sys.stderr)
@@ -144,6 +159,7 @@ with open(os.path.join(WEB, 'data.js'), 'w', encoding='utf-8') as f:
     f.write('// gerado por build.py\nwindow.COURSES=' + json.dumps(dict(en=course, **courses), ensure_ascii=False) + ';\nwindow.COURSE=window.COURSES.en;\nwindow.COURSE_META=' + json.dumps(dict(en={'name': 'Inglês', 'flag': '🇺🇸', 'asr': 'en-US', 'tts': 'en-US'}, **cmeta), ensure_ascii=False) + ';\nwindow.CLIPS=' + json.dumps(clips, ensure_ascii=False) + ';\nwindow.FASES=' + json.dumps(fases, ensure_ascii=False) + ';\nwindow.NAMES=' + json.dumps(sorted(names), ensure_ascii=False) + ';\n')
 
 files = sorted('audio/' + os.path.relpath(j[4], os.path.join(WEB, 'audio')) for j in jobs)
+files += ['stickers/' + f for f in sorted(os.listdir(os.path.join(WEB, 'stickers'))) if f.endswith(('.webp', '.mp3'))] if os.path.isdir(os.path.join(WEB, 'stickers')) else []  # 2.9.5
 with open(os.path.join(WEB, 'assets.json'), 'w') as f: json.dump(files, f)
 print('fases:', len(fases), '| falas EN fases:', sum(1 for F in fases for sc in F['scenes'] if sc.get('a')), '| pares sem audio:', sorted({p[0] for F in fases for sc in F['scenes'] for p in sc.get('pairs', []) if not p[2]}))
 print('nomes:', len(names), '| fala:', sum(len(l.get('sp', [])) for u in course for l in u['lessons']), '| itens EN:', sum(1 for j in jobs if j[1].startswith('en')), '| clips robo:', {k: len(v) for k, v in clips.items()})

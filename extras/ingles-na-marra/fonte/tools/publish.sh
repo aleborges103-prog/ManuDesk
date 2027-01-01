@@ -10,6 +10,11 @@
 set -e
 cd /workspace/work/ingles-na-marra
 R=${R:-/workspace/work/manudesk/src}; D=$R/extras/ingles-na-marra  # R=outro/clone ./publish.sh para publicar num clone separado
+# 2026-12-31: o clone tem que estar em dia com o remoto (em 2026-12-12 estava atrás). Busca e avança (ff-only); se divergiu, para.
+( cd $R && git fetch -q mine && if ! git merge-base --is-ancestor mine/main HEAD; then
+    [ -z "$(git status --porcelain)" ] || { echo "ERRO: clone $R tem mudanças locais e está atrás de mine/main. Resolva antes."; exit 1; }
+    git merge --ff-only mine/main || git rebase mine/main || { echo "ERRO: não deu pra atualizar $R com mine/main"; exit 1; }
+  fi )
 WEB_MIN_CODE_APP=5      # 1º APK do aluno com o atualizador (2.3)
 WEB_MIN_CODE_ADMIN=7    # 1º APK admin com o atualizador (1.6)
 RAW=https://raw.githubusercontent.com/aleborges103-prog/ManuDesk/main/extras
@@ -30,15 +35,25 @@ python3 - "$R" "$D" "$RAW" $WEB_MIN_CODE_APP $WEB_MIN_CODE_ADMIN <<'PY'
 import sys, json, hashlib, os, subprocess, re
 R, D, RAW, mapp, madm = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
 notes = json.load(open('release-notes.json'))
+import shutil, glob
+try: OLD = json.load(open(D + '/version.json'))
+except Exception: OLD = {}
+AAPT = shutil.which('aapt') or next(iter(sorted(glob.glob('/workspace/**/build-tools/*/aapt', recursive=True) + glob.glob('/opt/**/build-tools/*/aapt', recursive=True), reverse=True)), None)
 def apk(path, kind):
-    b = subprocess.run(['aapt', 'dump', 'badging', path], capture_output=True, text=True).stdout
+    sha = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+    old = OLD.get(kind) or {}
+    if old.get('sha256') == sha:  # APK não mudou: reaproveita a entrada (não precisa de aapt)
+        return old
+    if not AAPT: sys.exit('ERRO: APK %s mudou e não achei o aapt para ler o versionCode' % path)
+    b = subprocess.run([AAPT, 'dump', 'badging', path], capture_output=True, text=True).stdout
     m = re.search(r"versionCode='(\d+)' versionName='([^']*)'", b)
+    if not m: sys.exit('ERRO: aapt não leu ' + path)
     return {"versionCode": int(m.group(1)), "versionName": m.group(2), "apk": RAW + '/' + os.path.basename(path),
-            "size": os.path.getsize(path), "sha256": hashlib.sha256(open(path, 'rb').read()).hexdigest(), "notes": notes.get(kind, "")}
+            "size": os.path.getsize(path), "sha256": sha, "notes": notes.get(kind, "")}
 v = {"app": apk(R + '/extras/InglesNaMarra.apk', 'app'), "admin": apk(R + '/extras/InglesNaMarraAdmin.apk', 'admin'),
      "web": {"app": {"v": json.load(open(D + '/web-app.json'))['v'], "minCode": mapp, "index": "web-app.json"},
              "admin": {"v": json.load(open(D + '/web-admin.json'))['v'], "minCode": madm, "index": "web-admin.json"}}}
-json.dump(v, open(D + '/version.json', 'w'), indent=1, ensure_ascii=False)
+tmp = D + '/version.json.tmp'; json.dump(v, open(tmp, 'w'), indent=1, ensure_ascii=False); json.load(open(tmp)); os.replace(tmp, D + '/version.json')  # grava inteiro ou nada
 print(json.dumps(v, indent=1, ensure_ascii=False))
 PY
 cd $R && git status --short extras | head -20
