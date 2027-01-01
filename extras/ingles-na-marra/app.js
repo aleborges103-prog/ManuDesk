@@ -1543,7 +1543,7 @@ $('courseChip').onclick = function () { openLangPick(false); };
 /* ================= 2.7: FOTO DE PERFIL ================= */
 function avaInner(url, name) {
   var ch = esc(String(name || '?').trim().charAt(0).toUpperCase() || '?');
-  return /^https:\/\//.test(url || '') ? '<img src="' + esc(url) + '" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode(\'' + ch + '\'))">' : ch;
+  return /^https:\/\//.test(url || '') ? '<img src="' + esc(url) + '" alt="" loading="lazy" decoding="async" onerror="this.replaceWith(document.createTextNode(\'' + ch + '\'))">' : ch;
 }
 var IS_APK = !!(window.AndroidSpeech || window.AndroidAds || window.AndroidUpdate || window.InmPlay);
 function photoOk() { return !IS_APK || !!(window.AndroidPhoto && window.AndroidPhoto.available && window.AndroidPhoto.available()); }
@@ -1594,9 +1594,9 @@ async function uploadPhoto(file) {
   toast('Enviando foto…');
   try {
     var blob = await shrinkPhoto(file);
-    var up = await sb.storage.from('avatars').upload(UID + '.jpg', blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '60' });
+    var up = await sb.storage.from('avatars').upload(UID + '.jpg', blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '31536000' });
     if (up.error) throw up.error;
-    var pub = sb.storage.from('avatars').getPublicUrl(UID + '.jpg').data.publicUrl + '?v=' + Date.now();
+    var pub = sb.storage.from('avatars').getPublicUrl(UID + '.jpg').data.publicUrl + '?v=' + Date.now();  /* v = hora do ENVIO, gravada no perfil (estável): com cache longo a foto não é baixada de novo */
     await rpc('set_avatar', { p_url: pub });
     ME.avatar_url = pub; cacheMe(); if ($('perfil').classList.contains('on')) renderPerfil();
     toast(S.set.xing ? 'Foto nova! Continua feio, mas agora com foto.' : 'Foto atualizada.');
@@ -1664,7 +1664,7 @@ function dmView() {
   renderDm(); dmLoad();
 }
 function dmOpen(uid, P) {
-  DM.view = 'thread'; DM.peer = uid; DM.P = P || DM.P && DM.P.uid === uid && DM.P || null; DM.msgs = []; DM.can = true; DM.why = null; DM.blocked = false; DM.sig = ''; DM.shown = false; DM.err = '';
+  DM.view = 'thread'; DM.peer = uid; DM.P = P || DM.P && DM.P.uid === uid && DM.P || null; DM.msgs = []; DM.can = true; DM.why = null; DM.blocked = false; DM.sig = ''; DM.shown = false; DM.err = ''; DM.winFrom = null;
   $('dmLists').style.display = 'none'; $('dmThread').style.display = '';
   $('chatIn').value = ''; $('chatNote').textContent = ''; chatBtns(); $('stkPanel').classList.remove('on'); $('btnStk').classList.remove('on'); mdStopAudio();
   renderDm(); dmLoad();
@@ -1686,9 +1686,21 @@ function dmLive() {
   }
   dmPollSet();
 }
-function dmPollSet() {  /* com a aba aberta: 4 s sem Realtime (30 s com); fora da aba, a bolinha confere a cada 60 s sem Realtime */
+/* 2.9.6 economia de dados: o poll não recarrega a conversa inteira (dm_get = até 100 mensagens) a cada 4 s. Confere só o contador
+   dm_ping (1 número; muda a cada mensagem nova, envio ou "visto") e recarrega só se mudou. Recarga completa de segurança: 2 min
+   sem Realtime, 5 min com. Se a leitura do dm_ping falhar, volta ao jeito antigo (recarrega). Só com a tela visível. */
+async function dmPingN() {
+  try { var r = await sb.from('dm_ping').select('n').eq('user_id', UID).maybeSingle(); if (!r || r.error) return null; return r.data ? +r.data.n || 0 : 0; } catch (e) { return null; }
+}
+async function dmTick() {
+  if (!dmOn()) { dmPollSet(); return; }
+  if (document.hidden || DM.busy) return;
+  if (Date.now() - (DM.full || 0) < (DM.live ? 300000 : 120000)) { var n = await dmPingN(); if (n !== null && n === DM.pingN) return; if (n !== null) { dmLoad(n); return; } }
+  dmLoad();
+}
+function dmPollSet() {  /* com a aba aberta: confere a cada 4 s sem Realtime (30 s com); fora da aba, a bolinha confere a cada 60 s sem Realtime */
   clearInterval(DM.poll); DM.poll = null;
-  if (dmOn()) DM.poll = setInterval(function () { if (!dmOn()) { dmPollSet(); return; } if (!document.hidden) dmLoad(); }, DM.live ? 30000 : 4000);
+  if (dmOn()) DM.poll = setInterval(dmTick, DM.live ? 30000 : 4000);
   clearInterval(DM.upoll); DM.upoll = setInterval(function () { if (UID && !document.hidden && !dmOn() && !DM.live) dmUnread(); }, 60000);
 }
 function dmStopAll() { chatStop(); clearInterval(DM.upoll); DM.upoll = null; if (DM.ch) { try { sb.removeChannel(DM.ch); } catch (e) {} DM.ch = null; } DM.live = false; DM.home = null; DM.studs = null; DM.view = 'list'; DM.peer = null; dmBadge(0); }
@@ -1704,12 +1716,13 @@ function dmBadge(n) {
 function dmStart() { if (!sb || !UID) return; dmUnread(); dmLive(); }
 
 /* ---------- carregar ---------- */
-async function dmLoad() {
+async function dmLoad(pn) {
   if (!sb || !UID) return;
   if (DM.busy) { DM.again = true; return; }
   DM.busy = true;
   var v = DM.view, peer = DM.peer;
   try {
+    if (pn === undefined) pn = await dmPingN();  /* lido ANTES da recarga: o que chegar depois muda o contador e o poll pega */
     if (v === 'thread') {
       var r = await rpc('dm_get', { p_peer: peer });
       if (DM.view === 'thread' && DM.peer === peer) { DM.P = r.peer || DM.P; DM.msgs = r.msgs || []; DM.can = !!r.can; DM.why = r.why; DM.blocked = !!r.blocked; DM.on = r.on !== false; DM.muted = !!r.muted; DM.err = ''; if (r.media) MD.media = r.media; }
@@ -1719,6 +1732,7 @@ async function dmLoad() {
       DM.home = both[0]; DM.on = DM.home.on !== false; DM.muted = !!DM.home.muted; DM.open = DM.home.open !== false; dmBadge(DM.home.unread); DM.err = '';
       if (DM.q === q) { DM.studs = both[1] || []; DM.more = (both[1] || []).length === 40; }
     }
+    DM.pingN = pn; DM.full = Date.now();
   } catch (e) { DM.err = netErr(e) ? 'Sem internet. O chat precisa de conexão.' : chatErr(e); }
   DM.busy = false; if (dmOn()) renderDm();
   if (DM.again) { DM.again = false; dmLoad(); }
@@ -1779,7 +1793,10 @@ function renderThread() {
   var off = !DM.on && !(ME && ME.is_admin), lock = off || DM.muted || !DM.can;
   $('chatIn').disabled = $('btnChatSend').disabled = $('btnMic').disabled = $('btnAtt').disabled = $('btnStk').disabled = lock; if (lock) { $('stkPanel').classList.remove('on'); $('btnStk').classList.remove('on'); }
   $('chatIn').placeholder = off ? 'Chat desligado pelo admin' : DM.muted ? 'Tu foi silenciado no chat' : DM.blocked ? 'Tu bloqueou esse aluno' : !DM.can ? 'Não dá pra mandar mensagem' : 'Mensagem pra ' + (P.name || '') + '…';
-  var sig = JSON.stringify(['t', DM.peer, DM.on, DM.muted, DM.can, DM.why, DM.blocked, DM.err, P.name, DM.msgs.map(function (m) { return [m.id, m.seen, m.st]; })]);
+  /* 2.9.6: desenha só as 50 mais recentes (menos fotos baixadas); as anteriores (já na memória) aparecem ao rolar pro topo */
+  if (DM.winFrom == null && DM.msgs.length) DM.winFrom = DM.msgs.length > 50 ? DM.msgs[DM.msgs.length - 50].id : 0;
+  var MS = DM.msgs.filter(function (m) { return !(m.id < (DM.winFrom || 0)); }), hidden = DM.msgs.length - MS.length;
+  var sig = JSON.stringify(['t', DM.peer, DM.on, DM.muted, DM.can, DM.why, DM.blocked, DM.err, P.name, hidden, MS.map(function (m) { return [m.id, m.seen, m.st]; })]);
   if (sig === DM.sig && L.children.length) return;
   DM.sig = sig;
   var h = '<div class="crule">🔒 Conversa privada: só vocês dois veem. Palavrão vira ***. Nada de telefone, e-mail ou link.</div>';
@@ -1789,7 +1806,8 @@ function renderThread() {
   else if (!DM.msgs.length) h += '<div class="cempty">' + (DM.can ? 'Manda o primeiro “oi” pra ' + esc(P.name) + '!' : esc(CHAT_ERR[DM.why] || CHAT_ERR.nao_disponivel)) + '</div>';
   var lastDay = '', lastMine = null;
   DM.msgs.forEach(function (m) { if (m.me) lastMine = m.id; });
-  DM.msgs.forEach(function (m) {
+  if (hidden > 0 && !DM.blocked && !off) h += '<button class="btn sec" id="dmOlder" style="align-self:center;padding:6px 14px;font-size:13px">⬆ Mensagens anteriores</button>';
+  MS.forEach(function (m) {
     var d = new Date(m.at).toDateString();
     if (d !== lastDay) { lastDay = d; h += '<div class="cday">' + (d === new Date().toDateString() ? 'Hoje' : new Date(m.at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })) + '</div>'; }
     var med = m.kind && m.kind !== 'text', bare = med && (m.kind === 'sticker' || m.kind === 'csticker') && m.st !== 'expired';
@@ -1799,8 +1817,17 @@ function renderThread() {
   if (DM.msgs.length && !DM.can && !DM.blocked && !off) h += '<div class="cempty" style="margin:8px auto 0">' + esc(CHAT_ERR[DM.why] || CHAT_ERR.nao_disponivel) + '</div>';
   L.innerHTML = h; mdHydrate(L);
   if ($('dmUnblk')) $('dmUnblk').onclick = async function () { try { await rpc('unblock_chat_user', { p_target: DM.peer }); toast('Desbloqueado.'); DM.sig = ''; dmLoad(); } catch (e) { toast(chatErr(e)); } };
+  if ($('dmOlder')) $('dmOlder').onclick = dmOlder;
   if (atBottom || !DM.shown) { L.scrollTop = L.scrollHeight; DM.shown = true; }
 }
+function dmOlder() {
+  var L = $('chatList'), i = -1; DM.msgs.forEach(function (m, j) { if (i < 0 && !(m.id < (DM.winFrom || 0))) i = j; });
+  if (i <= 0) return;
+  var a = L.querySelector('.cm[data-id]'), top = a ? a.getBoundingClientRect().top : 0, aid = a && a.dataset.id;
+  DM.winFrom = i - 50 <= 0 ? 0 : DM.msgs[i - 50].id; DM.sig = ''; renderThread();
+  var b = aid && L.querySelector('.cm[data-id="' + aid + '"]'); if (b) L.scrollTop += b.getBoundingClientRect().top - top;
+}
+$('chatList').addEventListener('scroll', function () { if (DM.view === 'thread' && DM.shown && this.scrollTop < 60 && $('dmOlder')) dmOlder(); }, { passive: true });
 $('chatList').onclick = function (ev) {
   var b = ev.target.closest('button[data-a="rep"]'); if (!b) return;
   ask('Denunciar esta mensagem? Ela sai da conversa na hora e vai pro admin olhar.', async function () {
@@ -1894,17 +1921,17 @@ function mdFmt(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 6
 function mdApkOld() { return !!(window.AndroidApp && !(window.AndroidApp.code && window.AndroidApp.code() >= 27)); }
 function mdSaveRev() { try { var k = Object.keys(MD.rev); if (k.length > 400) k.slice(0, k.length - 300).forEach(function (x) { delete MD.rev[x]; }); localStorage.setItem('inm_dm_rev', JSON.stringify(MD.rev)); } catch (e) {} }
 
-/* ---------- URLs assinadas (cache 1 dia, reaproveita o cache do navegador) ---------- */
+/* ---------- URLs assinadas (2.9.6: 7 dias, guardadas no aparelho; reaproveita até faltar 1 dia → mesma URL = cache do navegador/sw.js) ---------- */
 async function mdSign(paths, bucket) {
   bucket = bucket || 'dm-media';
   var now = Date.now(), out = {}, miss = [];
-  paths.forEach(function (p) { if (!p) return; var k = bucket + ':' + p, c = MD.urls[k]; if (c && c[1] > now + 600000) out[p] = c[0]; else if (miss.indexOf(p) < 0) miss.push(p); });
+  paths.forEach(function (p) { if (!p) return; var k = bucket + ':' + p, c = MD.urls[k]; if (c && c[1] > now + 86400000) out[p] = c[0]; else if (miss.indexOf(p) < 0) miss.push(p); });
   if (miss.length && sb) {
     try {
-      var r = await sb.storage.from(bucket).createSignedUrls(miss, 86400);
-      (r.data || []).forEach(function (x) { if (x && x.signedUrl && !x.error) { out[x.path] = x.signedUrl; MD.urls[bucket + ':' + x.path] = [x.signedUrl, now + 86400000]; } });
+      var r = await sb.storage.from(bucket).createSignedUrls(miss, 604800);
+      (r.data || []).forEach(function (x) { if (x && x.signedUrl && !x.error) { out[x.path] = x.signedUrl; MD.urls[bucket + ':' + x.path] = [x.signedUrl, now + 604800000]; } });
       var ks = Object.keys(MD.urls); ks.forEach(function (k) { if (MD.urls[k][1] < now) delete MD.urls[k]; });
-      if (ks.length > 300) ks.slice(0, ks.length - 250).forEach(function (k) { delete MD.urls[k]; });
+      if (ks.length > 700) ks.slice(0, ks.length - 600).forEach(function (k) { delete MD.urls[k]; });
       localStorage.setItem('inm_dm_urls', JSON.stringify(MD.urls));
     } catch (e) {}
   }
@@ -1916,7 +1943,7 @@ async function mdHydrate(root) {
   var u = await mdSign(ps);
   els.forEach(function (e) {
     var url = u[e.dataset.p]; if (!url) { if (e.tagName === 'IMG') e.alt = '⚠️'; return; }
-    if (e.tagName === 'IMG') { if (e.src !== url) e.src = url; } else e.dataset.url = url;
+    if (e.tagName === 'IMG') { if (e.src !== url) { e.loading = 'lazy'; e.decoding = 'async'; e.src = url; } } else e.dataset.url = url;
   });
 }
 
@@ -1924,7 +1951,7 @@ async function mdHydrate(root) {
 function mdWave(w, n) { w = (w && w.length ? w : [3, 5, 4, 6, 3, 7, 5, 4, 6, 3, 5, 4, 6, 5, 3, 4, 6, 4, 3, 5]); var h = ''; for (var i = 0; i < w.length; i++) h += '<i style="height:' + (16 + w[i] * 9) + '%"></i>'; return h; }
 function mdHtml(m) {
   var k = m.kind, me = m.me, meta = m.meta || {};
-  if (k === 'sticker') return '<span class="stkb" data-stk="' + esc(m.stk) + '"><img src="stickers/' + esc(m.stk) + '.webp" alt="figurinha">' + (STK_SND[m.stk] ? '<i class="snd">🔊</i>' : '') + '</span>';
+  if (k === 'sticker') return '<span class="stkb" data-stk="' + esc(m.stk) + '"><img src="stickers/' + esc(m.stk) + '.webp" alt="figurinha" loading="lazy" decoding="async">' + (STK_SND[m.stk] ? '<i class="snd">🔊</i>' : '') + '</span>';
   if (m.st !== 'ok') return '<div class="mexp">⌛ mídia expirada</div>';
   var bl = !me && !MD.rev[m.id] ? ' blur' : '', rv = '<button class="reveal" data-a="rev" data-id="' + m.id + '">👁️<br>Toque pra ver</button>';
   if (k === 'audio') return '<div class="mau" data-a="au" data-p="' + esc(m.p) + '" data-dur="' + (meta.dur || 0) + '"><button class="aup" data-a="au">▶</button><span class="wv">' + mdWave(meta.wave) + '</span><small>' + mdFmt(meta.dur) + '</small></div>';
@@ -1988,9 +2015,9 @@ async function mdSend(kind, blob, mime, meta, opt) {
   try {
     var t = await rpc('dm_media_begin', { p_peer: peer, p_kind: kind, p_mime: mime, p_size: blob.size, p_thumb: !!opt.thumb, p_snd_mime: opt.snd ? mdBare(opt.smime) : null });
     var st = sb.storage.from('dm-media'), u;
-    u = await st.upload(t.path, blob, { contentType: mime, cacheControl: '604800', upsert: false }); if (u.error) throw new Error('upload_falhou');
-    if (opt.thumb && t.thumb) { u = await st.upload(t.thumb, opt.thumb, { contentType: 'image/jpeg', cacheControl: '604800', upsert: false }); if (u.error) throw new Error('upload_falhou'); }
-    if (opt.snd && t.snd) { u = await st.upload(t.snd, opt.snd, { contentType: mdBare(opt.smime), cacheControl: '604800', upsert: false }); if (u.error) throw new Error('upload_falhou'); }
+    u = await st.upload(t.path, blob, { contentType: mime, cacheControl: '31536000', upsert: false }); if (u.error) throw new Error('upload_falhou');
+    if (opt.thumb && t.thumb) { u = await st.upload(t.thumb, opt.thumb, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false }); if (u.error) throw new Error('upload_falhou'); }
+    if (opt.snd && t.snd) { u = await st.upload(t.snd, opt.snd, { contentType: mdBare(opt.smime), cacheControl: '31536000', upsert: false }); if (u.error) throw new Error('upload_falhou'); }
     var wait = 3100 - (Date.now() - DM.lastSend); if (wait > 0) await new Promise(function (r) { setTimeout(r, wait); });
     var r;
     try { r = await rpc('dm_send_media', { p_ticket: t.ticket, p_caption: opt.cap || '', p_meta: meta || {} }); }
@@ -2011,12 +2038,12 @@ async function mdSendSticker(id) {
 /* ---------- foto ---------- */
 function mdLoadImg(file) { return new Promise(function (ok, bad) { var url = URL.createObjectURL(file), img = new Image(); img.onload = function () { ok(img); }; img.onerror = function () { URL.revokeObjectURL(url); bad(new Error('formato de imagem não suportado')); }; img.src = url; }); }
 function mdBlob(c, type, q) { return new Promise(function (ok) { c.toBlob(function (b) { ok(b); }, type, q); }); }
-async function mdShrink(file, maxSide, target) {
+async function mdShrink(file, maxSide, target, q0) {
   var img = await mdLoadImg(file), W = img.naturalWidth, H = img.naturalHeight, s = Math.min(1, maxSide / Math.max(W, H)), b = null;
   for (var round = 0; round < 4; round++) {
     var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * s)); c.height = Math.max(1, Math.round(H * s));
     var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
-    for (var q = 0.82; q >= 0.44; q -= 0.12) { b = await mdBlob(c, 'image/jpeg', q); if (b && b.size <= target) return { blob: b, w: c.width, h: c.height }; }
+    for (var q = q0 || 0.82; q >= 0.44; q -= 0.12) { b = await mdBlob(c, 'image/jpeg', q); if (b && b.size <= target) return { blob: b, w: c.width, h: c.height }; }
     s *= 0.75;
   }
   if (b && b.size <= 400000) return { blob: b, w: Math.round(W * s / 0.75), h: Math.round(H * s / 0.75) };
@@ -2028,7 +2055,7 @@ $('dmPhotoIn').onchange = async function () {
   var f = this.files && this.files[0]; this.value = ''; if (!f) return;
   if (!/^image\//.test(f.type || '')) { toast('Escolhe uma foto.'); return; }
   try {
-    var r = await mdShrink(f, 1280, 200000), url = URL.createObjectURL(r.blob);
+    var r = await mdShrink(f, 1080, 200000, 0.72), url = URL.createObjectURL(r.blob);
     MDP = { kind: 'image', blob: r.blob, mime: 'image/jpeg', meta: { w: r.w, h: r.h } };
     mdPreview('<img src="' + url + '" alt="">', 'Foto ' + r.w + '×' + r.h + ' · ' + Math.round(r.blob.size / 1024) + ' KB · chega borrada pra quem recebe');
   } catch (e) { toast(chatErr(e)); }
@@ -2247,8 +2274,8 @@ $('stkSave').onclick = async function () {
     if (blob.size > 240000) throw new Error('midia_grande');
     if (SK.snd && SK.snd.size > 150000) throw new Error('midia_grande');
     var r = await rpc('sticker_begin', { p_mime: mime, p_size: blob.size, p_shape: SK.circle ? 'circle' : 'square', p_snd_mime: SK.snd ? SK.smime : null });
-    var st = sb.storage.from('dm-stickers'), u = await st.upload(r.img, blob, { contentType: mime, cacheControl: '604800', upsert: false }); if (u.error) throw new Error('upload_falhou');
-    if (SK.snd && r.snd) { u = await st.upload(r.snd, SK.snd, { contentType: SK.smime, cacheControl: '604800', upsert: false }); if (u.error) throw new Error('upload_falhou'); }
+    var st = sb.storage.from('dm-stickers'), u = await st.upload(r.img, blob, { contentType: mime, cacheControl: '31536000', upsert: false }); if (u.error) throw new Error('upload_falhou');
+    if (SK.snd && r.snd) { u = await st.upload(r.snd, SK.snd, { contentType: SK.smime, cacheControl: '31536000', upsert: false }); if (u.error) throw new Error('upload_falhou'); }
     var s = await rpc('sticker_commit', { p_id: r.id });
     MD.mine = [s].concat(MD.mine || []); $('mStk').classList.remove('on'); toast('Figurinha salva em ⭐ Minhas!');
     MD.tab = 'mine'; document.querySelectorAll('.stktabs button').forEach(function (x) { x.classList.toggle('on', x.dataset.t === 'mine'); });
@@ -2608,13 +2635,13 @@ function pontosCard() {
 })();
 sb && sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && UID) { ME = null; UID = null; showAuthForm(); } });
 setInterval(function () {
-  if (!UID) return;
+  if (!UID || document.hidden) return;  /* 2.9.6: em segundo plano não faz nada (ao voltar, o visibilitychange atualiza) */
   if (S.pendLoss > 0) flushLives();
   if ($('home').classList.contains('on')) { regen(); save(); renderHome(); }
   checkExpiry(false);
 }, 30000);
 setInterval(function () { // contador de espera ao vivo no mapa (sem redesenhar o mapa)
-  if (!UID || unlimited() || !(S.hearts <= 0) || !$('home').classList.contains('on')) return;
+  if (!UID || document.hidden || unlimited() || !(S.hearts <= 0) || !$('home').classList.contains('on')) return;
   if (S.refillAt && srvNow() >= S.refillAt) { regen(); save(); renderHome(); return; }
   var w = fmtWait(waitLeftMs()); $('hHearts').textContent = '0 ⏳' + w; var bb = $('trialBadge').querySelector('b'); if (bb) bb.textContent = w;
 }, 1000);
