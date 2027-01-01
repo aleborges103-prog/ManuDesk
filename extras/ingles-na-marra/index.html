@@ -643,6 +643,7 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 <div class="modal" id="mSettings"><div class="card">
   <h3>⚙️ Configurações</h3>
   <div class="row"><span>🌍 Idioma do curso<small id="setLang">—</small></span><button class="btn sec" id="btnLang" style="flex:none;padding:8px 14px;font-size:13px">Trocar</button></div>
+  <div class="row"><span>🤖 Robô<small id="setRobo">—</small></span><button class="btn sec" id="btnRobo" style="flex:none;padding:8px 14px;font-size:13px">Trocar</button></div>
   <div class="row"><span>🤬 Modo xingamento<small>Desligado: o robô só faz bipe</small></span><button class="sw on" id="swXing" aria-label="Modo xingamento"></button></div>
   <div class="row"><span>🔊 Volume</span><input type="range" min="0" max="100" id="vol"></div>
   <div class="row"><span>🧪 Testar o robô</span><button class="btn sec" id="btnTest" style="flex:none;padding:8px 14px;font-size:13px">Ouvir</button></div>
@@ -684,6 +685,29 @@ input[type=range]{width:150px;accent-color:var(--pri)}
 </div></div>
 
 <!-- 2.7: escolher idioma -->
+<!-- 2026-12-31: ESCOLHA DO ROBÔ -->
+<div class="modal" id="mRobo"><div class="card" style="text-align:center;max-height:92vh;overflow:auto">
+  <div class="confetti" id="rpConf" style="z-index:30"></div>
+  <div id="rpPick">
+    <h3 id="rpTitle">Agora escolhe teu robô</h3>
+    <p class="muted" id="rpSay"></p>
+    <button class="lpb" data-r="bem"><span class="rb" id="rpBem" style="width:84px;flex:none"></span><span class="lpn"><b>😇 Robônzinho do bem</b><small>Um anjinho. Zoa de leve quando tu erra ("Tu é leso, é?"), sem palavrão.</small></span></button>
+    <button class="lpb" data-r="mau"><span class="rb" id="rpMau" style="width:84px;flex:none"></span><span class="lpn"><b>😈 Robôrrento do mau</b><small>Anjo fantasiado de diabo, com tridente. Xingamento pesado e palavrão. Só +18.</small></span></button>
+  </div>
+  <div id="rp18" style="display:none">
+    <div style="font-size:54px">🔞</div>
+    <h3>Você tem 18 anos?</h3>
+    <p class="muted">O Robôrrento do mau fala palavrão pesado.</p>
+    <div style="display:flex;gap:10px"><button class="btn" id="rpSim" style="flex:1">Sim</button><button class="btn sec" id="rpNao" style="flex:1">Não</button></div>
+  </div>
+  <div id="rpDone" style="display:none">
+    <div class="rb" id="rpDoneRob" style="width:150px;margin:0 auto"></div>
+    <p id="rpDoneSay" style="font-weight:800"></p>
+    <p class="muted">Dá pra trocar de robô depois no ⚙️.</p>
+    <button class="btn" id="rpGo" style="width:100%">Bora começar!</button>
+  </div>
+  <button class="btn sec" id="rpClose" style="width:100%;margin-top:8px">Fechar</button>
+</div></div>
 <div class="modal" id="mLang"><div class="card" style="text-align:center;max-height:92vh;overflow:auto">
   <div class="rb" id="lpRobot" style="width:96px;margin:0 auto"></div>
   <h3 id="lpTitle">Qual idioma tu quer aprender?</h3>

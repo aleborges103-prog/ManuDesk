@@ -182,8 +182,28 @@ var OUTFIT = {
   zh: { body: '<rect x="78" y="136" width="44" height="16" rx="5" fill="#b8323a" stroke="#2b3440" stroke-width="3"/><g fill="#ffcf3d" stroke="#2b3440" stroke-width="2"><circle cx="62" cy="168" r="4"/><circle cx="62" cy="184" r="4"/><circle cx="62" cy="200" r="4"/></g>',
         side: '<line x1="166" y1="196" x2="178" y2="208" stroke="#2b3440" stroke-width="3"/><rect x="170" y="204" width="20" height="5" rx="2" fill="#ffcf3d" stroke="#2b3440" stroke-width="2"/><ellipse cx="180" cy="220" rx="15" ry="12" fill="#e5232d" stroke="#2b3440" stroke-width="3"/><path d="M172 214 v12 M180 209 v22 M188 214 v12" stroke="#b8323a" stroke-width="2"/><rect x="172" y="230" width="16" height="4" rx="2" fill="#ffcf3d"/>' }
 };
-function robotSVG(lang) {
-  var o = OUTFIT[lang] || OUTFIT.en, code = String(lang || 'en').toUpperCase();
+/* 2026-12-31: escolha de robô. bem = robô vestido de anjo; mau = anjo fantasiado de diabo com tridente (rosto de anjo + auréola) */
+var CHEEKS = '<circle cx="58" cy="124" r="7" fill="#ff8fab" opacity=".75"/><circle cx="142" cy="124" r="7" fill="#ff8fab" opacity=".75"/>';
+var WING = '<path d="M54 162 C24 136 2 146 4 168 C6 192 28 204 54 198 C40 192 32 184 40 180 C30 176 30 168 42 168 C34 164 38 158 54 162 Z" fill="#ffffff" stroke="#2b3440" stroke-width="4"/>';
+var HALO = '<ellipse cx="100" cy="30" rx="32" ry="8" fill="none" stroke="#ffcf3d" stroke-width="6"/><ellipse cx="100" cy="30" rx="32" ry="8" fill="none" stroke="#fff3b0" stroke-width="2"/>';
+var COSTUME = {
+  bem: { body: WING + '<g transform="translate(200 0) scale(-1 1)">' + WING + '</g>' +
+        '<rect x="52" y="148" width="96" height="66" rx="18" fill="#ffffff" stroke="#2b3440" stroke-width="5"/><path d="M68 150 q32 20 64 0" fill="none" stroke="#ffcf3d" stroke-width="5"/><rect x="54" y="198" width="92" height="6" fill="#ffcf3d"/>' + CHEEKS,
+        top: HALO },
+  mau: { body: '<path d="M52 150 L26 226 L174 226 L148 150 Z" fill="#7a0c16" stroke="#2b3440" stroke-width="4"/>' +
+        '<rect x="52" y="148" width="96" height="66" rx="18" fill="#d62828" stroke="#2b3440" stroke-width="5"/><path d="M64 150 l36 14 l36 -14" fill="none" stroke="#7a0c16" stroke-width="5"/>' +
+        '<path d="M140 206 q44 12 38 -22 q-4 -14 8 -22" fill="none" stroke="#d62828" stroke-width="7" stroke-linecap="round"/><path d="M180 160 l14 -2 l-6 13 z" fill="#d62828" stroke="#2b3440" stroke-width="3"/>' + CHEEKS,
+        top: '<path d="M52 52 L42 14 L74 44 Z" fill="#d62828" stroke="#2b3440" stroke-width="4" stroke-linejoin="round"/><path d="M148 52 L158 14 L126 44 Z" fill="#d62828" stroke="#2b3440" stroke-width="4" stroke-linejoin="round"/>' +
+             '<g transform="rotate(-12 100 30)">' + HALO + '</g>',
+        side: '<line x1="20" y1="228" x2="20" y2="104" stroke="#6b4a1a" stroke-width="7" stroke-linecap="round"/>' +
+              '<path d="M6 124 V100 M20 118 V88 M34 124 V100 M4 124 Q20 136 36 124" stroke="#8a95a3" stroke-width="5" stroke-linecap="round" fill="none"/>' +
+              '<path d="M1 102 l5 -12 l5 12 z M15 90 l5 -13 l5 13 z M29 102 l5 -12 l5 12 z" fill="#8a95a3" stroke="#2b3440" stroke-width="2"/>' +
+              '<circle cx="28" cy="198" r="9" fill="#9db0c4" stroke="#2b3440" stroke-width="3"/>' }
+};
+function roboKind() { return S && S.set && (S.set.robo === 'bem' || S.set.robo === 'mau') ? S.set.robo : ''; }
+function robotSVG(lang, kind) {
+  kind = kind === undefined ? roboKind() : kind;
+  var o = COSTUME[kind] || OUTFIT[lang] || OUTFIT.en, code = String(lang || 'en').toUpperCase();
   return ROBOT_HEAD + (o.stripes || '') + (o.body || '') +
     '<rect x="70" y="162" width="60" height="30" rx="8" fill="#1b2430"/><text x="100" y="183" text-anchor="middle" font-family="monospace" font-weight="900" font-size="15" fill="#ffcf3d">' + code + '</text>' +
     ROBOT_ARMS + (o.top || '') + (o.side || '') + '</g></svg>';
@@ -255,11 +275,12 @@ function playSeq(items, robotId) {
     var p = a.play(); if (p && p.catch) p.catch(function () { if (my === seqId) next(); });
   })();
 }
-function clipsOf(cat) { var a = (CL[cat] || []).filter(function (c) { return !c.L || c.L === LANG; }); return a.length ? a : (CL[cat] || []); }
+function rcat(cat) { return roboKind() === 'bem' ? 'b' + cat : cat; }
+function clipsOf(cat) { cat = rcat(cat); var a = (CL[cat] || []).filter(function (c) { return !c.L || c.L === LANG; }); return a.length ? a : (CL[cat] || []); }
 /* carrossel: passa por TODAS as falas da categoria (ordem embaralhada) antes de repetir; lembra entre aberturas */
 function pickIdx(cat) {
   var arr = clipsOf(cat), n = arr.length; if (n < 2) return arr[0];
-  var k = 'inm_bag_' + cat + '_' + LANG, b = null;
+  var k = 'inm_bag_' + rcat(cat) + '_' + LANG, b = null;
   try { b = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) {}
   if (!b || b.n !== n || !b.o || !b.o.length) {
     var o = [], i, j, t; for (i = 0; i < n; i++) o.push(i);
@@ -267,13 +288,13 @@ function pickIdx(cat) {
     if (b && o[0] === b.u) { t = o[0]; o[0] = o[n - 1]; o[n - 1] = t; }
     b = { n: n, o: o };
   }
-  var x = b.o.shift(); b.u = x; last[cat] = x;
+  var x = b.o.shift(); b.u = x; last[rcat(cat)] = x;
   try { localStorage.setItem(k, JSON.stringify(b)); } catch (e) {}
   return arr[x];
 }
 function insultClip(robotId, cat) {
   var nm = firstName();
-  if (!S.set.xing || !nm || Math.random() >= 0.5) return playClip(cat, robotId);
+  if (!S.set.xing || !nm || Math.random() >= 0.5 || !clipsOf('namefirst').length) return playClip(cat, robotId);
   var k = nkey(nm), rec = !!NAMESET[k], kind = rec ? null : ttsKind();
   if (!rec && !kind) return playClip(cat, robotId);
   var c;
@@ -290,9 +311,9 @@ function insultClip(robotId, cat) {
 function playClip(cat, robotId) {
   stopRobot();
   if (!S.set.xing) { beep(BEEPS[cat] || BEEPS.praise); return MILD[cat] || 'Bip.'; }
-  var arr = clipsOf(cat), i; if (!arr.length) return '';
-  do { i = rnd(arr.length); } while (arr.length > 1 && i === last[cat]);
-  last[cat] = i;
+  var arr = clipsOf(cat), i; if (!arr.length) { if (roboKind() === 'bem') { beep(BEEPS[cat] || BEEPS.praise); return MILD[cat] || 'Bip.'; } return ''; }
+  var lk = rcat(cat); do { i = rnd(arr.length); } while (arr.length > 1 && i === last[lk]);
+  last[lk] = i;
   var a = new Audio(arr[i].a); a.volume = vol(); curRobot = a;
   var r = robotId ? rob(robotId) : null;
   if (r) { a.addEventListener('playing', function () { if (curRobot === a) r.classList.add('talk'); }); var off = function () { r.classList.remove('talk'); }; a.addEventListener('ended', off); a.addEventListener('pause', off); a.addEventListener('error', off); }
@@ -799,6 +820,7 @@ function renderSet() {
   $('spInfo').textContent = SR.supported() ? (Date.now() < (S.noSpeak || 0) ? 'Pausado até ' + new Date(S.noSpeak).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Fale em ' + LN() + ' no microfone') : 'Indisponível neste navegador (use o Chrome ou o app)';
   $('setAcc').textContent = ME ? ME.apelido + (EMAIL ? ' · ' + EMAIL : '') : '—';
   $('setLang').textContent = (CMETA[LANG] || {}).flag + ' ' + (CMETA[LANG] || {}).name;
+  $('setRobo').textContent = ROBO_NAME[roboKind()] || '🤖 Robô Xingador (padrão, pesado)';
   renderRem(); renderDmOpen();
   if (window.AndroidUpdate) { $('setUpdRow').style.display = ''; try { $('setVer').textContent = window.AndroidUpdate.info(); } catch (e) {} }
 }
@@ -1101,6 +1123,7 @@ function enterApp(interactive) {
   if (!S.course && Object.keys(S.done || {}).length) { S.course = 'en'; save(); }
   setCourse(S.course || 'en', false);
   if (!S.course) { setTimeout(function () { openLangPick(true); }, interactive ? 2700 : 300); }
+  else if (S.set.roboPend && !roboKind()) { setTimeout(function () { openRoboPick(true); }, interactive ? 2700 : 300); }
   show('home'); renderHome(); scrollToCurrent();
   if (interactive) { mood('homeRobot', 'smug'); $('homeSay').textContent = playClip('welcome', 'homeRobot'); }
   setTimeout(postLoginModals, interactive ? 2600 : 400);
@@ -1469,11 +1492,50 @@ function openLangPick(first) {
 }
 $('lpList').onclick = function (e) {
   var b = e.target.closest('.lpb'); if (!b) return;
-  var c = b.dataset.c, changed = c !== LANG || !S.course;
+  var c = b.dataset.c, changed = c !== LANG || !S.course, firstPick = !S.course;
   setCourse(c, true); LANG_READY = true; $('mLang').classList.remove('on'); $('mSettings').classList.remove('on');
   show('home'); renderHome(); scrollToCurrent();
-  if (changed) { mood('homeRobot', 'smug'); $('homeSay').textContent = S.set.xing ? 'Agora é ' + LN() + ' na marra. Bora, seu mula!' : 'Curso de ' + LN() + ' selecionado.'; toast((CMETA[c] || {}).flag + ' Curso de ' + LN()); }
+  if (changed) { mood('homeRobot', 'smug'); $('homeSay').textContent = S.set.xing ? 'Agora é ' + LN() + ' na marra. Bora, ' + (roboKind() === 'bem' ? 'preguiçosinho!' : 'seu mula!') : 'Curso de ' + LN() + ' selecionado.'; toast((CMETA[c] || {}).flag + ' Curso de ' + LN()); }
+  if (firstPick && !roboKind()) { S.set.roboPend = 1; save(); setTimeout(function () { openRoboPick(true); }, 350); }
 };
+
+/* ================= 2026-12-31: ESCOLHA DO ROBÔ (bem / mau) ================= */
+var ROBO_NAME = { bem: '😇 Robônzinho do bem', mau: '😈 Robôrrento do mau' };
+var RP_FIRST = false;
+function rpStep(st) { $('rpPick').style.display = st === 'pick' ? '' : 'none'; $('rp18').style.display = st === '18' ? '' : 'none'; $('rpDone').style.display = st === 'done' ? '' : 'none'; $('rpClose').style.display = st === 'pick' && !RP_FIRST ? '' : 'none'; }
+function openRoboPick(first) {
+  RP_FIRST = !!first;
+  $('rpBem').innerHTML = robotSVG(LANG, 'bem'); $('rpMau').innerHTML = robotSVG(LANG, 'mau');
+  $('rpTitle').textContent = first ? 'Agora escolhe teu robô' : 'Trocar de robô';
+  $('rpSay').textContent = first ? 'Quem vai te ensinar (e te zoar) quando tu errar?' : 'Agora: ' + (ROBO_NAME[roboKind()] || '🤖 Robô Xingador (padrão, pesado)') + '. Teu progresso não muda.';
+  document.querySelectorAll('#rpPick .lpb').forEach(function (b) { b.classList.toggle('on', !first && b.dataset.r === roboKind()); });
+  rpStep('pick'); $('mRobo').classList.add('on');
+}
+function rpConfetti(icons) {
+  var cf = $('rpConf'); cf.innerHTML = '';
+  for (var i = 0; i < 30; i++) { var e = document.createElement('i'); e.textContent = pick(icons); e.style.left = rnd(100) + '%'; e.style.animationDelay = (Math.random() * 1).toFixed(2) + 's'; e.style.animationDuration = (2 + Math.random() * 1.5).toFixed(2) + 's'; cf.appendChild(e); }
+  setTimeout(function () { cf.innerHTML = ''; }, 4800);
+}
+function setRobo(k) {
+  S.set.robo = k; delete S.set.roboPend; save(); paintRobots();
+  var e = $('setRobo'); if (e) e.textContent = ROBO_NAME[k] || '';
+  $('rpDoneRob').innerHTML = robotSVG(LANG, k);
+  rpStep('done');
+  var t = playClip(k === 'bem' ? 'pick' : 'mauok', 'rpDoneRob');
+  $('rpDoneSay').textContent = t && t.indexOf('Bip') !== 0 ? t : (k === 'bem' ? 'Oba! Eu sou o Robônzinho do bem! Bora aprender juntinhos!' : 'Parabéns, otário! Então vai aprendendo na marra!');
+  rpConfetti(k === 'bem' ? ['😇', '✨', '⭐', '🎉', '💛'] : ['😈', '🔥', '🎉', '💥', '🔱']);
+  beep([[523, .1], [659, .1], [784, .1], [1046, .25]]);
+}
+$('rpPick').onclick = function (e) {
+  var b = e.target.closest('.lpb'); if (!b) return;
+  if (b.dataset.r === 'bem') setRobo('bem');
+  else { stopRobot(); rpStep('18'); }
+};
+$('rpSim').onclick = function () { setRobo('mau'); };
+$('rpNao').onclick = function () { rpStep('pick'); $('rpSay').textContent = 'Sem problema! O 😇 Robônzinho do bem é a tua cara: zoa de leve, sem palavrão.'; toast('O Robôrrento do mau é só pra maiores de 18'); };
+$('rpGo').onclick = function () { stopRobot(); $('mRobo').classList.remove('on'); $('mSettings').classList.remove('on'); show('home'); renderHome(); scrollToCurrent(); mood('homeRobot', 'smug'); };
+$('rpClose').onclick = function () { if (RP_FIRST) return; stopRobot(); $('mRobo').classList.remove('on'); };
+$('btnRobo').onclick = function () { openRoboPick(false); };
 $('lpClose').onclick = function () { if (!LANG_READY) return; $('mLang').classList.remove('on'); };
 $('btnLang').onclick = function () { openLangPick(false); };
 $('courseChip').onclick = function () { openLangPick(false); };
@@ -2562,7 +2624,7 @@ if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
   /* 2.9.5: confere sw.js novo a cada abertura; quando a versão nova assume, o próprio sw.js recarrega as abas abertas */
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { try { r.update(); } catch (e) {} }).catch(function () {});
 }
-window.__INM = { chatClean: chatClean, chatBlockReason: chatBlockReason, openChat: openChat, dmOpen: dmOpen, dmView: dmView, DM: function () { return DM; }, setCourse: setCourse, LANG: function () { return LANG; }, PG: PG, latCanon: latCanon, C: function () { return C; }, COURSES: COURSES, confirmExit: confirmExit, openLangPick: openLangPick, robotSVG: robotSVG, openPhoto: openPhoto, renderPerfil: renderPerfil, startLesson: function (u, l) { startLesson(u, l); }, syncNow: function () { var p = { by: S.by, course: S.course, done: S.done }; return p; }, clipsOf: clipsOf, remCfg: function () { return REM ? remCfg() : null; }, renderRem: renderRem, openRemAsk: openRemAsk, shouldAskRem: shouldAskRem, padDay: padDay, renderPromo: renderPromo, playPromoVideo: playPromoVideo, vidOk: vidOk, pvidCfg: pvidCfg, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
+window.__INM = { chatClean: chatClean, chatBlockReason: chatBlockReason, openChat: openChat, dmOpen: dmOpen, dmView: dmView, DM: function () { return DM; }, setCourse: setCourse, LANG: function () { return LANG; }, PG: PG, latCanon: latCanon, C: function () { return C; }, COURSES: COURSES, confirmExit: confirmExit, openLangPick: openLangPick, openRoboPick: openRoboPick, setRobo: setRobo, roboKind: roboKind, rcat: rcat, robotSVG: robotSVG, openPhoto: openPhoto, renderPerfil: renderPerfil, startLesson: function (u, l) { startLesson(u, l); }, syncNow: function () { var p = { by: S.by, course: S.course, done: S.done }; return p; }, clipsOf: clipsOf, remCfg: function () { return REM ? remCfg() : null; }, renderRem: renderRem, openRemAsk: openRemAsk, shouldAskRem: shouldAskRem, padDay: padDay, renderPromo: renderPromo, playPromoVideo: playPromoVideo, vidOk: vidOk, pvidCfg: pvidCfg, insultClip: insultClip, nkey: nkey, hasName: function (n) { return !!NAMESET[nkey(n)]; }, ttsKind: ttsKind, trialDaysLeft: trialDaysLeft,  S: function () { return S; }, LS: function () { return LS; }, ME: function () { return ME; }, norm: norm, judge: judge, speakJudge: speakJudge, pixPayload: pixPayload, crc16: crc16, openWeek: openWeek, openPay: openPay, refreshMe: refreshMe, goTab: goTab, checkExpiry: checkExpiry, applyLives: applyLives, skipEx: function () { if (LS) { LS.pos = (LS.pos + 1) % LS.q.length; $('sheet').className = 'sheet'; renderEx(); } }, LV: function () { return LV; }, spendLife: spendLife, noLives: noLives, openHearts: openHearts, refreshLives: refreshLives, unlimited: unlimited, speakOn: speakOn, subActive: subActive, renderHome: function () { renderHome(); }, FS: function () { return FS; }, startFase: function (u) { startFase(u); }, faseOf: faseOf, nextLesson: nextLesson, unlocked: unlocked, setS: function (k, v) { S[k] = v; save(); }, openGift: openGift };
 window.__INM.MD = function () { return MD; }; window.__INM.recMime = recMime; window.__INM.mdHtml = mdHtml;  /* 2.9.5 (testes) */
 
 })();

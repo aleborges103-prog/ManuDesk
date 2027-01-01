@@ -17,12 +17,12 @@
  },
  "web": {
   "app": {
-   "v": 29951886,
+   "v": 29979390,
    "minCode": 5,
    "index": "web-app.json"
   },
   "admin": {
-   "v": 29940638,
+   "v": 29940682,
    "minCode": 7,
    "index": "web-admin.json"
   }
