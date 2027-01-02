@@ -112,7 +112,7 @@ textarea.inp:focus{border-color:var(--blue)}
 .box b{display:block;font-size:22px;padding:10px 6px;color:var(--c)}
 .modal{position:fixed;inset:0;background:#0007;z-index:20;display:none;align-items:flex-end;justify-content:center}
 .modal.on{display:flex}
-.modal .card{background:var(--bg);width:100%;max-width:560px;border-radius:24px 24px 0 0;padding:20px 18px;padding-bottom:max(22px,env(safe-area-inset-bottom));animation:up .25s}
+.modal .card{background:var(--bg);width:100%;max-width:560px;max-height:92vh;max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-radius:24px 24px 0 0;padding:20px 18px;padding-bottom:max(22px,env(safe-area-inset-bottom));animation:up .25s}
 .modal h3{margin:0 0 14px;font-size:21px;font-weight:900}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:2px solid var(--line)}
 .row span small{display:block;font-weight:600;color:var(--muted);font-size:13px}
