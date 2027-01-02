@@ -1,5 +1,5 @@
 /* Service worker: deixa o app offline (cache-first). Troque VERSION a cada publicação. */
-var VERSION = 'inm-v301';
+var VERSION = 'inm-v302';
 /* 2.9.6 economia de dados: imagens do Supabase Storage (fotos/capas/figurinhas do chat privado e fotos de perfil) ficam no cache
    'inm-midia-v1' pela CHAVE DO CAMINHO (sem o token da URL assinada; avatar com o ?v= da hora do envio). Só imagens; áudio/vídeo passam direto. */
 var MCACHE = 'inm-midia-v1', MMAX = 600, nPut = 0;
