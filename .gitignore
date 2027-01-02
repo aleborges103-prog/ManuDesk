@@ -60,3 +60,18 @@ flutter/web/
 /third_party/libdrmtap/
 # Local git worktrees
 .worktrees/
+
+# 2027-01-02: repo público — fonte limpo do Idiomas na Marra e do FireLove fica só na máquina local
+extras/ingles-na-marra/fonte/
+extras/ingles-na-marra/admin-apk/
+extras/ingles-na-marra/comercial/src/
+extras/ingles-na-marra/playstore/web-src/
+extras/ingles-na-marra/playstore/play/
+extras/ingles-na-marra/playstore/*.sh
+extras/ingles-na-marra/playstore/*.py
+extras/ingles-na-marra/playstore/PROGRESS.md
+extras/firelove/sql/
+extras/firelove/test/
+extras/firelove/tools/
+*.bak*
+*.js.map
