@@ -1,4 +1,5 @@
 #!/bin/bash
+KSP=${INM_KS_PASS:-$(cat /workspace/work/ingles-na-marra/.ks-pass 2>/dev/null)}; [ -n "$KSP" ] || { echo "ERRO: defina INM_KS_PASS (senha do keystore)"; exit 1; }  # senha fora do repo público (2027-01-02)
 # Gera o Android App Bundle (AAB) do Idiomas na Marra (ex-Inglês na Marra) para o GOOGLE PLAY, sem Gradle.
 #   - mesmo pacote br.inglesnamarra.app, versionCode do Play (PLAY_CODE abaixo), targetSdk 36
 #   - SEM auto-atualização: sem REQUEST_INSTALL_PACKAGES, sem UpdProvider, sem baixar APK nem conteúdo web (Updater stub)
@@ -64,13 +65,13 @@ cat > $O/BundleConfig.json <<'J'
 J
 java -jar $BTOOL build-bundle --modules=$O/base.zip --output=$O/InglesNaMarra-play.aab --config=$O/BundleConfig.json --overwrite
 # assinatura de upload (AAB = jarsigner)
-jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore inglesnamarra.keystore -storepass inglesnamarra -keypass inglesnamarra \
+jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore inglesnamarra.keystore -storepass "$KSP" -keypass "$KSP" \
   $O/InglesNaMarra-play.aab inm >/dev/null
 jarsigner -verify $O/InglesNaMarra-play.aab | tail -1
 java -jar $BTOOL validate --bundle=$O/InglesNaMarra-play.aab >/dev/null && echo "bundletool validate: OK"
 # teste: APK universal gerado a partir do AAB (o que o Play faria) — confere manifesto
 java -jar $BTOOL build-apks --bundle=$O/InglesNaMarra-play.aab --output=$O/test.apks --mode=universal --overwrite --aapt2=$(command -v aapt2) \
-  --ks=inglesnamarra.keystore --ks-pass=pass:inglesnamarra --ks-key-alias=inm --key-pass=pass:inglesnamarra
+  --ks=inglesnamarra.keystore --ks-pass=pass:"$KSP" --ks-key-alias=inm --key-pass=pass:"$KSP"
 (cd $O && rm -rf u && mkdir u && cd u && unzip -q ../test.apks universal.apk)
 aapt dump badging $O/u/universal.apk | grep -E "^package|sdkVersion|targetSdk|uses-permission"
 mkdir -p playstore/out && cp $O/InglesNaMarra-play.aab playstore/out/

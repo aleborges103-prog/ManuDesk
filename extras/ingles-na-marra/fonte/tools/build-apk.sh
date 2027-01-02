@@ -1,4 +1,5 @@
 #!/bin/bash
+KSP=${INM_KS_PASS:-$(cat /workspace/work/ingles-na-marra/.ks-pass 2>/dev/null)}; [ -n "$KSP" ] || { echo "ERRO: defina INM_KS_PASS (senha do keystore)"; exit 1; }  # senha fora do repo público (2027-01-02)
 # Gera InglesNaMarra.apk (WebView + anúncio premiado AdMob nativo).
 # Requer: JDK em /workspace/work/tools/jdk, aapt+zipalign (apt), SDK em /workspace/work/android,
 #         e as bibliotecas do Google Mobile Ads já baixadas/pré-processadas em admob/ (admob/prepare.sh).
@@ -33,7 +34,7 @@ i=2; for f in $(ls $L/libdex/*.dex | sort -V); do cp $f build/dex/classes$i.dex;
 cp $L/props/*.properties build/root/ && (cd build/root && zip -q ../u.apk *.properties)
 zipalign -f -p 4 build/u.apk build/aligned.apk
 [ -f inglesnamarra.keystore ] || { echo "keystore inglesnamarra.keystore sumiu"; exit 1; }
-java -jar $BT/lib/apksigner.jar sign --ks inglesnamarra.keystore --ks-pass pass:inglesnamarra --key-pass pass:inglesnamarra --ks-key-alias inm --out build/InglesNaMarra.apk build/aligned.apk
+java -jar $BT/lib/apksigner.jar sign --ks inglesnamarra.keystore --ks-pass pass:"$KSP" --key-pass pass:"$KSP" --ks-key-alias inm --out build/InglesNaMarra.apk build/aligned.apk
 java -jar $BT/lib/apksigner.jar verify -v --print-certs build/InglesNaMarra.apk | head -8
 aapt dump badging build/InglesNaMarra.apk | head -4
 ls -la build/InglesNaMarra.apk

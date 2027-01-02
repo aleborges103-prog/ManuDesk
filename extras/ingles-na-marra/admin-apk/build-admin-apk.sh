@@ -1,4 +1,5 @@
 #!/bin/bash
+KSP=${INM_KS_PASS:-$(cat /workspace/work/ingles-na-marra/.ks-pass 2>/dev/null)}; [ -n "$KSP" ] || { echo "ERRO: defina INM_KS_PASS (senha do keystore)"; exit 1; }  # senha fora do repo público (2027-01-02)
 # Gera InglesNaMarraAdmin.apk (WebView com admin.html local). Mesmo toolchain/keystore do build-apk.sh do app.
 set -e
 export PATH=/workspace/work/tools/jdk/bin:$PATH
@@ -14,7 +15,7 @@ java -cp $SDK/r8.jar com.android.tools.r8.D8 --min-api 21 --lib $AJ --output $B/
 cp $B/base.apk $B/u.apk
 (cd $B/dex && zip -q -j ../u.apk classes.dex)
 zipalign -f -p 4 $B/u.apk $B/aligned.apk
-java -jar $BT/lib/apksigner.jar sign --ks inglesnamarra.keystore --ks-pass pass:inglesnamarra --key-pass pass:inglesnamarra --ks-key-alias inm --out $B/InglesNaMarraAdmin.apk $B/aligned.apk
+java -jar $BT/lib/apksigner.jar sign --ks inglesnamarra.keystore --ks-pass pass:"$KSP" --key-pass pass:"$KSP" --ks-key-alias inm --out $B/InglesNaMarraAdmin.apk $B/aligned.apk
 java -jar $BT/lib/apksigner.jar verify -v --print-certs $B/InglesNaMarraAdmin.apk
 aapt dump badging $B/InglesNaMarraAdmin.apk
 ls -la $B/InglesNaMarraAdmin.apk
