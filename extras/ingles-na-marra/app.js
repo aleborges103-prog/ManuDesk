@@ -1123,7 +1123,7 @@ function enterApp(interactive) {
   if (!S.course && Object.keys(S.done || {}).length) { S.course = 'en'; save(); }
   setCourse(S.course || 'en', false);
   if (!S.course) { setTimeout(function () { openLangPick(true); }, interactive ? 2700 : 300); }
-  else if (S.set.roboPend && !roboKind()) { setTimeout(function () { openRoboPick(true); }, interactive ? 2700 : 300); }
+  else if (!roboKind()) { /* 2027-01-02: todo aluno (novo ou antigo) que ainda não escolheu o robô vê a escolha ao abrir */ setTimeout(function () { openRoboPick(true); }, interactive ? 2700 : 300); }
   show('home'); renderHome(); scrollToCurrent();
   if (interactive) { mood('homeRobot', 'smug'); $('homeSay').textContent = playClip('welcome', 'homeRobot'); }
   setTimeout(postLoginModals, interactive ? 2600 : 400);

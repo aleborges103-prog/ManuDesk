@@ -17,7 +17,7 @@
  },
  "web": {
   "app": {
-   "v": 29981582,
+   "v": 29981592,
    "minCode": 5,
    "index": "web-app.json"
   },
